@@ -31,7 +31,8 @@ target/
 apps/desktop/src-tauri/target/
 
 # Local runtime data
-data/
+
+services/ai/data/logs/
 models/
 *.db
 *.db-shm
@@ -47,3 +48,6 @@ apps/backend/src/db/generated
 
 # Rendered from infra/compose/livekit.yaml.template with production secrets.
 infra/compose/runtime/
+
+# Generated test reports (scripts/test_report.py)
+reports/

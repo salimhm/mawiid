@@ -1,0 +1,5 @@
+clip_id,room,speaker,language,step,start_s,end_s,duration_s,sample,max_frame_lag_s,capture_s,max_capture_s
+1,loadtest-2943c9-0,loadbot_0,fr-FR,0,1.866,14.183,8.04,10334413597118469552.wav,0.200,12.316,0.402
+2,loadtest-2943c9-0,loadbot_6,fr-FR,0,16.503,22.001,5.42,10174413140250646001.wav,0.138,1.657,0.108
+3,loadtest-2943c9-0,loadbot_7,en-US,0,24.136,36.860,10.98,10344335557154974057.wav,0.200,9.213,0.912
+4,loadtest-2943c9-0,loadbot_3,fr-FR,0,38.884,57.503,17.92,10097171356371990207.wav,0.283,5.034,0.404

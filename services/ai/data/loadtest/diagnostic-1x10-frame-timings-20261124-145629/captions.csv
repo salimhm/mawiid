@@ -1,0 +1,11 @@
+t_s,room,listener,speaker,topic,language,segment_id,clip_id,step,latency_s,chars,stt_s,queue_s,mt_s
+81.328,loadtest-960eeb-0,loadbot_5,loadbot_9,lk.transcription,fr-FR,SG_deb1180ebf95,2,0,0.891,64,,,
+81.328,loadtest-960eeb-0,loadbot_8,loadbot_9,lk.transcription,fr-FR,SG_deb1180ebf95,2,0,0.891,64,,,
+81.330,loadtest-960eeb-0,loadbot_2,loadbot_9,lk.transcription,fr-FR,SG_deb1180ebf95,2,0,0.893,64,,,
+81.614,loadtest-960eeb-0,loadbot_0,loadbot_9,mawiid.translation.v1,en-US,SG_deb1180ebf95,2,0,1.177,52,,,
+81.614,loadtest-960eeb-0,loadbot_1,loadbot_9,mawiid.translation.v1,ar-SA,SG_deb1180ebf95,2,0,1.177,47,,,
+81.614,loadtest-960eeb-0,loadbot_3,loadbot_9,mawiid.translation.v1,en-US,SG_deb1180ebf95,2,0,1.177,52,,,
+81.614,loadtest-960eeb-0,loadbot_4,loadbot_9,mawiid.translation.v1,ar-SA,SG_deb1180ebf95,2,0,1.177,47,,,
+81.614,loadtest-960eeb-0,loadbot_6,loadbot_9,mawiid.translation.v1,en-US,SG_deb1180ebf95,2,0,1.177,52,,,
+81.614,loadtest-960eeb-0,loadbot_7,loadbot_9,mawiid.translation.v1,ar-SA,SG_deb1180ebf95,2,0,1.178,47,,,
+81.614,loadtest-960eeb-0,loadbot_9,loadbot_9,mawiid.translation.v1,en-US,SG_deb1180ebf95,,,,52,,,

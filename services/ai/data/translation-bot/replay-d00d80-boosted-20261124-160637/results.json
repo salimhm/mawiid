@@ -1,0 +1,135 @@
+{
+  "date": "2026-11-24 16:08",
+  "room": "translation-bot-7f0b9b",
+  "languages": [
+    "fr-FR",
+    "en-US",
+    "ar-SA"
+  ],
+  "auto_detect": false,
+  "limits": {
+    "max_wer": 0.5,
+    "min_chrf": 35
+  },
+  "summary": {
+    "passed": true,
+    "problems": [],
+    "speech_to_text": {
+      "fr-FR": {
+        "sentences": 1,
+        "delivered": 1,
+        "wer": 0.206,
+        "language_detected_ok": null
+      },
+      "en-US": {
+        "sentences": 1,
+        "delivered": 1,
+        "wer": 0.0,
+        "language_detected_ok": null
+      },
+      "ar-SA": {
+        "sentences": 0,
+        "delivered": 0,
+        "wer": null,
+        "language_detected_ok": null
+      }
+    },
+    "translation": {
+      "fr-FR→en-US": {
+        "sentences": 1,
+        "delivered": 1,
+        "chrf": 63.5,
+        "bleu": 16.8,
+        "wrong_language": 0,
+        "untranslated": 0,
+        "latency_p50_s": 1.41,
+        "latency_max_s": 1.41
+      },
+      "fr-FR→ar-SA": {
+        "sentences": 1,
+        "delivered": 1,
+        "chrf": 40.4,
+        "bleu": 8.4,
+        "wrong_language": 0,
+        "untranslated": 0,
+        "latency_p50_s": 1.42,
+        "latency_max_s": 1.42
+      },
+      "en-US→fr-FR": {
+        "sentences": 1,
+        "delivered": 1,
+        "chrf": 58.7,
+        "bleu": 24.0,
+        "wrong_language": 0,
+        "untranslated": 0,
+        "latency_p50_s": 1.26,
+        "latency_max_s": 1.26
+      },
+      "en-US→ar-SA": {
+        "sentences": 1,
+        "delivered": 1,
+        "chrf": 38.0,
+        "bleu": 4.0,
+        "wrong_language": 0,
+        "untranslated": 0,
+        "latency_p50_s": 1.26,
+        "latency_max_s": 1.26
+      }
+    },
+    "mean_chrf": 50.2
+  },
+  "sentences": [
+    {
+      "sentence_id": "1690",
+      "language": "fr-FR",
+      "reference": "Nous sommes d'accord avec la déclaration de l'USOC (Comité olympique des États-Unis) selon laquelle les intérêts de nos athlètes et de nos clubs, ainsi que de leur sport, pourraient être mieux servis. Cela peut être fait en allant de l'avant et en procédant plutôt à des changements significatifs au sein de notre organisation, qu'à la révocation d'accréditation.",
+      "heard": "Nous sommes d'accord avec la déclaration de l'USOC, comité olympique des Etats-Unis, selon laquelle les intérêts de nos pays sont à l'aise. Merci à nos athlètes et de nos clubs, ainsi que de leur sport, pour être mieux servis. Cela peut être fait en allant de l'avant et en procédant plutôt à des changements significatifs de l'organisation qu'à la révocation d'accréditation.",
+      "wer": 0.206,
+      "transcript_latency_s": 1.19,
+      "translations": {
+        "en-US": {
+          "text": "We agree with the statement of the USOC, the United States Olympic Committee, that the interests of our countries are at ease. Thanks to our athletes and our clubs, as well as their sport, to be better served. This can be done by moving forward and making meaningful changes instead of organization than to the revocation of accreditation.",
+          "reference": "We agree with the USOC's statement that the interests of our athletes and clubs, and their sport, may be better served by moving forward with meaningful change within our organization, rather than decertification.",
+          "chrf": 63.5,
+          "latency_s": 1.41,
+          "language_ok": true,
+          "fallback_original": false
+        },
+        "ar-SA": {
+          "text": "ونحن نتفق مع بيان اللجنة الأوليمبية للولايات المتحدة بأن مصالح بلداننا في مأمن. وأشكر رياضيينا ونوادينا، وكذلك رياضة، من أجل خدمة أفضل. ويمكن تحقيق ذلك بالمضي قدما وإجراء تغييرات ذات مغزى. 1 - المادة 10",
+          "reference": "نتفق مع بيان اللجنة الأولمبية الأمريكية بأن مصالح الرياضيين والأندية، ورياضتهم، يمكن أن تُلبى بشكل أفضل من خلال المضي قدمًا في تغيير ذي مغزى داخل مؤسستنا، بدلًا من سحب التراخيص.",
+          "chrf": 40.4,
+          "latency_s": 1.42,
+          "language_ok": true,
+          "fallback_original": false
+        }
+      }
+    },
+    {
+      "sentence_id": "1972",
+      "language": "en-US",
+      "reference": "Many people don't think about them as dinosaurs because they have feathers and can fly.",
+      "heard": "Many people don't think about them as dinosaurs because they have feathers and can fly.",
+      "wer": 0.0,
+      "transcript_latency_s": 0.76,
+      "translations": {
+        "fr-FR": {
+          "text": "Beaucoup de gens ne pensent pas à eux comme des dinosaures parce qu'ils ont des plumes et peuvent voler.",
+          "reference": "Peu de gens les considèrent comme des dinosaures étant donne qu'ils ont des ailes et peuvent voler.",
+          "chrf": 58.7,
+          "latency_s": 1.26,
+          "language_ok": true,
+          "fallback_original": false
+        },
+        "ar-SA": {
+          "text": "الكثير من الناس لا يفكرون فيهم كديناصورات لأنهم يملكون ريشاً ويستطيعون الطيران",
+          "reference": "لا يفكر العديد فيها باعتبارها ديناصورات لأن لديها ريشًا ويمكنها الطيران.",
+          "chrf": 38.0,
+          "latency_s": 1.26,
+          "language_ok": true,
+          "fallback_original": false
+        }
+      }
+    }
+  ]
+}

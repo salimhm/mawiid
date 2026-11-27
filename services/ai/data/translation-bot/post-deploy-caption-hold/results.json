@@ -1,0 +1,259 @@
+{
+  "date": "2026-11-20 15:22",
+  "room": "translation-bot-c31254",
+  "languages": [
+    "en-US",
+    "fr-FR",
+    "ar-SA"
+  ],
+  "auto_detect": false,
+  "limits": {
+    "max_wer": 0.5,
+    "min_chrf": 35
+  },
+  "summary": {
+    "passed": true,
+    "problems": [],
+    "speech_to_text": {
+      "en-US": {
+        "sentences": 2,
+        "delivered": 2,
+        "wer": 0.074,
+        "language_detected_ok": null
+      },
+      "fr-FR": {
+        "sentences": 2,
+        "delivered": 2,
+        "wer": 0.024,
+        "language_detected_ok": null
+      },
+      "ar-SA": {
+        "sentences": 2,
+        "delivered": 2,
+        "wer": 0.2,
+        "language_detected_ok": null
+      }
+    },
+    "translation": {
+      "en-US→fr-FR": {
+        "sentences": 2,
+        "delivered": 2,
+        "chrf": 64.3,
+        "bleu": 38.1,
+        "wrong_language": 0,
+        "untranslated": 0,
+        "latency_p50_s": 1.13,
+        "latency_max_s": 1.98
+      },
+      "en-US→ar-SA": {
+        "sentences": 2,
+        "delivered": 2,
+        "chrf": 41.0,
+        "bleu": 11.8,
+        "wrong_language": 0,
+        "untranslated": 0,
+        "latency_p50_s": 1.12,
+        "latency_max_s": 1.98
+      },
+      "fr-FR→en-US": {
+        "sentences": 2,
+        "delivered": 2,
+        "chrf": 66.3,
+        "bleu": 16.9,
+        "wrong_language": 0,
+        "untranslated": 0,
+        "latency_p50_s": 1.33,
+        "latency_max_s": 1.38
+      },
+      "fr-FR→ar-SA": {
+        "sentences": 2,
+        "delivered": 2,
+        "chrf": 52.1,
+        "bleu": 16.2,
+        "wrong_language": 0,
+        "untranslated": 0,
+        "latency_p50_s": 1.33,
+        "latency_max_s": 1.38
+      },
+      "ar-SA→en-US": {
+        "sentences": 2,
+        "delivered": 2,
+        "chrf": 51.3,
+        "bleu": 16.7,
+        "wrong_language": 0,
+        "untranslated": 0,
+        "latency_p50_s": 2.17,
+        "latency_max_s": 3.1
+      },
+      "ar-SA→fr-FR": {
+        "sentences": 2,
+        "delivered": 2,
+        "chrf": 41.3,
+        "bleu": 8.9,
+        "wrong_language": 0,
+        "untranslated": 0,
+        "latency_p50_s": 2.17,
+        "latency_max_s": 3.1
+      }
+    },
+    "mean_chrf": 52.7
+  },
+  "sentences": [
+    {
+      "sentence_id": "1904",
+      "language": "en-US",
+      "reference": "However, due to the slow communication channels, styles in the west could lag behind by 25 to 30 year.",
+      "heard": "However, Due to the slow communication channels. Styles in the West could lag behind by 25 to 30 years.",
+      "wer": 0.053,
+      "transcript_latency_s": 1.52,
+      "translations": {
+        "fr-FR": {
+          "text": "Cependant, en raison de la lenteur des canaux de communication. Les styles en Occident pouvaient être en retard de 25 à 30 ans.",
+          "reference": "Cependant, en raison de la lenteur des moyens de communication, les modes occidentales pouvaient accuser un retard de 25 à 30 ans.",
+          "chrf": 68.1,
+          "latency_s": 1.98,
+          "language_ok": true,
+          "fallback_original": false
+        },
+        "ar-SA": {
+          "text": "ولكن، بسبب بطء قنوات الاتصال. ويمكن أن تتخلف الأساليب في الغرب عن ذلك بـ 25 إلى 30 عاما.",
+          "reference": "وعلى الرغم من ذلك، فنظرا لبطء قنوات التواصل، قد تتأخر الأنماط في الغرب قدر ما يقارب 25 إلى 30 سنة.",
+          "chrf": 32.7,
+          "latency_s": 1.98,
+          "language_ok": true,
+          "fallback_original": false
+        }
+      }
+    },
+    {
+      "sentence_id": "1690",
+      "language": "fr-FR",
+      "reference": "Nous sommes d'accord avec la déclaration de l'USOC (Comité olympique des États-Unis) selon laquelle les intérêts de nos athlètes et de nos clubs, ainsi que de leur sport, pourraient être mieux servis. Cela peut être fait en allant de l'avant et en procédant plutôt à des changements significatifs au sein de notre organisation, qu'à la révocation d'accréditation.",
+      "heard": "Nous sommes d'accord avec la déclaration de l'USOC, Comité Olympique des Etats-Unis, selon laquelle les intérêts de nos... ...athlètes et de nos clubs, ainsi que de leur sport, pour être mieux servis. Cela peut être fait en allant de l'avant et en procédant plutôt à des changements significatifs au sein de notre organisation. Qu'est la révocation d'accréditation ?",
+      "wer": 0.048,
+      "transcript_latency_s": 1.08,
+      "translations": {
+        "en-US": {
+          "text": "We agree with the statement by the USOC, the United States Olympic Committee, that the interests of our... ...athletes and our clubs, as well as their sport, to be better served. This can be done by moving forward and making meaningful changes within our organization instead. What is revocation of accreditation?",
+          "reference": "We agree with the USOC's statement that the interests of our athletes and clubs, and their sport, may be better served by moving forward with meaningful change within our organization, rather than decertification.",
+          "chrf": 65.9,
+          "latency_s": 1.29,
+          "language_ok": true,
+          "fallback_original": false
+        },
+        "ar-SA": {
+          "text": "نحن نتفق مع بيان اللجنة الأولمبية الأمريكية بأن مصالح رياضيينا... ... الرياضيين ونوادينا، وكذلك رياضة رياضيينا، من أجل خدمة أفضل. ويمكن تحقيق ذلك بالمضي قدما، وبدلا من ذلك، بإجراء تغييرات كبيرة داخل منظمتنا. ما هو سحب الاعتماد؟",
+          "reference": "نتفق مع بيان اللجنة الأولمبية الأمريكية بأن مصالح الرياضيين والأندية، ورياضتهم، يمكن أن تُلبى بشكل أفضل من خلال المضي قدمًا في تغيير ذي مغزى داخل مؤسستنا، بدلًا من سحب التراخيص.",
+          "chrf": 49.4,
+          "latency_s": 1.29,
+          "language_ok": true,
+          "fallback_original": false
+        }
+      }
+    },
+    {
+      "sentence_id": "1993",
+      "language": "ar-SA",
+      "reference": "تشكلت في المحيط الأطلسي اليوم عاشر عاصفة مُسماة لموسم الأعاصير الأطلسية، العاصفة شبه الاستوائية جيري.",
+      "heard": "تشكلت في المحيط الأطلسي اليوم عشر عاصفة مسمى لموسم الأعاصير الأطلسية العاصفة شبه الاستوائية جيري",
+      "wer": 0.133,
+      "transcript_latency_s": 1.1,
+      "translations": {
+        "en-US": {
+          "text": "On the 10th, a named storm formed in the Atlantic Ocean, the subtropical storm Gerry.",
+          "reference": "The tenth named storm of the Atlantic Hurricane season, Subtropical Storm Jerry, formed in the Atlantic Ocean today.",
+          "chrf": 48.3,
+          "latency_s": 3.1,
+          "language_ok": true,
+          "fallback_original": false
+        },
+        "fr-FR": {
+          "text": "Le 10, une tempête tropicale de la saison cyclonique de l'Atlantique se forme dans l'océan Atlantique.",
+          "reference": "La tempête subtropicale Jerry, 10ème tempête de la saison des ouragans à porter un nom, est apparue ce jour dans l'océan Atlantique.",
+          "chrf": 43.8,
+          "latency_s": 3.1,
+          "language_ok": true,
+          "fallback_original": false
+        }
+      }
+    },
+    {
+      "sentence_id": "1675",
+      "language": "en-US",
+      "reference": "All nouns, alongside the word Sie for you, always begin with a capital letter, even in the middle of a sentence.",
+      "heard": "All nouns alongside the world say for you always begin with a capital letter. Even in the middle of a sentence.",
+      "wer": 0.095,
+      "transcript_latency_s": 0.07,
+      "translations": {
+        "fr-FR": {
+          "text": "Tous les noms à côté du monde disent pour vous commencent toujours par une lettre majuscule. Même au milieu d'une phrase.",
+          "reference": "Tous les noms, suivis du mot Sie qui signifie vous, commencent toujours par une majuscule, même au milieu d’une phrase.",
+          "chrf": 60.2,
+          "latency_s": 0.28,
+          "language_ok": true,
+          "fallback_original": false
+        },
+        "ar-SA": {
+          "text": "جميع الأسماء إلى جانب العالم تقول لك دائما تبدأ بحرف كبير. حتى في منتصف الجملة",
+          "reference": "جميع الأسماء، بالإضافة إلى كلمة Sie بالنسبة لك، تبدأ دائماً بحرف كبير، حتى في منتصف الجملة.",
+          "chrf": 49.8,
+          "latency_s": 0.27,
+          "language_ok": true,
+          "fallback_original": false
+        }
+      }
+    },
+    {
+      "sentence_id": "1857",
+      "language": "fr-FR",
+      "reference": "Il a ajouté qu’« on ne devrait cependant pas leur demander d’assumer des obligations qui dépassent leur stade de développement, leur responsabilité et leurs capacités. »",
+      "heard": "Il a ajouté qu'on ne devrait cependant pas leur demander d'assumer des obligations qui dépassent leur stade de développement, leur responsabilité. et leurs capacités.",
+      "wer": 0.0,
+      "transcript_latency_s": 1.09,
+      "translations": {
+        "en-US": {
+          "text": "He added that they should not be asked to assume obligations that are beyond their stage of development, their responsibility. and their capabilities.",
+          "reference": "He added that \"they should not, however, be asked to take on obligations that go beyond their development stage, responsibility and capabilities.\"",
+          "chrf": 66.8,
+          "latency_s": 1.38,
+          "language_ok": true,
+          "fallback_original": false
+        },
+        "ar-SA": {
+          "text": "وأضاف أنه لا ينبغي أن يُطلب منها أن تتحمل التزامات تتجاوز مرحلة نموها ومسؤولياتها. 10 - دعم العمليات العسكرية وبناء القدرات.",
+          "reference": "وأضاف أنه \"مع ذلك، لا ينبغي أن يُجبروا على تحمل التزامات تتجاوز مرحلة نموهم، ومسؤوليتهم وقدراتهم.\"",
+          "chrf": 57.0,
+          "latency_s": 1.38,
+          "language_ok": true,
+          "fallback_original": false
+        }
+      }
+    },
+    {
+      "sentence_id": "1730",
+      "language": "ar-SA",
+      "reference": "تغادر الحافلات المحطة الداخلية بين المناطق (عبر النهر) في خلال اليوم على الرغم من أن معظمها وخاصة المتجهة منها إلى الشرق وجاكار/بومثانج تغادر بين 06:30 و 07:30.",
+      "heard": "تغادر حافلات المحطة الداخلية بين المناطق عبر النهر في خلال اليوم على الرغم من أن معظمها وخاصة المتجه منها إلى الشرق وجاكارا بومثانج تغادر بين",
+      "wer": 0.267,
+      "transcript_latency_s": -1.18,
+      "translations": {
+        "en-US": {
+          "text": "Inter-regional buses from the terminal depart across the river during the day, although Most of them, especially those heading east and Jakara Bumthang, leave between",
+          "reference": "Buses depart the inter-district bus station (across the river) throughout the day, though most, especially those heading to the east and Jakar/Bumthang leave between 06:30 and 07:30.",
+          "chrf": 53.1,
+          "latency_s": 1.24,
+          "language_ok": true,
+          "fallback_original": false
+        },
+        "fr-FR": {
+          "text": "Les bus de la gare intérieure entre les régions traversent la rivière pendant la journée, bien que La plupart, en particulier ceux qui se dirigent vers l'est et Jakara Bumthang,",
+          "reference": "Les bus partent de la gare routière interdistricts (située sur l'autre rive) tout au long de la journée, mais la plupart, tout particulièrement ceux qui desservent l'est et Jakar/Bumthang, partent entre 6 h 30 et 7 h 30 du matin.",
+          "chrf": 39.9,
+          "latency_s": 1.24,
+          "language_ok": true,
+          "fallback_original": false
+        }
+      }
+    }
+  ]
+}

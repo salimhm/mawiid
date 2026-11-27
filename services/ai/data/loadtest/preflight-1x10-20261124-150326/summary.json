@@ -1,0 +1,190 @@
+{
+  "run": "2f3a69",
+  "rooms": 1,
+  "speakers_per_room": 10,
+  "minutes": 10.0,
+  "concurrency": 1,
+  "ramp": null,
+  "languages": [
+    "fr-FR",
+    "en-US",
+    "ar-SA"
+  ],
+  "ready_bots": 10,
+  "errors": [],
+  "setup_s": 11.26,
+  "worker_ready_s": 9.42,
+  "measurement_started_at": "2026-11-24T15:03:47.838046+00:00",
+  "limits": {
+    "p95_s": 3.0,
+    "drop_rate": 0.02,
+    "rise_minutes": 5
+  },
+  "verdict": {
+    "within_limits": false,
+    "last_good_talkers_per_room": null,
+    "first_failed_talkers_per_room": 1,
+    "breaking_point_talkers_per_room": null,
+    "why": [
+      "p95 8.47s > 3.0s",
+      "drop rate 5.6% > 2%"
+    ]
+  },
+  "steps": [
+    {
+      "step": 0,
+      "talkers_per_room": 1,
+      "minutes": [
+        0,
+        10
+      ],
+      "clips_spoken": 54,
+      "captions_matched": 459,
+      "dropped": 27,
+      "early_only": 91,
+      "drop_rate": 0.0556,
+      "p50_s": 1.014,
+      "p95_s": 8.473,
+      "p99_s": 18.01,
+      "max_s": 18.013,
+      "breaks": [
+        "p95 8.47s > 3.0s",
+        "drop rate 5.6% > 2%"
+      ]
+    }
+  ],
+  "overall": {
+    "clips_spoken": 54,
+    "captions_matched": 459,
+    "dropped": 27,
+    "early_only": 91,
+    "drop_rate": 0.0556,
+    "p50_s": 1.014,
+    "p95_s": 8.473,
+    "p99_s": 18.01,
+    "max_s": 18.013
+  },
+  "per_minute": {
+    "0": {
+      "clips_spoken": 4,
+      "captions_matched": 36,
+      "dropped": 0,
+      "early_only": 2,
+      "drop_rate": 0.0,
+      "p50_s": 0.779,
+      "p95_s": 1.279,
+      "p99_s": 1.312,
+      "max_s": 1.312
+    },
+    "1": {
+      "clips_spoken": 4,
+      "captions_matched": 27,
+      "dropped": 9,
+      "early_only": 4,
+      "drop_rate": 0.25,
+      "p50_s": 1.101,
+      "p95_s": 1.51,
+      "p99_s": 1.511,
+      "max_s": 1.511
+    },
+    "2": {
+      "clips_spoken": 7,
+      "captions_matched": 54,
+      "dropped": 9,
+      "early_only": 25,
+      "drop_rate": 0.1429,
+      "p50_s": 0.055,
+      "p95_s": 2.722,
+      "p99_s": 2.724,
+      "max_s": 2.724
+    },
+    "3": {
+      "clips_spoken": 5,
+      "captions_matched": 45,
+      "dropped": 0,
+      "early_only": 9,
+      "drop_rate": 0.0,
+      "p50_s": 0.723,
+      "p95_s": 10.342,
+      "p99_s": 10.342,
+      "max_s": 10.342
+    },
+    "4": {
+      "clips_spoken": 5,
+      "captions_matched": 45,
+      "dropped": 0,
+      "early_only": 4,
+      "drop_rate": 0.0,
+      "p50_s": 1.359,
+      "p95_s": 8.473,
+      "p99_s": 8.473,
+      "max_s": 8.473
+    },
+    "5": {
+      "clips_spoken": 6,
+      "captions_matched": 54,
+      "dropped": 0,
+      "early_only": 0,
+      "drop_rate": 0.0,
+      "p50_s": 1.202,
+      "p95_s": 18.011,
+      "p99_s": 18.013,
+      "max_s": 18.013
+    },
+    "6": {
+      "clips_spoken": 5,
+      "captions_matched": 45,
+      "dropped": 0,
+      "early_only": 15,
+      "drop_rate": 0.0,
+      "p50_s": 0.44,
+      "p95_s": 2.047,
+      "p99_s": 2.047,
+      "max_s": 2.047
+    },
+    "7": {
+      "clips_spoken": 6,
+      "captions_matched": 45,
+      "dropped": 9,
+      "early_only": 21,
+      "drop_rate": 0.1667,
+      "p50_s": 0.386,
+      "p95_s": 1.639,
+      "p99_s": 1.639,
+      "max_s": 1.639
+    },
+    "8": {
+      "clips_spoken": 6,
+      "captions_matched": 54,
+      "dropped": 0,
+      "early_only": 3,
+      "drop_rate": 0.0,
+      "p50_s": 1.386,
+      "p95_s": 2.432,
+      "p99_s": 2.433,
+      "max_s": 2.433
+    },
+    "9": {
+      "clips_spoken": 5,
+      "captions_matched": 45,
+      "dropped": 0,
+      "early_only": 0,
+      "drop_rate": 0.0,
+      "p50_s": 1.412,
+      "p95_s": 11.794,
+      "p99_s": 11.797,
+      "max_s": 11.798
+    },
+    "10": {
+      "clips_spoken": 1,
+      "captions_matched": 9,
+      "dropped": 0,
+      "early_only": 8,
+      "drop_rate": 0.0,
+      "p50_s": 0.0,
+      "p95_s": 0.001,
+      "p99_s": 0.001,
+      "max_s": 0.001
+    }
+  }
+}

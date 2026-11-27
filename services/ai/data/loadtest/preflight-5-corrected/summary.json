@@ -1,0 +1,126 @@
+{
+  "run": "cb60f4",
+  "rooms": 1,
+  "speakers_per_room": 5,
+  "minutes": 5.0,
+  "concurrency": 1,
+  "ramp": null,
+  "languages": [
+    "fr-FR",
+    "en-US",
+    "ar-SA"
+  ],
+  "ready_bots": 5,
+  "errors": [],
+  "limits": {
+    "p95_s": 3.0,
+    "drop_rate": 0.02,
+    "rise_minutes": 5
+  },
+  "verdict": {
+    "within_limits": true,
+    "last_good_talkers_per_room": 1,
+    "first_failed_talkers_per_room": null,
+    "breaking_point_talkers_per_room": null,
+    "why": []
+  },
+  "steps": [
+    {
+      "step": 0,
+      "talkers_per_room": 1,
+      "minutes": [
+        0,
+        5
+      ],
+      "clips_spoken": 26,
+      "captions_matched": 104,
+      "dropped": 0,
+      "early_only": 14,
+      "drop_rate": 0.0,
+      "p50_s": 1.152,
+      "p95_s": 2.84,
+      "p99_s": 2.908,
+      "max_s": 2.909,
+      "breaks": []
+    }
+  ],
+  "overall": {
+    "clips_spoken": 26,
+    "captions_matched": 104,
+    "dropped": 0,
+    "early_only": 14,
+    "drop_rate": 0.0,
+    "p50_s": 1.152,
+    "p95_s": 2.84,
+    "p99_s": 2.908,
+    "max_s": 2.909
+  },
+  "per_minute": {
+    "0": {
+      "clips_spoken": 3,
+      "captions_matched": 12,
+      "dropped": 0,
+      "early_only": 4,
+      "drop_rate": 0.0,
+      "p50_s": 1.241,
+      "p95_s": 1.384,
+      "p99_s": 1.384,
+      "max_s": 1.384
+    },
+    "1": {
+      "clips_spoken": 6,
+      "captions_matched": 24,
+      "dropped": 0,
+      "early_only": 0,
+      "drop_rate": 0.0,
+      "p50_s": 1.166,
+      "p95_s": 2.754,
+      "p99_s": 2.882,
+      "max_s": 2.883
+    },
+    "2": {
+      "clips_spoken": 5,
+      "captions_matched": 20,
+      "dropped": 0,
+      "early_only": 0,
+      "drop_rate": 0.0,
+      "p50_s": 1.326,
+      "p95_s": 2.85,
+      "p99_s": 2.85,
+      "max_s": 2.851
+    },
+    "3": {
+      "clips_spoken": 6,
+      "captions_matched": 24,
+      "dropped": 0,
+      "early_only": 4,
+      "drop_rate": 0.0,
+      "p50_s": 0.798,
+      "p95_s": 2.817,
+      "p99_s": 2.909,
+      "max_s": 2.909
+    },
+    "4": {
+      "clips_spoken": 5,
+      "captions_matched": 20,
+      "dropped": 0,
+      "early_only": 6,
+      "drop_rate": 0.0,
+      "p50_s": 0.652,
+      "p95_s": 2.127,
+      "p99_s": 2.127,
+      "max_s": 2.127
+    },
+    "5": {
+      "clips_spoken": 1,
+      "captions_matched": 4,
+      "dropped": 0,
+      "early_only": 0,
+      "drop_rate": 0.0,
+      "p50_s": 1.874,
+      "p95_s": 2.784,
+      "p99_s": 2.784,
+      "max_s": 2.784
+    }
+  }
+}

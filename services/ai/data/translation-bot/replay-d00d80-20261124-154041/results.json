@@ -1,0 +1,139 @@
+{
+  "date": "2026-11-24 15:43",
+  "room": "translation-bot-72f68a",
+  "languages": [
+    "fr-FR",
+    "en-US",
+    "ar-SA"
+  ],
+  "auto_detect": false,
+  "limits": {
+    "max_wer": 0.5,
+    "min_chrf": 35
+  },
+  "summary": {
+    "passed": false,
+    "problems": [
+      "en-US: 1 sentence(s) without transcript",
+      "en-US→fr-FR: 1 translation(s) never arrived",
+      "en-US→ar-SA: 1 translation(s) never arrived"
+    ],
+    "speech_to_text": {
+      "fr-FR": {
+        "sentences": 1,
+        "delivered": 1,
+        "wer": 0.063,
+        "language_detected_ok": null
+      },
+      "en-US": {
+        "sentences": 1,
+        "delivered": 0,
+        "wer": null,
+        "language_detected_ok": null
+      },
+      "ar-SA": {
+        "sentences": 0,
+        "delivered": 0,
+        "wer": null,
+        "language_detected_ok": null
+      }
+    },
+    "translation": {
+      "fr-FR→en-US": {
+        "sentences": 1,
+        "delivered": 1,
+        "chrf": 69.6,
+        "bleu": 26.2,
+        "wrong_language": 0,
+        "untranslated": 0,
+        "latency_p50_s": 1.3,
+        "latency_max_s": 1.3
+      },
+      "fr-FR→ar-SA": {
+        "sentences": 1,
+        "delivered": 1,
+        "chrf": 48.4,
+        "bleu": 17.7,
+        "wrong_language": 0,
+        "untranslated": 0,
+        "latency_p50_s": 1.3,
+        "latency_max_s": 1.3
+      },
+      "en-US→fr-FR": {
+        "sentences": 1,
+        "delivered": 0,
+        "chrf": 0.0,
+        "bleu": 0.0,
+        "wrong_language": 0,
+        "untranslated": 0,
+        "latency_p50_s": null,
+        "latency_max_s": null
+      },
+      "en-US→ar-SA": {
+        "sentences": 1,
+        "delivered": 0,
+        "chrf": 0.0,
+        "bleu": 0.0,
+        "wrong_language": 0,
+        "untranslated": 0,
+        "latency_p50_s": null,
+        "latency_max_s": null
+      }
+    },
+    "mean_chrf": 59.0
+  },
+  "sentences": [
+    {
+      "sentence_id": "1690",
+      "language": "fr-FR",
+      "reference": "Nous sommes d'accord avec la déclaration de l'USOC (Comité olympique des États-Unis) selon laquelle les intérêts de nos athlètes et de nos clubs, ainsi que de leur sport, pourraient être mieux servis. Cela peut être fait en allant de l'avant et en procédant plutôt à des changements significatifs au sein de notre organisation, qu'à la révocation d'accréditation.",
+      "heard": "Nous sommes d'accord avec la déclaration de l'USOC, Comité Olympique des Etats-Unis, selon laquelle les intérêts... ...de nos athlètes et de nos clubs, ainsi que de leur sport, pour être mieux servis. Cela peut être fait en allant de l'avant et en procédant plutôt à des changements significatifs au sein de notre organisation. Quelle est la révocation d'accréditation ?",
+      "wer": 0.063,
+      "transcript_latency_s": 1.08,
+      "translations": {
+        "en-US": {
+          "text": "We agree with the statement by the USOC, the United States Olympic Committee, that the interests of the... ...our athletes and clubs, and their sport, to be better served. This can be done by moving forward and making meaningful changes within our organization instead. What is the revocation of accreditation?",
+          "reference": "We agree with the USOC's statement that the interests of our athletes and clubs, and their sport, may be better served by moving forward with meaningful change within our organization, rather than decertification.",
+          "chrf": 69.6,
+          "latency_s": 1.3,
+          "language_ok": true,
+          "fallback_original": false
+        },
+        "ar-SA": {
+          "text": "نحن نتفق مع بيان اللجنة الأولمبية الأمريكية بأن مصالح... ... رياضيينا ونوادينا، وكذلك رياضة رياضيينا، من أجل خدمة أفضل. ويمكن تحقيق ذلك بالمضي قدما، وبدلا من ذلك، بإجراء تغييرات كبيرة داخل منظمتنا. ما هو سحب الاعتماد؟",
+          "reference": "نتفق مع بيان اللجنة الأولمبية الأمريكية بأن مصالح الرياضيين والأندية، ورياضتهم، يمكن أن تُلبى بشكل أفضل من خلال المضي قدمًا في تغيير ذي مغزى داخل مؤسستنا، بدلًا من سحب التراخيص.",
+          "chrf": 48.4,
+          "latency_s": 1.3,
+          "language_ok": true,
+          "fallback_original": false
+        }
+      }
+    },
+    {
+      "sentence_id": "1972",
+      "language": "en-US",
+      "reference": "Many people don't think about them as dinosaurs because they have feathers and can fly.",
+      "heard": null,
+      "wer": null,
+      "transcript_latency_s": null,
+      "translations": {
+        "fr-FR": {
+          "text": null,
+          "reference": "Peu de gens les considèrent comme des dinosaures étant donne qu'ils ont des ailes et peuvent voler.",
+          "chrf": null,
+          "latency_s": null,
+          "language_ok": false,
+          "fallback_original": false
+        },
+        "ar-SA": {
+          "text": null,
+          "reference": "لا يفكر العديد فيها باعتبارها ديناصورات لأن لديها ريشًا ويمكنها الطيران.",
+          "chrf": null,
+          "latency_s": null,
+          "language_ok": false,
+          "fallback_original": false
+        }
+      }
+    }
+  ]
+}

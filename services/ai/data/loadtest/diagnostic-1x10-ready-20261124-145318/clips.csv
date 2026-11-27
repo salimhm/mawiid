@@ -1,0 +1,7 @@
+clip_id,room,speaker,language,step,start_s,end_s,duration_s
+1,loadtest-e4330b-0,loadbot_0,fr-FR,0,6.292,42.599,8.04
+2,loadtest-e4330b-0,loadbot_9,fr-FR,0,50.156,76.309,13.36
+3,loadtest-e4330b-0,loadbot_5,ar-SA,0,78.506,93.940,14.40
+4,loadtest-e4330b-0,loadbot_8,ar-SA,0,96.043,102.170,5.40
+5,loadtest-e4330b-0,loadbot_0,fr-FR,0,104.331,111.785,7.22
+6,loadtest-e4330b-0,loadbot_5,ar-SA,0,113.844,124.270,9.80
