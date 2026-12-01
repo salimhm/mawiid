@@ -9,6 +9,7 @@ src/mawiid_ai.egg-info/requires.txt
 src/mawiid_ai.egg-info/top_level.txt
 src/mawiid_ai/agent/__init__.py
 src/mawiid_ai/agent/__main__.py
+src/mawiid_ai/agent/backlog.py
 src/mawiid_ai/agent/pipeline.py
 src/mawiid_ai/agent/uploader.py
 src/mawiid_ai/agent/worker.py
@@ -29,6 +30,7 @@ src/mawiid_ai/translation/factory.py
 src/mawiid_ai/translation/madlad_engine.py
 src/mawiid_ai/translation/postprocess.py
 src/mawiid_ai/translation/translator.py
+tests/test_backlog.py
 tests/test_darija_integration.py
 tests/test_darija_translation.py
 tests/test_dialect.py

@@ -325,6 +325,7 @@ const ERROR_MESSAGES = {
   'unprocessable-entity':
     'Some of the information is invalid. Check it and try again.',
   'livekit-unavailable': 'The media server is unavailable. Try again shortly.',
+  'translator-unavailable': 'Live captions are unavailable right now. Try again in a moment.',
   'backend-unavailable': 'Cannot reach the Mawiid server.',
 };
 

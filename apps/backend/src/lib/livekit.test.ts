@@ -4,8 +4,10 @@ import { AgentDispatch, Room } from 'livekit-server-sdk'
 process.env.LIVEKIT_URL ||= 'http://localhost:7880'
 process.env.LIVEKIT_API_KEY ||= 'devkey'
 process.env.LIVEKIT_API_SECRET ||= 'secret'
+process.env.LIVEKIT_TRANSLATOR_WAIT_MS = '300'
 
 const lib = await import('@lib/livekit.lib')
+const { lib_error } = await import('@lib/error.lib')
 
 const room_uid = '00000000-0000-4000-8000-000000000001'
 const agent_name = process.env.LIVEKIT_TRANSLATOR_AGENT || 'mawiid-translator'
@@ -16,8 +18,10 @@ const list_dispatch = spyOn(lib.lib_livekit_dispatch, 'listDispatch')
 const create_dispatch = spyOn(lib.lib_livekit_dispatch, 'createDispatch')
 const delete_dispatch = spyOn(lib.lib_livekit_dispatch, 'deleteDispatch')
 
-function dispatch(id: string, agentName: string) {
-  return new AgentDispatch({ id, agentName, room: room_uid })
+// status: undefined = no job yet, 1 = JS_RUNNING, 3 = JS_FAILED.
+function dispatch(id: string, agentName: string, status?: number) {
+  const jobs = status === undefined ? [] : [{ id: `AJ_${id}`, state: { status } }]
+  return new AgentDispatch({ id, agentName, room: room_uid, state: { jobs } } as never)
 }
 
 afterEach(() => {
@@ -25,23 +29,51 @@ afterEach(() => {
 })
 
 describe('lib_livekit_translator_start', () => {
-  test('dispatches the translator to a live room', async () => {
+  test('dispatches the translator and waits for a worker to take it', async () => {
     list_rooms.mockResolvedValue([new Room({ name: room_uid })])
-    list_dispatch.mockResolvedValue([])
+    list_dispatch.mockResolvedValueOnce([]).mockResolvedValueOnce([dispatch('AD_1', agent_name, 1)])
     create_dispatch.mockResolvedValue(dispatch('AD_1', agent_name))
 
-    await lib.lib_livekit_translator_start(room_uid)
+    const started = await lib.lib_livekit_translator_start(room_uid)
 
     expect(create_dispatch).toHaveBeenCalledWith(room_uid, agent_name, { metadata: JSON.stringify({ room_uid }) })
+    expect(started?.id).toBe('AD_1')
   })
 
-  test('keeps the existing translator instead of adding a second one', async () => {
+  test('keeps the running translator instead of adding a second one', async () => {
     list_rooms.mockResolvedValue([new Room({ name: room_uid })])
-    list_dispatch.mockResolvedValue([dispatch('AD_1', agent_name)])
+    list_dispatch.mockResolvedValue([dispatch('AD_1', agent_name, 1)])
 
     await lib.lib_livekit_translator_start(room_uid)
 
     expect(create_dispatch).not.toHaveBeenCalled()
+  })
+
+  test('fails loudly and clears the dispatch when no worker takes it', async () => {
+    list_rooms.mockResolvedValue([new Room({ name: room_uid })])
+    list_dispatch.mockResolvedValue([dispatch('AD_1', agent_name)])
+    delete_dispatch.mockResolvedValue()
+
+    await expect(lib.lib_livekit_translator_start(room_uid)).rejects.toBe(lib_error.translator_unavailable)
+
+    expect(create_dispatch).not.toHaveBeenCalled()
+    expect(delete_dispatch).toHaveBeenCalledWith('AD_1', room_uid)
+  })
+
+  test('replaces a dispatch whose job ended (the worker crashed) with a new one', async () => {
+    list_rooms.mockResolvedValue([new Room({ name: room_uid })])
+    list_dispatch
+      .mockResolvedValueOnce([dispatch('AD_1', agent_name, 3)])
+      .mockResolvedValueOnce([dispatch('AD_1', agent_name, 3)])
+      .mockResolvedValue([dispatch('AD_2', agent_name, 1)])
+    delete_dispatch.mockResolvedValue()
+    create_dispatch.mockResolvedValue(dispatch('AD_2', agent_name))
+
+    const started = await lib.lib_livekit_translator_start(room_uid)
+
+    expect(delete_dispatch).toHaveBeenCalledWith('AD_1', room_uid)
+    expect(create_dispatch).toHaveBeenCalledTimes(1)
+    expect(started?.id).toBe('AD_2')
   })
 
   test('waits for the first join when nobody is in the room yet', async () => {
@@ -65,17 +97,16 @@ describe('lib_livekit_translator_stop', () => {
 })
 
 describe('lib_livekit_ensure', () => {
-  test('creates the room with the translator when translation is on', async () => {
+  test('creates the room without the translator, with a spare seat for it', async () => {
     list_rooms.mockResolvedValue([])
     create_room.mockResolvedValue(new Room({ name: room_uid }))
 
-    await lib.lib_livekit_ensure({ room_uid, room_max_participants: 12, room_metadata: '{}', room_translation_enabled: true })
-    await lib.lib_livekit_ensure({ room_uid, room_max_participants: 12, room_metadata: '{}', room_translation_enabled: false })
+    await lib.lib_livekit_ensure({ room_uid, room_max_participants: 12, room_metadata: '{}' })
 
-    const [with_translation, without_translation] = create_room.mock.calls.map(([options]) => options)
-    expect(with_translation?.agents?.map((agent) => agent.agentName)).toEqual([agent_name])
-    expect(without_translation?.agents).toBeUndefined()
+    const [options] = create_room.mock.calls[0] ?? []
+    // The translator joins only when someone turns captions on, through the checked dispatch.
+    expect(options?.agents).toBeUndefined()
     // The caption agent gets a seat of its own: people keep all 12.
-    expect(with_translation?.maxParticipants).toBe(13)
+    expect(options?.maxParticipants).toBe(13)
   })
 })

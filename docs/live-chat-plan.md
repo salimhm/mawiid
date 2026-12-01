@@ -1783,21 +1783,21 @@ flowchart LR
 
 ### 11.2 Turning it on
 
-1. The host enables translation with `PATCH /room` and `room_translation_enabled: true`.
-2. The backend updates the room metadata and dispatches the agent:
+> Updated: translation is now switched per person, not per room, and the backend checks that a worker took the job.
+
+1. A participant turns their own captions on with `PATCH /participant` and `participant_translation_enabled: true`. Rooms are created without the agent.
+2. The backend dispatches the agent (`lib_livekit_translator_start`) unless one is already running in the room:
 
 ```typescript
-await lib_livekit_dispatch.createDispatch(
-  room.room_uid,
-  process.env.LIVEKIT_TRANSLATOR_AGENT!,
-  {
-    metadata: JSON.stringify({ room_uid: room.room_uid }),
-  },
-);
+await lib_livekit_dispatch.createDispatch(room_uid, process.env.LIVEKIT_TRANSLATOR_AGENT!, {
+  metadata: JSON.stringify({ room_uid }),
+});
 ```
 
 3. The worker registers with `agent_name="mawiid-translator"`, so LiveKit sends it only rooms that were explicitly dispatched. Without a name, LiveKit would put the agent in every room.
-4. Turning translation off updates the room metadata. The agent watches `room_metadata_changed` and leaves.
+4. LiveKit accepts a dispatch even when no worker has that name, and then holds it with no job. So the backend waits up to `LIVEKIT_TRANSLATOR_WAIT_MS` (default 5000) for a worker to take the job. If none does, it deletes the dispatch, switches that person's captions back off and answers 503 `translator-unavailable`.
+5. If the agent leaves while someone still has captions on (its worker crashed), the `participant_left` webhook makes the backend dispatch a new one. If no worker takes it, the backend switches those people's captions off and sends them `captions.unavailable` on `mawiid.moderation.v1`.
+6. The agent stays in the room once started and does nothing while nobody has captions on.
 
 ### 11.3 Worker steps
 

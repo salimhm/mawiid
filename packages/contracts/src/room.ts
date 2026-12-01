@@ -72,6 +72,8 @@ export type type_room_event_moderation =
   | { type: 'participant.muted'; room_uid: string; track_source: string }
   | { type: 'participant.unmute_requested'; room_uid: string; track_source: string }
   | { type: 'participant.role_changed'; room_uid: string; room_member_role: string }
+  // No AI worker could run captions: the backend switched this person's captions off.
+  | { type: 'captions.unavailable'; room_uid: string }
 
 export type type_room_event_message = {
   type: 'message.created'

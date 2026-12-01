@@ -28,6 +28,7 @@ export const lib_error = {
   service_unavailable: { status: 503, code: 'service-unavailable' },
   email_unavailable: { status: 503, code: 'email-unavailable' },
   livekit_unavailable: { status: 503, code: 'livekit-unavailable' },
+  translator_unavailable: { status: 503, code: 'translator-unavailable', message: 'Live captions are unavailable right now.' },
   vault_unavailable: { status: 503, code: 'vault-unavailable' },
 }
 

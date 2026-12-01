@@ -8,6 +8,7 @@ import { lib_error } from '@lib/error.lib'
 import {
   lib_livekit_call,
   lib_livekit_identity,
+  lib_livekit_is_agent,
   lib_livekit_participant,
   lib_livekit_remove,
   lib_livekit_role,
@@ -57,7 +58,21 @@ export const service_participant = {
     )
     if (!info) throw lib_error.participant_not_found
     // The worker stays in the room once started and only works while someone has captions on.
-    if (body.participant_translation_enabled) await service_room.translate(room)
+    if (body.participant_translation_enabled) {
+      try {
+        await service_room.translate(room)
+      } catch (error) {
+        // No worker took the job: do not leave this person's captions switched on with nothing coming.
+        if (error === lib_error.translator_unavailable) {
+          await lib_livekit_call(() =>
+            lib_livekit_room.updateParticipant(room.room_uid, lib_livekit_identity(payload.user_id), {
+              attributes: { [room_attribute.translation_enabled]: '' },
+            }),
+          ).catch(() => console.error('Could not switch captions off', room.room_uid, payload.user_id))
+        }
+        throw error
+      }
+    }
     return { data: participant_data(room, member, info.attributes) }
   },
 
@@ -226,6 +241,11 @@ export const service_participant = {
     if (!fresh) return { data: { duplicate: true, removed: false } }
     try {
       const removed = event.event === 'participant_joined' ? await service_participant.join(event, database, redis) : false
+      // Not awaited: recovery can wait several seconds for a worker, longer than LiveKit should wait for this answer.
+      if (event.event === 'participant_left' && lib_livekit_is_agent(event.participant) && event.room?.name) {
+        const room_uid = event.room.name
+        service_room.recover(room_uid).catch((error) => console.error('Could not recover the translator', room_uid, error))
+      }
       return { data: { duplicate: false, removed } }
     } catch (error) {
       await redis.del(key)

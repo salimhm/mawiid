@@ -22,7 +22,7 @@ const LIMIT = {
     messageMaxBytes: 15 * 1024,
 }
 
-const MODERATION_TYPES = ['participant.muted', 'participant.unmute_requested', 'participant.role_changed']
+const MODERATION_TYPES = ['participant.muted', 'participant.unmute_requested', 'participant.role_changed', 'captions.unavailable']
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 
@@ -57,7 +57,7 @@ const isModeration = (value) =>
     isRecord(value)
     && MODERATION_TYPES.includes(value.type)
     && typeof value.room_uid === 'string'
-    && (typeof value.track_source === 'string' || typeof value.room_member_role === 'string')
+    && (value.type === 'captions.unavailable' || typeof value.track_source === 'string' || typeof value.room_member_role === 'string')
 
 const isMessage = (value) =>
     isRecord(value)

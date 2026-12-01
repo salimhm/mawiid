@@ -200,6 +200,16 @@ export function useRoom(roomUid, {
         setRoomEvents((prev) => [...prev, event].slice(-ROOM_EVENT_MAX))
     }, [])
 
+    // No AI worker could run captions (the backend answered translator-unavailable, or told us the
+    // worker was lost). The backend has switched our captions off; don't switch them back on at
+    // the next reconnect either.
+    const captionsUnavailable = useCallback(() => {
+        localStorage.setItem(CAPTIONS_KEY, 'false')
+        const text = errorMessage({ code: 'translator-unavailable' })
+        setNotice(text)
+        notify.warning(text, { title: 'Captions unavailable' })
+    }, [])
+
     const addMessages = useCallback((incoming) => {
         if (incoming.length)
             setMessages((prev) => mergeMessages(prev, incoming))
@@ -371,6 +381,8 @@ export function useRoom(roomUid, {
                     setNotice(text)
                     notify.info(text, { title: 'Moderator request' })
                 }
+                if (event.type === 'captions.unavailable')
+                    captionsUnavailable()
                 if (event.type === 'participant.role_changed') {
                     const text = `Your role is now ${event.room_member_role}`
                     setNotice(text)
@@ -627,7 +639,10 @@ export function useRoom(roomUid, {
             setSettings(readSettings(room.metadata) || toSettings(joined.room || {}))
             // A new connection starts with captions off: bring back this person's own choice.
             if (localStorage.getItem(CAPTIONS_KEY) === 'true')
-                api.updateParticipant(roomUid, { participant_translation_enabled: true }).catch(() => {})
+                api.updateParticipant(roomUid, { participant_translation_enabled: true }).catch((err) => {
+                    if (err instanceof ApiError && err.code === 'translator-unavailable')
+                        captionsUnavailable()
+                })
             refresh()
 
             if (room.localParticipant.permissions?.canPublish === false)
@@ -713,9 +728,11 @@ export function useRoom(roomUid, {
         try {
             await api.updateParticipant(roomUid, changes)
         } catch (err) {
+            if (err instanceof ApiError && err.code === 'translator-unavailable')
+                return captionsUnavailable()
             setNotice(errorMessage(err))
         }
-    }, [roomUid])
+    }, [roomUid, captionsUnavailable])
 
     const toggleHand = useCallback(
         () => updateSelf({ participant_hand_raised: !localUser.handRaised }),

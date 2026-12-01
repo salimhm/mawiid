@@ -5,13 +5,16 @@ import type { Room, RoomMember } from '@db/generated/tenant/client.ts'
 import type { lib_dto_payload } from '@lib/dto.lib'
 import { lib_error } from '@lib/error.lib'
 import {
+  lib_livekit_broadcast,
   lib_livekit_call,
+  lib_livekit_captioned,
   lib_livekit_ensure,
   lib_livekit_room,
   lib_livekit_token,
   lib_livekit_translator_start,
+  lib_livekit_translator_stop,
 } from '@lib/livekit.lib'
-import { room_socket_event } from '@contracts/room'
+import { room_attribute, room_socket_event, room_topic, type type_room_event_moderation } from '@contracts/room'
 import { service_audit } from '@module/main/participants/audit.service'
 import { service_event } from '@module/main/participants/event.service'
 import { service_room_route } from '@module/main/participants/room-route.service'
@@ -157,8 +160,45 @@ export const service_room = {
   async translate(room: Room) {
     try {
       await lib_livekit_translator_start(room.room_uid)
-    } catch {
+    } catch (error) {
+      // No worker took the job: tell the caller, so the app can show that captions are unavailable.
+      if (error === lib_error.translator_unavailable) throw error
       console.error('Could not update the translator agent in LiveKit', room.room_uid)
+    }
+  },
+
+  // Captions cannot run: switch them off for these people and tell them why, so their
+  // captions toggle does not stay on with nothing coming.
+  async captions_off(room_uid: string, identities: string[]) {
+    if (identities.length === 0) return
+    await Promise.all(
+      identities.map((identity) =>
+        lib_livekit_call(() =>
+          lib_livekit_room.updateParticipant(room_uid, identity, { attributes: { [room_attribute.translation_enabled]: '' } }),
+        ).catch(() => console.error('Could not switch captions off', room_uid, identity)),
+      ),
+    )
+    const event: type_room_event_moderation = { type: 'captions.unavailable', room_uid }
+    await lib_livekit_broadcast(room_uid, room_topic.moderation, event, identities).catch(() =>
+      console.error('Could not send the captions notice', room_uid),
+    )
+  },
+
+  // The translator agent left the room (its worker crashed or was stopped). If anyone still has
+  // captions on, send a new agent; if no worker takes it, switch their captions off and tell them.
+  async recover(room_uid: string) {
+    const captioned = await lib_livekit_captioned(room_uid)
+    if (captioned.length === 0) return
+    // The agent is gone, so its dispatch is spent even if LiveKit has not marked the job ended yet.
+    await lib_livekit_translator_stop(room_uid)
+    try {
+      await lib_livekit_translator_start(room_uid)
+    } catch (error) {
+      if (error !== lib_error.translator_unavailable) throw error
+      await service_room.captions_off(
+        room_uid,
+        captioned.map((participant) => participant.identity),
+      )
     }
   },
 
@@ -194,7 +234,6 @@ export const service_room = {
             room_uid: room.room_uid,
             room_max_participants: room.room_max_participants,
             room_metadata: service_room.metadata(room),
-            room_translation_enabled: room.room_translation_enabled,
           })
           if (!live) throw lib_error.livekit_unavailable
           return live

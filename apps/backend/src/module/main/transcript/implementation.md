@@ -49,7 +49,7 @@ Content-Type: application/json
 1. `make infra`, `make seed`, then `cd apps/backend && bun run postman:dev` (`postman/.env.postman` sets `INTERNAL_SERVICE_TOKEN`).
 2. Send the request above with `Bearer postman-local-internal-token-0123456789` and the seeded `room_uid` (`make tokens` prints it).
 3. Check the rows: `sqlite3 apps/backend/postman/data/vault.db 'select * from transcript; select * from translation;'`.
-4. Full flow: run `make ai`, join the room as the host, turn on live translation (`PATCH /room` with `room_translation_enabled: true`) and speak. Final phrases appear in `transcript` within about 5 seconds.
+4. Full flow: run `make ai`, join the room as the host, turn on your captions (`PATCH /participant` with `participant_translation_enabled: true`; a 503 `translator-unavailable` means no worker took the job) and speak. Final phrases appear in `transcript` within about 5 seconds.
 
 Unit tests: `bun test src/module/main/transcript`.
 
