@@ -16,6 +16,8 @@ import { controller_webhook } from '@module/main/participants/webhook.controller
 import { controller_presence } from '@module/main/presence/presence.controller';
 import { service_presence } from '@module/main/presence/presence.service';
 import { controller_transcript } from '@module/main/transcript/transcript.controller';
+import { controller_worker } from '@module/main/worker/worker.controller';
+import { service_worker } from '@module/main/worker/worker.service';
 import { controller_room as controller_tenant_room } from '@module/tenant/room/room.controller';
 import { cors } from '@elysia/cors';
 
@@ -42,8 +44,10 @@ if (import.meta.main) {
       .use(controller_message)
       .use(controller_presence)
       .use(controller_transcript)
+      .use(controller_worker)
       .onStop(async () => {
         stop_presence();
+        stop_worker_monitor();
         redis.close();
         await database.close();
       })
@@ -51,6 +55,7 @@ if (import.meta.main) {
       .get('/health', () => {
         return { message: 'hello world' };
       });
+    const stop_worker_monitor = service_worker.monitor(redis);
     const stop_presence = await service_presence.start(
       app.server!,
       database,

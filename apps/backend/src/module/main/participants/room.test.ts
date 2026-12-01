@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
+import type { RedisClient } from 'bun'
 import { AgentDispatch, ParticipantInfo, Room } from 'livekit-server-sdk'
 import { room_attribute, room_topic } from '@contracts/room'
 
@@ -9,6 +10,9 @@ process.env.LIVEKIT_TRANSLATOR_WAIT_MS = '300'
 
 const lib = await import('@lib/livekit.lib')
 const { service_room } = await import('@module/main/participants/room.service')
+const { lib_error } = await import('@lib/error.lib')
+
+const new_room = () => ({ room_uid }) as Parameters<typeof service_room.translate>[0]
 
 const room_uid = '00000000-0000-4000-8000-000000000002'
 const agent_name = process.env.LIVEKIT_TRANSLATOR_AGENT || 'mawiid-translator'
@@ -20,6 +24,10 @@ const send_data = spyOn(lib.lib_livekit_room, 'sendData')
 const list_dispatch = spyOn(lib.lib_livekit_dispatch, 'listDispatch')
 const create_dispatch = spyOn(lib.lib_livekit_dispatch, 'createDispatch')
 const delete_dispatch = spyOn(lib.lib_livekit_dispatch, 'deleteDispatch')
+// The worker heartbeat: no worker ever reported, so recovery relies on the dispatch check.
+let reports: Record<string, string> = {}
+const redis = { hgetall: async () => reports, hdel: async () => 0 } as unknown as RedisClient
+
 const spies = [list_rooms, list_participants, update_participant, send_data, list_dispatch, create_dispatch, delete_dispatch]
 
 function person(identity: string, captions: boolean) {
@@ -34,13 +42,37 @@ function dispatch(id: string, status?: number) {
 
 afterEach(() => {
   for (const spy of spies) spy.mockReset()
+  reports = {}
+})
+
+function report(agent_name: string, age_ms: number) {
+  return { [`${agent_name}|w1`]: JSON.stringify({ agent_name, worker_id: 'w1', active_rooms: 0, at: Date.now() - age_ms }) }
+}
+
+describe('service_room.translate', () => {
+  test('fails at once when the caption worker has gone quiet', async () => {
+    reports = report(agent_name, 10 * 60 * 1000)
+
+    await expect(service_room.translate(new_room(), redis)).rejects.toBe(lib_error.translator_unavailable)
+    expect(list_rooms).not.toHaveBeenCalled()
+  })
+
+  test('dispatches as usual when a caption worker is alive', async () => {
+    reports = report(agent_name, 1000)
+    list_rooms.mockResolvedValue([new Room({ name: room_uid })])
+    list_dispatch.mockResolvedValue([dispatch('AD_1', 1)])
+
+    await service_room.translate(new_room(), redis)
+
+    expect(list_rooms).toHaveBeenCalled()
+  })
 })
 
 describe('service_room.recover', () => {
   test('does nothing when nobody has captions on', async () => {
     list_participants.mockResolvedValue([person('user_1', false)])
 
-    await service_room.recover(room_uid)
+    await service_room.recover(room_uid, redis)
 
     expect(create_dispatch).not.toHaveBeenCalled()
     expect(delete_dispatch).not.toHaveBeenCalled()
@@ -56,11 +88,24 @@ describe('service_room.recover', () => {
     delete_dispatch.mockResolvedValue()
     create_dispatch.mockResolvedValue(dispatch('AD_2'))
 
-    await service_room.recover(room_uid)
+    await service_room.recover(room_uid, redis)
 
     expect(delete_dispatch).toHaveBeenCalledWith('AD_1', room_uid)
     expect(create_dispatch).toHaveBeenCalledTimes(1)
     expect(update_participant).not.toHaveBeenCalled()
+  })
+
+  test('switches captions off at once when the caption worker has gone quiet', async () => {
+    reports = report(agent_name, 10 * 60 * 1000)
+    list_participants.mockResolvedValue([person('user_1', true)])
+    list_dispatch.mockResolvedValue([])
+    update_participant.mockResolvedValue(new ParticipantInfo())
+    send_data.mockResolvedValue()
+
+    await service_room.recover(room_uid, redis)
+
+    expect(create_dispatch).not.toHaveBeenCalled()
+    expect(update_participant).toHaveBeenCalledTimes(1)
   })
 
   test('switches captions off and tells those people when no worker takes the job', async () => {
@@ -72,7 +117,7 @@ describe('service_room.recover', () => {
     update_participant.mockResolvedValue(new ParticipantInfo())
     send_data.mockResolvedValue()
 
-    await service_room.recover(room_uid)
+    await service_room.recover(room_uid, redis)
 
     const off = { attributes: { [room_attribute.translation_enabled]: '' } }
     expect(update_participant.mock.calls as unknown[]).toEqual([

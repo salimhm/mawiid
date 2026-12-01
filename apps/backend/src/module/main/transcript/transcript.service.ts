@@ -1,27 +1,16 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { join } from 'node:path';
 import type { RedisClient } from 'bun';
 import type { Static } from 'elysia';
 import type { create_database_client } from '@db/client.db';
 import { apply_migration } from '@db/utils.db';
 import { lib_error } from '@lib/error.lib';
+import { lib_internal_authorized } from '@lib/internal.lib';
 import { dto_transcript } from '@module/main/transcript/transcript.dto';
 import { service_room_route } from '@module/main/participants/room-route.service';
 
 const transcript_migration_directory = join(import.meta.dir, '../../../../prisma/tenant/migrations');
 const transcript_missing_table_code = 'P2021';
 const transcript_missing_table_message = 'no such table';
-
-function transcript_digest(value: string) {
-  return createHash('sha256').update(value).digest();
-}
-
-function transcript_authorized(authorization: string | undefined) {
-  const token = process.env.INTERNAL_SERVICE_TOKEN;
-  const [scheme, value] = authorization?.split(' ') ?? [];
-  if (!token || scheme !== 'Bearer' || !value) return false;
-  return timingSafeEqual(transcript_digest(value), transcript_digest(token));
-}
 
 function transcript_table_missing(error: unknown) {
   if (typeof error !== 'object' || error === null) return false;
@@ -36,7 +25,7 @@ export const service_transcript = {
     database: ReturnType<typeof create_database_client>,
     redis: RedisClient,
   ): Promise<Static<typeof dto_transcript.internal.response>> {
-    if (!transcript_authorized(authorization)) throw lib_error.unauthorized;
+    if (!lib_internal_authorized(authorization)) throw lib_error.unauthorized;
 
     const vault = await service_room_route.find(body.room_uid, database, redis);
     const room = await vault.room.findFirst({

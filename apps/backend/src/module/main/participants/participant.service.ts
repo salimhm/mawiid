@@ -60,7 +60,7 @@ export const service_participant = {
     // The worker stays in the room once started and only works while someone has captions on.
     if (body.participant_translation_enabled) {
       try {
-        await service_room.translate(room)
+        await service_room.translate(room, redis)
       } catch (error) {
         // No worker took the job: do not leave this person's captions switched on with nothing coming.
         if (error === lib_error.translator_unavailable) {
@@ -244,7 +244,7 @@ export const service_participant = {
       // Not awaited: recovery can wait several seconds for a worker, longer than LiveKit should wait for this answer.
       if (event.event === 'participant_left' && lib_livekit_is_agent(event.participant) && event.room?.name) {
         const room_uid = event.room.name
-        service_room.recover(room_uid).catch((error) => console.error('Could not recover the translator', room_uid, error))
+        service_room.recover(room_uid, redis).catch((error) => console.error('Could not recover the translator', room_uid, error))
       }
       return { data: { duplicate: false, removed } }
     } catch (error) {

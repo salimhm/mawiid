@@ -1798,6 +1798,7 @@ await lib_livekit_dispatch.createDispatch(room_uid, process.env.LIVEKIT_TRANSLAT
 4. LiveKit accepts a dispatch even when no worker has that name, and then holds it with no job. So the backend waits up to `LIVEKIT_TRANSLATOR_WAIT_MS` (default 5000) for a worker to take the job. If none does, it deletes the dispatch, switches that person's captions back off and answers 503 `translator-unavailable`.
 5. If the agent leaves while someone still has captions on (its worker crashed), the `participant_left` webhook makes the backend dispatch a new one. If no worker takes it, the backend switches those people's captions off and sends them `captions.unavailable` on `mawiid.moderation.v1`.
 6. The agent stays in the room once started and does nothing while nobody has captions on.
+7. Each worker sends `POST /worker/heartbeat` every 30 seconds with its agent name. The backend logs when no worker with its own agent name has reported for 90 seconds, and names any worker reporting under a different name. Once a matching worker has reported, a captions request fails at once while none is alive, instead of waiting for the dispatch. Workers that never report (no `MAWIID_BACKEND_URL`, as in staging) leave the dispatch check in charge. `GET /worker/health` answers 200 or 503 for deploy checks.
 
 ### 11.3 Worker steps
 

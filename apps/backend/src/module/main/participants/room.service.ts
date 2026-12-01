@@ -19,6 +19,7 @@ import { service_audit } from '@module/main/participants/audit.service'
 import { service_event } from '@module/main/participants/event.service'
 import { service_room_route } from '@module/main/participants/room-route.service'
 import { dto_room } from '@module/main/participants/room.dto'
+import { service_worker } from '@module/main/worker/worker.service'
 
 export type room_vault = ReturnType<ReturnType<typeof create_database_client>['vault_db']>
 type room_knock_user = { user_id: number; user_first_name: string; user_last_name: string }
@@ -157,7 +158,12 @@ export const service_room = {
     return { data }
   },
 
-  async translate(room: Room) {
+  async translate(room: Room, redis: RedisClient) {
+    // A matching worker reported before and has gone quiet: no need to wait for LiveKit to say so.
+    if ((await service_worker.availability(redis)) === 'down') {
+      console.error('Captions requested but no caption worker is reporting', room.room_uid)
+      throw lib_error.translator_unavailable
+    }
     try {
       await lib_livekit_translator_start(room.room_uid)
     } catch (error) {
@@ -186,12 +192,13 @@ export const service_room = {
 
   // The translator agent left the room (its worker crashed or was stopped). If anyone still has
   // captions on, send a new agent; if no worker takes it, switch their captions off and tell them.
-  async recover(room_uid: string) {
+  async recover(room_uid: string, redis: RedisClient) {
     const captioned = await lib_livekit_captioned(room_uid)
     if (captioned.length === 0) return
     // The agent is gone, so its dispatch is spent even if LiveKit has not marked the job ended yet.
     await lib_livekit_translator_stop(room_uid)
     try {
+      if ((await service_worker.availability(redis)) === 'down') throw lib_error.translator_unavailable
       await lib_livekit_translator_start(room_uid)
     } catch (error) {
       if (error !== lib_error.translator_unavailable) throw error

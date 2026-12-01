@@ -152,7 +152,7 @@ Or directly: `.venv/bin/python -m mawiid_ai.agent dev` (`start` in production) w
 | ---------------------------------------------------- | --------------------------------------------------------------- |
 | `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | The LiveKit server, same project as the backend                 |
 | `LIVEKIT_TRANSLATOR_AGENT`                           | Agent name, default `mawiid-translator`; must match the backend |
-| `MAWIID_BACKEND_URL`, `INTERNAL_SERVICE_TOKEN`       | Where to save transcripts; without them nothing is saved        |
+| `MAWIID_BACKEND_URL`, `INTERNAL_SERVICE_TOKEN`       | Where to save transcripts and send the heartbeat (`POST /worker/heartbeat` every 30 s); without them nothing is saved and the backend cannot see the worker |
 | `MAWIID_STT_*`, `MAWIID_MT_*`                        | Model settings (sections above)                                 |
 
 The first start downloads Whisper. On a machine without CUDA libraries, set `MAWIID_STT_WHISPER_DEVICE=cpu` (`MAWIID_STT_PARTIALS=0` turns partials off if the machine is short of CPU).

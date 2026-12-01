@@ -16,6 +16,7 @@ import { lib_error } from '@lib/error.lib'
 const api_key = process.env.LIVEKIT_API_KEY!
 const api_secret = process.env.LIVEKIT_API_SECRET!
 const translator_agent = process.env.LIVEKIT_TRANSLATOR_AGENT || 'mawiid-translator'
+export const lib_livekit_translator_agent = translator_agent
 const translator_wait_ms = Number(process.env.LIVEKIT_TRANSLATOR_WAIT_MS) || 5000
 const translator_poll_ms = 250
 const encoder = new TextEncoder()
