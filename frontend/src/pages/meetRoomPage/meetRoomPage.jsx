@@ -69,9 +69,28 @@ export default function MeetRoomPage() {
         return () => clearTimeout(timer)
     }, [notice, clearNotice])
 
+    useEffect(() => {
+        if (room.status !== 'ended')
+            return
+        navigate('/meet-ended', {
+            replace: true,
+            state: {
+                roomCode: room.roomCode || urlRoomCode,
+                mediaState: initialMediaState,
+                reason: 'ended',
+            },
+        })
+    }, [room.status, room.roomCode, urlRoomCode, initialMediaState, navigate])
+
     const handleLeave = () => {
         room.leave()
-        navigate('/')
+        navigate('/meet-ended', {
+            state: {
+                roomCode: room.roomCode || urlRoomCode,
+                mediaState: initialMediaState,
+                reason: 'left',
+            },
+        })
     }
 
     const overlayMessage = room.status === 'error' ? room.error : STATUS_MESSAGES[room.status]

@@ -2,6 +2,7 @@ import { Routes, Route } from 'react-router-dom'
 import WelcomingPage from './pages/welcomingPage/welcomingPage'
 import Landing_Page from './pages/landingPage/landingPage'
 import MeetRoomPage from './pages/meetRoomPage/meetRoomPage'
+import MeetEndedPage from './pages/meetEndedPage/meetEndedPage'
 import VerifyEmailPage from './pages/authPage/verify-email'
 import ResetPasswordPage from './pages/authPage/reset-password'
 import RequireAuth from './components/requireAuth'
@@ -14,6 +15,7 @@ export function App() {
       <Route path='/auth/reset-password' element={<ResetPasswordPage />} />
       <Route path='/welcome' element={<RequireAuth><WelcomingPage /></RequireAuth>} />
       <Route path='/meet/:roomCode' element={<RequireAuth><MeetRoomPage /></RequireAuth>} />
+      <Route path='/meet-ended' element={<RequireAuth><MeetEndedPage /></RequireAuth>} />
     </Routes>
   )
 }
