@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { api, ApiError, errorMessage } from '../../services/api'
 import { notify } from '../../services/notifications'
@@ -21,21 +21,104 @@ const FEEDBACK_TAGS = [
   'Easy to use',
 ]
 
+// The five bars of the "w" in the Mawiid logo, in px: height, and offset from the baseline.
+const WAVE_BARS = [
+  { height: 148, bottom: 0 },
+  { height: 66, bottom: 20 },
+  { height: 66, bottom: 51 },
+  { height: 66, bottom: 20 },
+  { height: 148, bottom: 0 },
+]
+const WAVE_PITCH = 44
+const WAVE_HEIGHT = 176
+const DOT_SIZE = 17
+const DOT_GAP = 9
+
+const PRIMARY_BUTTON = 'border-primary-blue_accent bg-primary-blue_accent hover:bg-primary-blue_accent/80 text-primary-white'
+const OUTLINE_BUTTON = 'border-primary-white/30 hover:bg-overlay-white_10 text-primary-white/85 hover:text-primary-white'
+const BUTTON = 'h-[48px] rounded-full border font-montserrat font-bold text-sm sm:text-base transition-colors duration-200 cursor-pointer motion-reduce:transition-none'
+
+// The logo's wave as a 1 to 5 rating. The bar under the red dot is the rating.
+function WaveRating({ value, onChange, locked }) {
+  const [hovered, setHovered] = useState(0)
+  const active = (!locked && hovered) || value
+  const dotBar = WAVE_BARS[(active || 1) - 1]
+  const dotX = ((active || 1) - 1) * WAVE_PITCH + (WAVE_PITCH - DOT_SIZE) / 2
+  const dotY = -(dotBar.bottom + dotBar.height + DOT_GAP)
+
+  return (
+    <div className='flex flex-col items-center gap-5'>
+      <div
+        role='radiogroup'
+        aria-label='How was it?'
+        className='relative flex'
+        style={{ height: WAVE_HEIGHT }}
+        onPointerLeave={() => setHovered(0)}
+      >
+        {WAVE_BARS.map(({ height, bottom }, i) => {
+          const step = i + 1
+          return (
+            <label
+              key={step}
+              className={`relative rounded-[12px] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary-blue_accent ${locked ? '' : 'cursor-pointer'}`}
+              style={{ width: WAVE_PITCH }}
+              onPointerEnter={(e) => e.pointerType === 'mouse' && setHovered(step)}
+            >
+              <input
+                type='radio'
+                disabled={locked}
+                name='rating'
+                className='sr-only'
+                value={step}
+                checked={value === step}
+                onChange={() => onChange(step)}
+                aria-label={`${step} out of 5, ${RATING_LABELS[step]}`}
+              />
+              <span
+                className={`absolute inset-x-[9px] rounded-full transition-colors duration-200 motion-reduce:transition-none ${locked ? 'wave-ripple' : 'wave-settle'} ${step <= active ? 'bg-primary-white' : 'bg-primary-white/20'}`}
+                style={{ height, bottom, animationDelay: `${i * 90}ms` }}
+              />
+            </label>
+          )
+        })}
+        <span
+          aria-hidden='true'
+          className={`absolute left-0 bottom-0 rounded-full bg-primary-red_accent pointer-events-none transition-[transform,opacity] duration-300 ease-out motion-reduce:transition-none ${active ? 'opacity-100' : 'opacity-0'}`}
+          style={{ width: DOT_SIZE, height: DOT_SIZE, transform: `translate(${dotX}px, ${dotY}px)` }}
+        />
+      </div>
+      {!locked && (
+        <p aria-hidden='true' className={`font-inter text-sm sm:text-base ${active ? 'text-primary-white' : 'text-primary-white/60'}`}>
+          {RATING_LABELS[active] || 'How was it?'}
+        </p>
+      )}
+    </div>
+  )
+}
+
 export default function MeetEndedPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const { roomCode, mediaState, reason } = location.state || {}
 
   const [rating, setRating] = useState(0)
-  const [hoveredRating, setHoveredRating] = useState(0)
   const [selectedTags, setSelectedTags] = useState([])
   const [comment, setComment] = useState('')
   const [submitted, setSubmitted] = useState(false)
   const [rejoining, setRejoining] = useState(false)
   const [roomUnavailable, setRoomUnavailable] = useState(reason === 'ended')
+  const thanksRef = useRef(null)
 
-  const activeRating = hoveredRating || rating
   const canRejoin = Boolean(roomCode) && !roomUnavailable
+  const formOpen = rating > 0 && !submitted
+  // One blue button at a time: send, then rejoin, then home.
+  const rejoinStyle = formOpen ? OUTLINE_BUTTON : PRIMARY_BUTTON
+  const homeStyle = formOpen || canRejoin ? OUTLINE_BUTTON : PRIMARY_BUTTON
+
+  useEffect(() => {
+    if (submitted)
+      thanksRef.current?.focus()
+  }, [submitted])
 
   const toggleTag = (tag) => {
     setSelectedTags((prev) =>
@@ -45,12 +128,9 @@ export default function MeetEndedPage() {
 
   const handleSubmit = (e) => {
     e.preventDefault()
-    if (!rating && selectedTags.length === 0 && !comment.trim()) {
-      notify.warning('Please select a rating or share a comment before submitting.')
-      return
-    }
+    // Enter on an unrated wave still submits the form.
+    if (!rating) return
     setSubmitted(true)
-    notify.success('Thank you for your feedback!')
   }
 
   const handleRejoin = async () => {
@@ -75,133 +155,86 @@ export default function MeetEndedPage() {
   }
 
   return (
-    <div className='relative min-h-screen min-h-[100dvh] w-full flex flex-col bg-primary-black overflow-x-hidden'>
-      <h1 className='absolute top-2 sm:top-6 lg:top-8 w-full text-center text-5xl sm:text-7xl md:text-[110px] lg:text-[160px] xl:text-[200px] font-bold text-white/20 select-none pointer-events-none leading-none tracking-wider'>
-        MAWIID
-      </h1>
-
-      <header className='relative z-10 h-16 px-4 sm:px-8 flex items-center justify-between'>
+    <div className='min-h-screen min-h-[100dvh] w-full flex flex-col bg-primary-black overflow-x-hidden'>
+      <header className='h-14 sm:h-16 px-3 sm:px-5 flex items-center'>
         <button
           type='button'
           onClick={() => navigate('/')}
-          className='cursor-pointer focus:outline-none'
+          className='cursor-pointer'
           aria-label='Go to Mawiid home'
         >
-          <img src={dark_logo} alt='Mawiid' className='h-8 sm:h-10 w-auto' />
+          <img src={dark_logo} alt='' className='h-7 sm:h-8 md:h-10 lg:h-12 w-auto' />
         </button>
       </header>
 
-      <main className='relative z-10 flex-1 flex items-center justify-center px-4 py-8 sm:py-12'>
-        <div className='w-full max-w-[480px] flex flex-col gap-5 rounded-[20px] bg-overlay-white_10 border border-white/10 backdrop-blur-xl p-6 sm:p-8'>
-          <div className='flex flex-col gap-1.5 text-center'>
-            <h2 className='text-primary-white font-montserrat font-bold text-xl sm:text-2xl'>
-              {reason === 'ended' ? 'The mawiid has ended' : 'You left the mawiid'}
-            </h2>
-            <p className='text-primary-white/70 font-inter text-xs sm:text-sm leading-relaxed'>
-              {roomUnavailable
-                ? 'This meeting is no longer active. Share how your experience went.'
-                : 'How was your mawiid experience? Your feedback helps us improve.'}
-            </p>
-          </div>
+      <main className='flex-1 flex items-center justify-center px-4 py-8'>
+        <div className='w-full max-w-[420px] flex flex-col items-center'>
+          <h1 className='text-primary-white font-montserrat font-bold text-2xl sm:text-3xl text-center'>
+            {roomUnavailable ? 'The mawiid has ended' : 'You left the mawiid'}
+          </h1>
 
-          {submitted ? (
-            <div className='flex flex-col items-center gap-3 py-4'>
-              <div className='w-14 h-14 rounded-full bg-green-500/20 flex items-center justify-center'>
-                <svg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 24 24' fill='none' stroke='#22c55e' strokeWidth='2.5' strokeLinecap='round' strokeLinejoin='round'>
-                  <polyline points='20 6 9 17 4 12' />
-                </svg>
-              </div>
-              <h3 className='text-primary-white font-montserrat font-bold text-lg text-center'>
-                Feedback received
-              </h3>
-              <p className='text-primary-white/70 font-inter text-xs sm:text-sm text-center'>
+          <form onSubmit={handleSubmit} className='w-full mt-8 sm:mt-10' noValidate>
+            <WaveRating value={rating} onChange={setRating} locked={submitted} />
+
+            {submitted && (
+              <p
+                ref={thanksRef}
+                tabIndex={-1}
+                role='status'
+                className='mt-5 text-center text-primary-white font-inter text-sm sm:text-base outline-none'
+              >
                 Thank you for helping us make Mawiid better.
               </p>
+            )}
+
+            <div
+              inert={!formOpen}
+              className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${formOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
+            >
+              <div className='min-h-0 overflow-hidden'>
+                <div className='flex flex-col gap-5 pt-8 px-1 pb-1'>
+                  <div role='group' aria-label='What stood out?' className='flex flex-wrap justify-center gap-2'>
+                    {FEEDBACK_TAGS.map((tag) => {
+                      const selected = selectedTags.includes(tag)
+                      return (
+                        <button
+                          key={tag}
+                          type='button'
+                          aria-pressed={selected}
+                          onClick={() => toggleTag(tag)}
+                          className={`px-3.5 py-2 rounded-full text-xs font-montserrat font-medium border transition-colors cursor-pointer motion-reduce:transition-none ${selected
+                            ? 'bg-primary-white border-primary-white text-primary-black'
+                            : 'border-primary-white/25 text-primary-white/75 hover:border-primary-white/60 hover:text-primary-white'}`}
+                        >
+                          {tag}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <textarea
+                    rows={2}
+                    maxLength={500}
+                    value={comment}
+                    onChange={(e) => setComment(e.target.value)}
+                    aria-label='Additional comments (optional)'
+                    placeholder='Anything to add? (optional)'
+                    className='w-full rounded-[12px] border border-primary-white/30 bg-transparent px-4 py-3 text-primary-white font-montserrat text-sm outline-none placeholder:text-primary-white/50 focus:border-primary-blue_accent transition-colors resize-none motion-reduce:transition-none'
+                  />
+                  <button type='submit' className={`w-full ${BUTTON} ${PRIMARY_BUTTON}`}>
+                    Send feedback
+                  </button>
+                </div>
+              </div>
             </div>
-          ) : (
-            <form onSubmit={handleSubmit} className='flex flex-col gap-4' noValidate>
-              <div className='flex flex-col gap-1.5'>
-                <div className='flex items-center justify-between'>
-                  <span className='text-primary-white/80 font-inter text-xs'>Rate your experience</span>
-                  {activeRating > 0 && (
-                    <span className='text-primary-blue_accent font-montserrat font-semibold text-xs'>
-                      {RATING_LABELS[activeRating]}
-                    </span>
-                  )}
-                </div>
-                <div
-                  className='flex items-center justify-center gap-2 sm:gap-3 h-[54px] rounded-[12px] border border-primary-white/30 bg-overlay-black_30 px-4'
-                  onMouseLeave={() => setHoveredRating(0)}
-                >
-                  {[1, 2, 3, 4, 5].map((star) => {
-                    const filled = star <= activeRating
-                    return (
-                      <button
-                        key={star}
-                        type='button'
-                        onClick={() => setRating(star)}
-                        onMouseEnter={() => setHoveredRating(star)}
-                        aria-label={`Rate ${star} out of 5`}
-                        className={`p-1 transition-transform duration-150 hover:scale-110 active:scale-95 cursor-pointer ${filled ? 'text-amber-400' : 'text-primary-white/30 hover:text-primary-white/60'}`}
-                      >
-                        <svg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 24 24' fill={filled ? 'currentColor' : 'none'} stroke='currentColor' strokeWidth='1.75' strokeLinecap='round' strokeLinejoin='round'>
-                          <path d='M12 17.75l-6.172 3.245l1.179 -6.873l-5 -4.867l6.9 -1l3.086 -6.253l3.086 6.253l6.9 1l-5 4.867l1.179 6.873z' />
-                        </svg>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
+          </form>
 
-              <div className='flex flex-col gap-1.5'>
-                <span className='text-primary-white/80 font-inter text-xs'>What stood out?</span>
-                <div className='flex flex-wrap gap-2'>
-                  {FEEDBACK_TAGS.map((tag) => {
-                    const selected = selectedTags.includes(tag)
-                    return (
-                      <button
-                        key={tag}
-                        type='button'
-                        onClick={() => toggleTag(tag)}
-                        className={`px-3.5 py-1.5 rounded-full text-xs font-montserrat font-medium border transition-all cursor-pointer ${selected
-                          ? 'bg-primary-blue_accent border-primary-blue_accent text-primary-white'
-                          : 'bg-overlay-black_30 border-primary-white/25 text-primary-white/75 hover:border-primary-white/60 hover:text-primary-white'}`}
-                      >
-                        {tag}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-
-              <label className='flex flex-col gap-1.5'>
-                <span className='text-primary-white/80 font-inter text-xs'>Additional comments (optional)</span>
-                <textarea
-                  rows={3}
-                  maxLength={500}
-                  value={comment}
-                  onChange={(e) => setComment(e.target.value)}
-                  placeholder='Share any issues or suggestions…'
-                  className='w-full rounded-[12px] border border-primary-white/70 bg-transparent px-4 py-3 text-primary-white font-montserrat text-sm outline-none placeholder:text-primary-white/40 focus:border-primary-blue_accent transition-colors resize-none'
-                />
-              </label>
-
-              <button
-                type='submit'
-                className='w-full h-[48px] rounded-full bg-primary-blue_accent hover:bg-primary-blue_accent/80 text-primary-white font-montserrat font-bold text-sm sm:text-base transition-all duration-200 cursor-pointer'
-              >
-                Submit feedback
-              </button>
-            </form>
-          )}
-
-          <div className='pt-3 border-t border-white/10 flex flex-col sm:flex-row gap-3'>
+          <div className={`w-full px-1 flex flex-col sm:flex-row gap-3 transition-[margin] duration-300 motion-reduce:transition-none ${formOpen ? 'mt-3' : 'mt-10'}`}>
             {canRejoin && (
               <button
                 type='button'
                 onClick={handleRejoin}
                 disabled={rejoining}
-                className='flex-1 h-[48px] rounded-full border border-primary-white/50 hover:bg-overlay-white_10 text-primary-white font-montserrat font-semibold text-sm sm:text-base transition-all duration-200 cursor-pointer disabled:bg-secondary-dark_gray disabled:text-[#A4A4A4] disabled:cursor-wait'
+                className={`w-full sm:flex-1 ${BUTTON} ${rejoinStyle} disabled:border-secondary-dark_gray disabled:bg-secondary-dark_gray disabled:text-[#A4A4A4] disabled:cursor-wait`}
               >
                 {rejoining ? 'Checking…' : 'Rejoin mawiid'}
               </button>
@@ -209,9 +242,7 @@ export default function MeetEndedPage() {
             <button
               type='button'
               onClick={() => navigate('/')}
-              className={`flex-1 h-[48px] rounded-full font-montserrat font-bold text-sm sm:text-base transition-all duration-200 cursor-pointer ${submitted && !canRejoin
-                ? 'bg-primary-blue_accent hover:bg-primary-blue_accent/80 text-primary-white'
-                : 'border border-primary-white/30 hover:bg-overlay-white_10 text-primary-white/85 hover:text-primary-white'}`}
+              className={`w-full sm:flex-1 ${BUTTON} ${homeStyle}`}
             >
               Back to home
             </button>

@@ -173,3 +173,27 @@
   .speaking-rings > span { animation: none; opacity: 0.6; transform: scale(1.12); }
   .speaking-rings > span + span { display: none; }
 }
+
+/* Meeting ended: the logo's wave moves like a voice, then goes quiet in its resting shape. */
+@keyframes waveSettle {
+  0% { transform: scaleY(0.2); }
+  20% { transform: scaleY(1.12); }
+  38% { transform: scaleY(0.45); }
+  56% { transform: scaleY(1.06); }
+  74% { transform: scaleY(0.75); }
+  100% { transform: scaleY(1); }
+}
+
+.wave-settle {
+  animation: waveSettle 1.2s ease-in-out backwards;
+}
+
+@keyframes waveRipple {
+  0%, 100% { transform: scaleY(1); }
+  40% { transform: scaleY(0.6); }
+  70% { transform: scaleY(1.08); }
+}
+
+.wave-ripple {
+  animation: waveRipple 600ms ease-in-out;
+}
