@@ -51,6 +51,18 @@ def test_segments_are_sent_in_the_backend_format():
     ]
 
 
+def test_empty_translations_are_not_sent():
+    # The backend refuses empty translation text, and would then drop the whole batch.
+    backend = FakeBackend()
+    uploader = TranscriptUploader(ROOM, backend)
+    uploader.add(segment(1, {"en-US": "phrase one", "ar-SA": " "}), user_id=7)
+
+    asyncio.run(uploader.flush())
+
+    translations = backend.bodies[0]["segments"][0]["translations"]
+    assert translations == [{"translation_language": "en-US", "translation_text": "phrase one"}]
+
+
 def test_segments_without_an_account_are_skipped():
     backend = FakeBackend()
     uploader = TranscriptUploader(ROOM, backend)

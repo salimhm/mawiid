@@ -46,6 +46,7 @@ class TranscriptUploader:
                 "translations": [
                     {"translation_language": language, "translation_text": text}
                     for language, text in segment.translations.items()
+                    if text.strip()  # the backend refuses empty text and would drop the whole batch
                 ],
             }
         )

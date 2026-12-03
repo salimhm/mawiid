@@ -400,11 +400,14 @@ class RoomPipeline:
             log.exception("speech-to-text failed for %s; reopening", speaker.identity)
             speaker.stream = None
             return
+        # Most chunks only feed the voice detector and return nothing: they are counted apart
+        # ("empty"), so "success" means a call that produced a transcript.
+        outcome = "success" if results else "empty"
         engine = results[0].engine if results else "none"
         caption_transcription_duration.observe(
-            self._clock() - started_at, {"engine": engine, "outcome": "success"}
+            self._clock() - started_at, {"engine": engine, "outcome": outcome}
         )
-        caption_events.inc({"component": "transcription", "outcome": "success"})
+        caption_events.inc({"component": "transcription", "outcome": outcome})
         for result in results:
             await self._emit(speaker, result)
 
@@ -539,8 +542,13 @@ class RoomPipeline:
         queued_at: float,
     ) -> None:
         if previous is not None:
-            await previous
-        caption_translation_queue_duration.observe(self._clock() - queued_at, {"kind": transcript.kind.value})
+            # Only the order matters here: a failed earlier subtitle must not stop this one.
+            try:
+                await previous
+            except Exception:
+                log.exception("an earlier subtitle of %s failed", speaker.identity)
+        # queued_at comes from time.monotonic(), so the wait is measured on the same clock.
+        caption_translation_queue_duration.observe(time.monotonic() - queued_at, {"kind": transcript.kind.value})
         live = transcript.kind is ResultKind.PARTIAL
         if live and version != speaker.version:
             caption_events.inc({"component": "translation", "outcome": "dropped"})
@@ -571,12 +579,20 @@ class RoomPipeline:
                 caption_events.inc({"component": "translation", "outcome": "error"})
                 log.exception("translation failed for %s", speaker.identity)
                 subtitles = []
+            else:
+                engine = subtitles[0].engine if subtitles else "none"
+                caption_translation_duration.observe(
+                    time.monotonic() - started, {"engine": engine, "outcome": "success"}
+                )
+                caption_events.inc({"component": "translation", "outcome": "success"})
             if timed:
                 attributes[MT_MS_ATTRIBUTE] = str(round((time.monotonic() - started) * 1000))
             missing = set(groups)
             for subtitle in subtitles:
                 if subtitle.language not in groups:
                     continue
+                if not subtitle.text.strip():
+                    continue  # an empty translation counts as missing: these listeners get the original
                 missing.discard(subtitle.language)
                 # zh-CN and zh-TW share a language but not a script: the text may come back
                 # unchanged, and is still sent since these listeners did not get the original.

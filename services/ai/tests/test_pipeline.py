@@ -650,3 +650,67 @@ def test_stage_timings_ride_on_final_translations_only_when_switched_on():
             assert has == [enabled and final] * 3
             if enabled and final:
                 assert all(int(sent.attributes[key]) >= 0 for key in timing)
+
+
+def test_a_failed_subtitle_does_not_stop_the_speakers_next_ones():
+    room = Room()
+    room.router.punctuate = True  # each final is a subtitle of its own
+    room.pipeline.set_language("user_1", "fr")
+    room.pipeline.set_language("user_2", "en")
+    saved = []
+
+    def save_or_fail_once(segment):
+        if not saved:
+            saved.append(None)
+            raise RuntimeError("saving failed")
+        room.segments.append(segment)
+
+    room.pipeline._on_segment = save_or_fail_once
+    room.speak("user_1", 2 * PHRASE_CHUNKS)
+
+    assert [s.text for s in room.topic(TRANSLATION_TOPIC)] == ["<en-US>fr-FR final 1.", "<en-US>fr-FR final 2."]
+    assert [segment.text for segment in room.segments] == ["fr-FR final 2."]
+
+
+def test_an_empty_translation_counts_as_missing():
+    room = Room()
+    room.router.punctuate = True
+    room.pipeline.set_language("user_1", "fr")
+    room.pipeline.set_language("user_2", "en")
+    room.engine.translate = lambda text, source, targets: ["" for _ in targets]
+
+    room.speak("user_1", PHRASE_CHUNKS)
+
+    assert room.topic(TRANSLATION_TOPIC) == []  # no empty caption
+    finals = [s for s in room.topic(TRANSCRIPTION_TOPIC) if s.attributes[FINAL_ATTRIBUTE] == "true"]
+    assert [s.identities for s in finals] == [["user_1"], ["user_2"]]  # user_2 reads the original instead
+    assert [segment.translations for segment in room.segments] == [{}]  # nothing empty is saved
+
+
+def test_translations_and_transcripts_are_measured():
+    from mawiid_ai import metrics
+
+    def count(histogram, labels):
+        return histogram._values[labels][-1] if labels in histogram._values else 0
+
+    def events(component, outcome):
+        return metrics.caption_events._values.get((component, outcome), 0)
+
+    before = (
+        count(metrics.caption_translation_duration, ("fake", "success")),
+        events("translation", "success"),
+        events("transcription", "success"),
+        events("transcription", "empty"),
+    )
+    room = Room()
+    room.router.punctuate = True
+    room.pipeline.set_language("user_1", "fr")
+    room.pipeline.set_language("user_2", "en")
+
+    room.speak("user_1", PHRASE_CHUNKS)
+
+    assert count(metrics.caption_translation_duration, ("fake", "success")) == before[0] + 1
+    assert events("translation", "success") == before[1] + 1
+    # 4 chunks: one partial and one final; two chunks and the closing flush return nothing.
+    assert events("transcription", "success") == before[2] + 2
+    assert events("transcription", "empty") == before[3] + 3
