@@ -7,6 +7,9 @@ import * as icons from '../../assets/icons'
 import ControlsButtons from '../../components/controlButtons'
 import DeviceSelect from './components/DeviceSelect'
 import { useMediaDevices } from './hooks/useMediaDevices'
+import AtlasMark from '../../components/atlas/AtlasMark'
+import AtlasBriefDialog from '../../components/atlas/AtlasBriefDialog'
+import { EMPTY_BRIEF, cleanBrief, loadBrief, saveBrief } from '../../lib/atlas'
 
 export default function WelcomingPage() {
     const location = useLocation()
@@ -15,6 +18,9 @@ export default function WelcomingPage() {
     const [creating, setCreating] = useState(false)
     const { user } = useAuth()
     const isCreator = useMemo(() => location.state?.isCreator === true, [location.state])
+    // The brief for Atlas, the meeting copilot. A known meeting may already have one.
+    const [atlasBrief, setAtlasBrief] = useState(() => (!isCreator && location.state?.roomCode && loadBrief(location.state.roomCode)) || EMPTY_BRIEF)
+    const [briefOpen, setBriefOpen] = useState(false)
 
     const {
         videoRef,
@@ -61,7 +67,7 @@ export default function WelcomingPage() {
                             : errorMessage(err),
                     }
                 )
-                navigate(`/meet/${room.room_uid}`, { state: { mediaState: meetingMediaState } })
+                navigate(`/meet/${room.room_uid}`, { state: { mediaState: meetingMediaState, atlasBrief } })
             } catch (err) {
                 setActionError(err instanceof ApiError && err.code === 'forbidden'
                     ? 'Your account is not allowed to create a mawiid. Join an existing one with its code.'
@@ -79,7 +85,9 @@ export default function WelcomingPage() {
             return
         }
 
-        navigate(`/meet/${joinedRoomCode}`, { state: { mediaState: meetingMediaState } })
+        if (atlasBrief.items.length)
+            saveBrief(joinedRoomCode, atlasBrief)
+        navigate(`/meet/${joinedRoomCode}`, { state: { mediaState: meetingMediaState, atlasBrief } })
     }
 
     return (
@@ -113,10 +121,38 @@ export default function WelcomingPage() {
                     <button className='montserrat-500 border border-[#FFFFFF4D] bg-[#2346FA] hover:bg-blue-500 cursor-pointer px-8 rounded-full w-full sm:w-[250px] h-[55px] sm:h-[60px] flex justify-center items-center transition-all duration-200 mt-4 sm:mt-6 lg:mt-10 text-white text-base sm:text-[19px] font-semibold shadow-lg hover:shadow-blue-500/25 disabled:opacity-60 disabled:cursor-not-allowed' onClick={handleJoinMeet} disabled={creating}>
                         {creating ? 'Creating…' : isCreator ? 'Create the mawiid' : 'Join the mawiid'}
                     </button>
+                    <button
+                        type='button'
+                        onClick={() => setBriefOpen(true)}
+                        className='mt-4 w-full sm:w-[250px] flex items-center gap-3 rounded-[20px] border border-white/15 hover:border-white/30 hover:bg-white/[0.04] px-4 py-3 text-left transition-colors cursor-pointer'
+                    >
+                        <AtlasMark size={30} />
+                        <span className='flex-1 min-w-0'>
+                            <span className='block font-montserrat text-[13px] font-semibold text-white'>
+                                {atlasBrief.items.length ? 'Atlas is briefed' : 'Brief Atlas'}
+                            </span>
+                            <span className='block font-inter text-[11px] text-white/45 truncate'>
+                                {atlasBrief.items.length
+                                    ? `${atlasBrief.items.length} point${atlasBrief.items.length > 1 ? 's' : ''} · ${atlasBrief.minutes} min${atlasBrief.items.some((item) => item.critical) ? ` · ${atlasBrief.items.filter((item) => item.critical).length} critical` : ''}`
+                                    : 'Optional · your live meeting copilot'}
+                            </span>
+                        </span>
+                        <span className='font-montserrat text-[11px] font-semibold text-white/50'>{atlasBrief.items.length ? 'Edit' : 'Add'}</span>
+                    </button>
                     {mediaError && <p className='mt-4 text-red-400 text-sm'>{mediaError}</p>}
                     {actionError && <p className='mt-2 text-red-400 text-sm'>{actionError}</p>}
                 </div>
             </div>
+            {briefOpen && (
+                <AtlasBriefDialog
+                    value={atlasBrief}
+                    onClose={() => setBriefOpen(false)}
+                    onSave={(brief) => {
+                        setAtlasBrief(cleanBrief(brief))
+                        setBriefOpen(false)
+                    }}
+                />
+            )}
         </div>
     )
 }

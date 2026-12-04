@@ -5,6 +5,8 @@ import dark_logo from '../../../assets/logo/mawiid_logo_dark_header.png';
 import { NEUTRAL_COLOR } from '../../../lib/participantColor';
 import { copyText } from '../../../lib/utils';
 import { notify } from '../../../services/notifications';
+import AtlasMark from '../../../components/atlas/AtlasMark';
+import AtlasPanel from './AtlasPanel';
 
 const ROLE_LABELS = { host: 'Host', moderator: 'Moderator', member: 'Member', viewer: 'Viewer' };
 
@@ -292,7 +294,7 @@ function PersonRow({ participant, color, actions, open, onToggle })
   );
 }
 
-export default function MeetHeader({ fullScreen, participants = [], localRole = '', isStaff = false, moderation, settings, onUpdateSettings, typing = [], onTyping, messages = [], roomEvents = [], hasOlderMessages = false, joinedAtMessageId = 0, loadingOlderMessages = false, onSendMessage, onRetryMessage, onLoadOlderMessages, colorOf = () => NEUTRAL_COLOR, roomCode = '' })
+export default function MeetHeader({ fullScreen, participants = [], localRole = '', isStaff = false, moderation, settings, onUpdateSettings, typing = [], onTyping, messages = [], roomEvents = [], hasOlderMessages = false, joinedAtMessageId = 0, loadingOlderMessages = false, onSendMessage, onRetryMessage, onLoadOlderMessages, colorOf = () => NEUTRAL_COLOR, roomCode = '', atlas = null, onEnableListening })
 {
   const [actionsFor, setActionsFor] = useState(null);
   const [panelOpen, setPanelOpen] = useState(false);
@@ -305,6 +307,8 @@ export default function MeetHeader({ fullScreen, participants = [], localRole = 
   const messagesEndRef = useRef(null);
   const chatButtonRef = useRef(null);
   const peopleButtonRef = useRef(null);
+  const atlasButtonRef = useRef(null);
+  const atlasInputRef = useRef(null);
   const chatInputRef = useRef(null);
   const panelRef = useRef(null);
   const timeline = chatTimeline(messages, roomEvents);
@@ -347,8 +351,24 @@ export default function MeetHeader({ fullScreen, participants = [], localRole = 
     const focusWasInside = panelRef.current?.contains(document.activeElement);
     setPanelOpen(false);
     if (focusWasInside)
-      (panelPage === 'chat' ? chatButtonRef : peopleButtonRef).current?.focus();
+      ({ chat: chatButtonRef, users: peopleButtonRef, atlas: atlasButtonRef }[panelPage] || chatButtonRef).current?.focus();
   }, [panelPage]);
+
+  // "Hey Atlas", or a click on one of its nudges, brings its tab up.
+  const atlasSignal = atlas?.openSignal || 0;
+  useEffect(() => {
+    if (!atlasSignal)
+      return;
+    setPanelPage('atlas');
+    setPanelOpen(true);
+  }, [atlasSignal]);
+
+  const atlasVisible = panelOpen && panelPage === 'atlas';
+  // With a mouse, opening Atlas puts the cursor in its question box, as for the chat.
+  useEffect(() => {
+    if (atlasVisible && window.matchMedia('(pointer: fine)').matches)
+      atlasInputRef.current?.focus({ preventScroll: true });
+  }, [atlasVisible]);
 
   useEffect(() => {
     if (!panelOpen)
@@ -465,12 +485,14 @@ export default function MeetHeader({ fullScreen, participants = [], localRole = 
     }
   };
 
-  // Left and right arrows move between the two tabs.
+  // Left and right arrows move between the tabs.
+  const pages = atlas ? ['chat', 'users', 'atlas'] : ['chat', 'users'];
   const handleTabKeys = (e) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')
       return;
     e.preventDefault();
-    const nextPage = panelPage === 'chat' ? 'users' : 'chat';
+    const step = e.key === 'ArrowRight' ? 1 : -1;
+    const nextPage = pages[(pages.indexOf(panelPage) + step + pages.length) % pages.length];
     setPanelPage(nextPage);
     e.currentTarget.querySelector(`[data-page='${nextPage}']`)?.focus();
   };
@@ -511,24 +533,43 @@ export default function MeetHeader({ fullScreen, participants = [], localRole = 
           >
             <span className='tabular-nums'>{participants.length}</span>
           </HeaderButton>
+          {atlas && (
+            <HeaderButton
+              buttonRef={atlasButtonRef}
+              active={atlasVisible}
+              label={atlas.unseen && !atlasVisible ? 'Atlas, new' : 'Atlas'}
+              icon={<AtlasMark size={20} live={atlas.listening && atlas.hearing} muted={!atlas.listening} alert={atlas.unseen && !atlasVisible} />}
+              onClick={() => togglePanel('atlas')}
+            >
+              <span className='hidden sm:inline'>Atlas</span>
+            </HeaderButton>
+          )}
         </div>
       </header>
 
       {/* Not a dialog: the controls stay usable while it is open. */}
       <aside
         ref={panelRef}
-        aria-label={panelPage === 'chat' ? 'Chat' : 'People'}
+        aria-label={{ chat: 'Chat', users: 'People', atlas: 'Atlas' }[panelPage]}
         inert={!panelOpen}
         className={`fixed z-50 inset-0 sm:inset-auto sm:top-16 sm:bottom-24 sm:right-3 lg:right-5 sm:w-[380px] flex flex-col bg-[#0b0b0b] sm:rounded-[20px] sm:border sm:border-white/10 sm:shadow-[0_16px_48px_rgba(0,0,0,0.6)] text-white transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${panelOpen ? 'translate-x-0 opacity-100' : 'translate-x-[calc(100%+24px)] opacity-0 pointer-events-none'}`}
       >
         <div className='shrink-0 flex items-center gap-2 p-3'>
-          <div role='tablist' aria-label='Panel' onKeyDown={handleTabKeys} className='flex-1 grid grid-cols-2 p-1 rounded-full bg-white/[0.06]'>
+          <div role='tablist' aria-label='Panel' onKeyDown={handleTabKeys} className={`flex-1 grid ${atlas ? 'grid-cols-3' : 'grid-cols-2'} p-1 rounded-full bg-white/[0.06]`}>
             <button type='button' role='tab' data-page='chat' aria-selected={panelPage === 'chat'} tabIndex={panelPage === 'chat' ? 0 : -1} className={tabClass(panelPage === 'chat')} onClick={() => setPanelPage('chat')}>
               <span className='relative'>Chat<UnreadBadge count={panelPage !== 'chat' ? unreadCount : 0} /></span>
             </button>
             <button type='button' role='tab' data-page='users' aria-selected={panelPage === 'users'} tabIndex={panelPage === 'users' ? 0 : -1} className={tabClass(panelPage === 'users')} onClick={() => setPanelPage('users')}>
               People <span className='tabular-nums text-white/45'>{participants.length}</span>
             </button>
+            {atlas && (
+              <button type='button' role='tab' data-page='atlas' aria-selected={panelPage === 'atlas'} tabIndex={panelPage === 'atlas' ? 0 : -1} className={tabClass(panelPage === 'atlas')} onClick={() => setPanelPage('atlas')}>
+                <span className='relative'>
+                  Atlas
+                  {atlas.unseen && panelPage !== 'atlas' && <span className='absolute -top-0.5 -right-2 w-1.5 h-1.5 rounded-full bg-primary-red_accent' />}
+                </span>
+              </button>
+            )}
           </div>
           <button
             type='button'
@@ -637,6 +678,10 @@ export default function MeetHeader({ fullScreen, participants = [], localRole = 
                 </div>
               </form>
             </div>
+          )}
+
+          {panelPage === 'atlas' && atlas && (
+            <AtlasPanel atlas={atlas} visible={atlasVisible} inputRef={atlasInputRef} onEnableListening={onEnableListening} />
           )}
 
           {panelPage === 'users' && (

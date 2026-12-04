@@ -1,0 +1,404 @@
+// Atlas: the meeting copilot. Everything here runs in the browser on the live captions
+// this person receives (already in their caption language), compared with the brief they
+// wrote: a goal, a planned length and agenda points. No server is involved.
+//
+//   brief      = { goal, minutes, items: [{ id, title, hints, critical }] }
+//   segment    = { id, speaker, speakerId, text, at }   (at: meeting second it was heard)
+//   item state = 'open' (not heard yet), 'touched' (mentioned), 'covered' (discussed)
+
+export const ATLAS_DURATIONS = [15, 30, 45, 60, 90]
+export const ATLAS_MAX_ITEMS = 12
+export const EMPTY_BRIEF = { goal: '', minutes: 30, items: [] }
+
+// A point counts as discussed after this many phrases about it, or after two phrases by
+// two different people (a back and forth).
+const COVERED_HITS = 3
+// "Now discussing": the point most talked about in this recent window.
+const CURRENT_WINDOW_S = 120
+
+const STOPWORDS = new Set(`
+a an the and or but if of to in on at by for with from as is are was were be been being it its
+this that these those there here we you i he she they them our your my me us do does did done
+have has had not no yes so than then too very can could will would should shall may might must
+just about into over under again also any some all each more most other such only own same
+what which who whom whose when where why how let lets get got go going make made say said
+talk talked talking discuss discussed discussing cover covered point points topic topics item
+le la les un une des du de et ou mais donc or ni car est sont etait etre a au aux ce cet cette ces
+il elle ils elles on nous vous je tu me te se sa son ses leur leurs mon ma mes ton ta tes notre votre
+pour par avec sans sur sous dans en que qui quoi dont ou pas ne plus tres bien aussi comme
+في من على إلى الى عن مع هذا هذه ذلك تلك هو هي هم نحن أنا انا انت أنت ما لا لم لن قد كان كانت و او أو ثم
+`.split(/\s+/).filter(Boolean))
+
+let idCounter = 0
+export const newItemId = () => `p${Date.now().toString(36)}${(idCounter++).toString(36)}`
+
+// Lowercase, no accents, no punctuation; Arabic letters are kept (only their short vowel
+// marks go, like accents).
+export function normalize(text) {
+  return String(text || '')
+    .normalize('NFD')
+    .replace(/[̀-ًͯ-ٰٟ]/g, '')
+    .toLowerCase()
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+}
+
+// A light stem, so "budgets", "budgeting" and "budget" meet.
+function stem(word) {
+  if (word.length <= 4 || /[؀-ۿ]/.test(word))
+    return word.replace(/^ال(?=.{3,})/, '')
+  return word.replace(/(ations?|ements?|ments?|ings?|ies|es|ed|ly|s)$/, '') || word
+}
+
+export function contentWords(text) {
+  return normalize(text)
+    .split(' ')
+    .filter((word) => word && (word.length > 2 || /\d/.test(word)) && !STOPWORDS.has(word))
+    .map(stem)
+}
+
+const sameWord = (a, b) =>
+  a === b || (a.length >= 3 && b.length >= 3 && (a.startsWith(b) || b.startsWith(a)) && Math.abs(a.length - b.length) <= (Math.min(a.length, b.length) >= 4 ? 3 : 2))
+
+// \b only knows Latin letters; this word boundary also works for Arabic.
+const words = (source, flags = 'u') => new RegExp(`(?<![\\p{L}\\p{N}])(?:${source})(?![\\p{L}\\p{N}])`, flags)
+
+// The words that stand for an agenda point: those of its title, and the hints written for
+// it (other words people may use for it).
+export function itemKeywords(item) {
+  return [...new Set([...titleWords(item), ...hintWords(item)])]
+}
+const titleWords = (item) => [...new Set(contentWords(item.title))]
+const hintWords = (item) => [...new Set(String(item.hints || '').split(',').flatMap(contentWords))]
+
+function matchCount(keywords, phraseWords) {
+  return keywords.filter((keyword) => phraseWords.some((word) => sameWord(keyword, word))).length
+}
+
+// A long title needs two of its words in a phrase, so one common word ("date", "app")
+// does not count as the topic. A hint is chosen on purpose: one is enough.
+function needed(keywords) {
+  return keywords.length >= 3 ? 2 : 1
+}
+
+function mentions(item, phraseWords) {
+  const title = titleWords(item)
+  return matchCount(hintWords(item), phraseWords) > 0 || (title.length > 0 && matchCount(title, phraseWords) >= needed(title))
+}
+
+const NAME = '(?:atlas|atlass|اطلس)'
+const CALL = '(?:hey|hi|hello|ok|okay|salut|ya|يا)'
+const CALLED = words(`${CALL}\\s+${NAME}`, 'iu')
+const LEADING = new RegExp(`^${NAME}(?![\\p{L}\\p{N}])`, 'iu')
+
+// "Hey Atlas, did we cover the budget?" → "did we cover the budget?". Not a call → null.
+// The name alone counts only at the start: "the atlas we bought" is not a call.
+export function wakeQuery(text) {
+  const plain = String(text || '').replace(/[أإآ]/g, 'ا').trim()
+  const called = plain.match(CALLED)
+  const end = called ? called.index + called[0].length : LEADING.test(plain) ? plain.match(LEADING)[0].length : -1
+  if (end < 0)
+    return null
+  return plain.slice(end).replace(/^[\s,.:!?،-]+/u, '').trim()
+}
+
+const quoteOf = (text, keywords) => {
+  const clean = String(text).replace(/\s+/g, ' ').trim()
+  if (clean.length <= 140)
+    return clean
+  const words = clean.split(' ')
+  const index = Math.max(0, words.findIndex((word) => keywords.some((keyword) => sameWord(keyword, stem(normalize(word))))))
+  const start = Math.max(0, index - 8)
+  const piece = words.slice(start, start + 22).join(' ')
+  return `${start > 0 ? '…' : ''}${piece}${start + 22 < words.length ? '…' : ''}`
+}
+
+// Compares the transcript with the brief. Cheap enough to run on every new phrase.
+export function analyze(brief, transcript, manual = {}, now = 0) {
+  const items = (brief?.items || []).map((item) => {
+    const keywords = itemKeywords(item)
+    const hits = []
+    if (keywords.length) {
+      for (const segment of transcript) {
+        if (segment.wake)
+          continue
+        if (mentions(item, contentWords(segment.text)))
+          hits.push(segment)
+      }
+    }
+    const speakers = new Set(hits.map((hit) => hit.speakerId))
+    let state = hits.length === 0 ? 'open' : hits.length >= COVERED_HITS || (hits.length >= 2 && speakers.size >= 2) ? 'covered' : 'touched'
+    if (manual[item.id] === 'done')
+      state = 'covered'
+    if (manual[item.id] === 'open')
+      state = 'open'
+    const recent = hits.filter((hit) => now - hit.at <= CURRENT_WINDOW_S).length
+    return {
+      ...item,
+      keywords,
+      state,
+      manual: manual[item.id] || null,
+      hits: hits.length,
+      speakers: [...speakers].length,
+      firstAt: hits[0]?.at ?? null,
+      lastAt: hits.at(-1)?.at ?? null,
+      recent,
+      quotes: hits.slice(-3).map((hit) => ({ id: hit.id, speaker: hit.speaker, at: hit.at, text: quoteOf(hit.text, keywords) })),
+    }
+  })
+
+  // The point heard most recently, among those heard in the last two minutes.
+  const current = items.filter((item) => item.recent > 0).sort((a, b) => b.lastAt - a.lastAt || b.recent - a.recent)[0] || null
+  const covered = items.filter((item) => item.state === 'covered')
+  const open = items.filter((item) => item.state !== 'covered')
+  const criticalOpen = open.filter((item) => item.critical)
+  return { items, current, covered, open, criticalOpen, progress: items.length ? covered.length / items.length : 0 }
+}
+
+export function formatClock(seconds) {
+  const s = Math.max(0, Math.floor(seconds || 0))
+  const pad = (n) => String(n).padStart(2, '0')
+  return s >= 3600 ? `${Math.floor(s / 3600)}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}` : `${pad(Math.floor(s / 60))}:${pad(s % 60)}`
+}
+
+const minutesText = (minutes) => `${minutes} minute${minutes === 1 ? '' : 's'}`
+
+const list = (titles) =>
+  titles.length <= 1 ? titles.join('') : `${titles.slice(0, -1).join(', ')} and ${titles.at(-1)}`
+
+// What is left, most important first; used by nudges, answers and the leave check.
+export function missingSummary(analysis) {
+  const critical = analysis.open.filter((item) => item.critical)
+  const others = analysis.open.filter((item) => !item.critical)
+  return { critical, others }
+}
+
+// The time checks Atlas makes by itself. Each fires once per meeting.
+//   halfway: half the planned time is gone and a critical point has not come up at all.
+//   closing: five minutes left (a fifth of a short meeting) and points are still open.
+//   overtime: the planned time is over and critical points are still open.
+export function dueNudges(brief, analysis, elapsed, fired = {}) {
+  const planned = (brief?.minutes || 0) * 60
+  if (!planned || !analysis.items.length || elapsed == null)
+    return []
+  const due = []
+  const untouchedCritical = analysis.items.filter((item) => item.critical && item.state === 'open')
+  const closingAt = planned - Math.min(300, planned * 0.2)
+
+  if (!fired.halfway && elapsed >= planned / 2 && elapsed < closingAt && untouchedCritical.length)
+    due.push({
+      kind: 'halfway',
+      tone: 'warn',
+      title: 'Halfway through',
+      text: `${list(untouchedCritical.map((item) => `“${item.title}”`))} ${untouchedCritical.length > 1 ? "haven't" : "hasn't"} come up yet.`,
+      items: untouchedCritical.map((item) => item.id),
+    })
+
+  if (!fired.closing && elapsed >= closingAt && elapsed < planned && analysis.open.length) {
+    const { critical, others } = missingSummary(analysis)
+    const first = critical.length ? critical : others
+    const left = Math.max(1, Math.round((planned - elapsed) / 60))
+    due.push({
+      kind: 'closing',
+      tone: critical.length ? 'alert' : 'warn',
+      title: `${minutesText(left)} left`,
+      text: `Still open: ${list(first.slice(0, 3).map((item) => `“${item.title}”`))}${first.length > 3 ? ` and ${first.length - 3} more` : ''}${critical.length ? '. Marked critical.' : '.'}`,
+      items: first.map((item) => item.id),
+    })
+  }
+
+  if (!fired.overtime && elapsed >= planned && analysis.criticalOpen.length)
+    due.push({
+      kind: 'overtime',
+      tone: 'alert',
+      title: 'Planned time is over',
+      text: `${list(analysis.criticalOpen.map((item) => `“${item.title}”`))} ${analysis.criticalOpen.length > 1 ? 'are' : 'is'} critical and still open.`,
+      items: analysis.criticalOpen.map((item) => item.id),
+    })
+
+  return due
+}
+
+const INTENTS = [
+  ['gaps', words('forg[eo]t\\p{L}*|miss\\p{L}*|left|remain\\p{L}*|haven ?t|not (?:yet|covered)|uncovered|still|pending|skip\\p{L}*|oubli\\p{L}*|reste\\p{L}*|manqu\\p{L}*|نسي\\p{L}*|نسيت|بقي|باقي|شنو بقا')],
+  ['time', words('time|minutes?|late|long|over ?time|schedule|pace|clock|temps|retard|وقت|الوقت')],
+  ['current', words('now|current\\p{L}*|right now|at the moment|maintenant|en ce moment|دابا|الان')],
+  ['covered', words('covered|done|recap|summar\\p{L}*|so far|progress|status|resume|bilan|ملخص')],
+  ['help', /^(help|what can you do|aide)$/u],
+]
+
+const ABOUT = words('(?:about|regarding|concernant|sur|عن)\\s+(.+)$')
+
+// Answers a question from the brief and what was heard. Returns
+//   { text, items?: [analysed item], quotes?: [{ speaker, at, text }] }
+export function answer(question, { brief, analysis, transcript, elapsed }) {
+  const q = normalize(question)
+  const hasAgenda = analysis.items.length > 0
+  const intent = INTENTS.find(([, pattern]) => pattern.test(q))?.[0]
+
+  // A topic named in the question ("did we talk about the budget?") wins over the generic
+  // reading of words like "did".
+  const aboutMatch = q.match(ABOUT)
+  const topicWords = contentWords(aboutMatch ? aboutMatch[1] : '')
+  if (topicWords.length && intent !== 'time') {
+    const item = analysis.items.find((entry) => mentions(entry, topicWords) || matchCount(entry.keywords, topicWords) >= Math.min(2, topicWords.length))
+    if (item)
+      return describeItem(item)
+    const quotes = transcript
+      .filter((segment) => !segment.wake && matchCount(topicWords, contentWords(segment.text)) >= Math.min(2, topicWords.length))
+      .slice(-3)
+      .map((segment) => ({ speaker: segment.speaker, at: segment.at, text: quoteOf(segment.text, topicWords) }))
+    return quotes.length
+      ? { text: `It came up ${quotes.length === 1 ? 'once' : 'a few times'}, though it's not on your agenda:`, quotes }
+      : { text: `I haven't heard anything about “${aboutMatch[1]}” yet.` }
+  }
+
+  if (!hasAgenda && intent !== 'time' && intent !== 'help')
+    return {
+      text: transcript.length
+        ? `You haven't given me an agenda, so I can't tell what's missing. I've heard ${transcript.length} phrase${transcript.length === 1 ? '' : 's'} so far. Add your points and I'll check them against everything said since the start.`
+        : "You haven't given me an agenda yet. Add the points you want to cover and I'll follow them live.",
+      action: 'brief',
+    }
+
+  switch (intent) {
+    case 'gaps': {
+      const { critical, others } = missingSummary(analysis)
+      if (!critical.length && !others.length)
+        return { text: "Nothing's missing. Every point on your agenda has been discussed. 🎯", items: analysis.items }
+      const touched = analysis.open.filter((item) => item.state === 'touched')
+      let text = critical.length
+        ? `Yes, ${critical.length === 1 ? 'one critical point is' : `${critical.length} critical points are`} still open${others.length ? `, plus ${others.length} other${others.length > 1 ? 's' : ''}` : ''}.`
+        : `${others.length === 1 ? 'One point is' : `${others.length} points are`} still open, none of them critical.`
+      if (touched.length)
+        text += ` ${list(touched.map((item) => `“${item.title}”`))} ${touched.length > 1 ? 'were' : 'was'} only mentioned in passing.`
+      return { text, items: [...critical, ...others] }
+    }
+    case 'time':
+      return timeAnswer(brief, analysis, elapsed)
+    case 'current':
+      return analysis.current
+        ? { text: `You're on “${analysis.current.title}”. ${analysis.current.recent} recent phrase${analysis.current.recent > 1 ? 's' : ''} about it.`, items: [analysis.current], quotes: analysis.current.quotes.slice(-1) }
+        : { text: "The last couple of minutes don't match any agenda point. You may be off script, or between topics." }
+    case 'covered':
+      return analysis.covered.length
+        ? { text: `${analysis.covered.length} of ${analysis.items.length} points covered.`, items: analysis.items }
+        : { text: "Nothing on the agenda has been fully discussed yet.", items: analysis.items }
+    case 'help':
+      return { text: 'Ask me what you forgot, what was covered, what is being discussed now, how the time looks, or whether something came up: “did we talk about pricing?”.' }
+    default: {
+      // A bare topic ("budget?") is a question about that topic.
+      const words = contentWords(question)
+      const item = words.length ? analysis.items.find((entry) => matchCount(entry.keywords, words) >= 1) : null
+      if (item)
+        return describeItem(item)
+      return answer('did I forget anything', { brief, analysis, transcript, elapsed })
+    }
+  }
+}
+
+function describeItem(item) {
+  const text = {
+    covered: `“${item.title}” is covered${item.manual === 'done' ? ' (you marked it done)' : `: ${item.hits} phrase${item.hits > 1 ? 's' : ''} from ${item.speakers} ${item.speakers > 1 ? 'people' : 'person'}`}.`,
+    touched: `“${item.title}” came up briefly but wasn't really discussed.`,
+    open: `“${item.title}” hasn't come up yet.${item.critical ? ' It is marked critical.' : ''}`,
+  }[item.state]
+  return { text, items: [item], quotes: item.quotes }
+}
+
+function timeAnswer(brief, analysis, elapsed) {
+  if (elapsed == null)
+    return { text: "The meeting clock hasn't started yet." }
+  const planned = (brief?.minutes || 0) * 60
+  if (!planned)
+    return { text: `${formatClock(elapsed)} so far. Give me a planned length and I'll tell you if you're on pace.` }
+  const left = planned - elapsed
+  const share = elapsed / planned
+  const done = analysis.items.length ? analysis.covered.length / analysis.items.length : null
+  let pace = ''
+  if (done !== null && share > 0.1)
+    pace = done + 0.15 >= share ? " You're on pace." : done + 0.4 < share ? " You're well behind the agenda." : " You're a little behind the agenda."
+  return {
+    text: left >= 0
+      ? `${formatClock(elapsed)} of ${brief.minutes} minutes, ${formatClock(left)} left. ${analysis.items.length ? `${analysis.covered.length} of ${analysis.items.length} points covered.` : ''}${pace}`
+      : `You're ${Math.round(-left / 60)} min over the planned ${brief.minutes}. ${analysis.criticalOpen.length ? `${analysis.criticalOpen.length} critical point${analysis.criticalOpen.length > 1 ? 's' : ''} still open.` : ''}`,
+    items: analysis.items.length ? analysis.items : undefined,
+  }
+}
+
+// Plain text recap, for the clipboard.
+export function recapText(brief, analysis, elapsed) {
+  const mark = { covered: '✓', touched: '~', open: '✗' }
+  const lines = ['Meeting recap by Atlas']
+  if (brief?.goal)
+    lines.push(`Goal: ${brief.goal}`)
+  if (elapsed != null)
+    lines.push(`Length: ${formatClock(elapsed)}${brief?.minutes ? ` (planned ${brief.minutes} min)` : ''}`)
+  if (analysis.items.length) {
+    lines.push('', `Agenda: ${analysis.covered.length} of ${analysis.items.length} covered`)
+    for (const item of analysis.items) {
+      lines.push(`${mark[item.state]} ${item.title}${item.critical ? ' (critical)' : ''}`)
+      const quote = item.quotes.at(-1)
+      if (quote)
+        lines.push(`    ${quote.speaker}, ${formatClock(quote.at)}: “${quote.text}”`)
+    }
+  }
+  return lines.join('\n')
+}
+
+// Storage: the brief stays on this device (localStorage); what Atlas heard lasts for this
+// tab only (sessionStorage), so a reload keeps it and closing the tab forgets it.
+const briefKey = (roomCode) => `mawiid.atlas.brief.${roomCode}`
+const memoryKey = (roomCode) => `mawiid.atlas.memory.${roomCode}`
+
+function read(storage, key) {
+  try {
+    return JSON.parse(storage.getItem(key) || 'null')
+  } catch {
+    return null
+  }
+}
+
+function write(storage, key, value) {
+  try {
+    storage.setItem(key, JSON.stringify(value))
+  } catch {
+    // Storage full or blocked: Atlas keeps working for this page only.
+  }
+}
+
+export function cleanBrief(brief) {
+  const minutes = Number(brief?.minutes)
+  return {
+    goal: String(brief?.goal || '').slice(0, 200),
+    minutes: Number.isFinite(minutes) && minutes > 0 ? Math.min(600, Math.round(minutes)) : 30,
+    items: (Array.isArray(brief?.items) ? brief.items : [])
+      .filter((item) => String(item?.title || '').trim())
+      .slice(0, ATLAS_MAX_ITEMS)
+      .map((item) => ({
+        id: String(item.id || newItemId()),
+        title: String(item.title).trim().slice(0, 80),
+        hints: String(item.hints || '').slice(0, 160),
+        critical: Boolean(item.critical),
+      })),
+  }
+}
+
+export const loadBrief = (roomCode) => {
+  const saved = read(localStorage, briefKey(roomCode))
+  return saved ? cleanBrief(saved) : null
+}
+export const saveBrief = (roomCode, brief) => write(localStorage, briefKey(roomCode), cleanBrief(brief))
+
+export const loadMemory = (roomCode) => {
+  const saved = read(sessionStorage, memoryKey(roomCode))
+  return {
+    transcript: Array.isArray(saved?.transcript) ? saved.transcript : [],
+    manual: saved?.manual && typeof saved.manual === 'object' ? saved.manual : {},
+    feed: Array.isArray(saved?.feed) ? saved.feed : [],
+    fired: saved?.fired && typeof saved.fired === 'object' ? saved.fired : {},
+    elapsed: typeof saved?.elapsed === 'number' ? saved.elapsed : null,
+  }
+}
+export const saveMemory = (roomCode, memory) => write(sessionStorage, memoryKey(roomCode), memory)
