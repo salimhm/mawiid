@@ -235,6 +235,8 @@ export const api = {
     apiFetch('/room', { method: 'POST', body: { room_title } }),
   joinRoom: (room_uid) =>
     apiFetch('/room/join', { method: 'POST', body: { room_uid } }),
+  createFeedback: (feedback) =>
+    apiFetch('/feedback', { method: 'POST', body: feedback }),
   eventTicket: () =>
     apiFetch('/event/ticket', { method: 'POST' }).then((data) => data.ticket),
   updateParticipant: (room_uid, changes) =>

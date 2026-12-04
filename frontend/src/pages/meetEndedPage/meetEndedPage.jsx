@@ -12,13 +12,14 @@ const RATING_LABELS = {
   5: 'Excellent',
 }
 
+// Values match enum_feedback_tag in apps/backend/src/lib/enum.lib.ts
 const FEEDBACK_TAGS = [
-  'Audio quality',
-  'Video quality',
-  'Connection stability',
-  'Live translation',
-  'Screen sharing',
-  'Easy to use',
+  { value: 'audio_quality', label: 'Audio quality' },
+  { value: 'video_quality', label: 'Video quality' },
+  { value: 'connection_stability', label: 'Connection stability' },
+  { value: 'live_translation', label: 'Live translation' },
+  { value: 'screen_sharing', label: 'Screen sharing' },
+  { value: 'easy_to_use', label: 'Easy to use' },
 ]
 
 // The five bars of the "w" in the Mawiid logo, in px: height, and offset from the baseline.
@@ -105,6 +106,7 @@ export default function MeetEndedPage() {
   const [selectedTags, setSelectedTags] = useState([])
   const [comment, setComment] = useState('')
   const [submitted, setSubmitted] = useState(false)
+  const [sending, setSending] = useState(false)
   const [rejoining, setRejoining] = useState(false)
   const [roomUnavailable, setRoomUnavailable] = useState(reason === 'ended')
   const thanksRef = useRef(null)
@@ -126,11 +128,24 @@ export default function MeetEndedPage() {
     )
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     // Enter on an unrated wave still submits the form.
-    if (!rating) return
-    setSubmitted(true)
+    if (!rating || sending) return
+    setSending(true)
+    try {
+      await api.createFeedback({
+        feedback_rating: rating,
+        feedback_tags: selectedTags,
+        feedback_comment: comment.trim() || undefined,
+        room_uid: roomCode || undefined,
+      })
+      setSubmitted(true)
+    } catch (err) {
+      notify.error(errorMessage(err))
+    } finally {
+      setSending(false)
+    }
   }
 
   const handleRejoin = async () => {
@@ -174,7 +189,7 @@ export default function MeetEndedPage() {
           </h1>
 
           <form onSubmit={handleSubmit} className='w-full mt-8 sm:mt-10' noValidate>
-            <WaveRating value={rating} onChange={setRating} locked={submitted} />
+            <WaveRating value={rating} onChange={setRating} locked={submitted || sending} />
 
             {submitted && (
               <p
@@ -194,19 +209,19 @@ export default function MeetEndedPage() {
               <div className='min-h-0 overflow-hidden'>
                 <div className='flex flex-col gap-5 pt-8 px-1 pb-1'>
                   <div role='group' aria-label='What stood out?' className='flex flex-wrap justify-center gap-2'>
-                    {FEEDBACK_TAGS.map((tag) => {
-                      const selected = selectedTags.includes(tag)
+                    {FEEDBACK_TAGS.map(({ value, label }) => {
+                      const selected = selectedTags.includes(value)
                       return (
                         <button
-                          key={tag}
+                          key={value}
                           type='button'
                           aria-pressed={selected}
-                          onClick={() => toggleTag(tag)}
+                          onClick={() => toggleTag(value)}
                           className={`px-3.5 py-2 rounded-full text-xs font-montserrat font-medium border transition-colors cursor-pointer motion-reduce:transition-none ${selected
                             ? 'bg-primary-white border-primary-white text-primary-black'
                             : 'border-primary-white/25 text-primary-white/75 hover:border-primary-white/60 hover:text-primary-white'}`}
                         >
-                          {tag}
+                          {label}
                         </button>
                       )
                     })}
@@ -220,8 +235,12 @@ export default function MeetEndedPage() {
                     placeholder='Anything to add? (optional)'
                     className='w-full rounded-[12px] border border-primary-white/30 bg-transparent px-4 py-3 text-primary-white font-montserrat text-sm outline-none placeholder:text-primary-white/50 focus:border-primary-blue_accent transition-colors resize-none motion-reduce:transition-none'
                   />
-                  <button type='submit' className={`w-full ${BUTTON} ${PRIMARY_BUTTON}`}>
-                    Send feedback
+                  <button
+                    type='submit'
+                    disabled={sending}
+                    className={`w-full ${BUTTON} ${PRIMARY_BUTTON} disabled:border-secondary-dark_gray disabled:bg-secondary-dark_gray disabled:text-[#A4A4A4] disabled:cursor-wait`}
+                  >
+                    {sending ? 'Sending…' : 'Send feedback'}
                   </button>
                 </div>
               </div>
