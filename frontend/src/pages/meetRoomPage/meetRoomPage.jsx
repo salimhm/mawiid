@@ -115,6 +115,8 @@ export default function MeetRoomPage() {
                 onSendMessage={room.sendMessage}
                 onRetryMessage={room.retryMessage}
                 onLoadOlderMessages={room.loadOlderMessages}
+                colorOf={colorOf}
+                roomCode={room.roomCode}
             />
             <MeetTimer timer={room.timer} />
             <MeetMain
