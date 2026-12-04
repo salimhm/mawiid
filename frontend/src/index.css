@@ -197,3 +197,8 @@
 .wave-ripple {
   animation: waveRipple 600ms ease-in-out;
 }
+
+@keyframes moreRise { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes moreFade { from { opacity: 0; } to { opacity: 1; } }
+.more-rise { animation: moreRise 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.more-fade { animation: moreFade 0.2s ease-out; }

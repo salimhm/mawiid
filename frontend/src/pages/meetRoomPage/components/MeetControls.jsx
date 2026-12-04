@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import GlassSurface from '../../../components/GlassSurface'
 import { copyText } from '../../../lib/utils'
 import { notify } from '../../../services/notifications'
 import * as icons from '../../../assets/icons'
-import { BiGridAlt, BiUserVoice } from 'react-icons/bi'
+import { BiCheck, BiDotsHorizontalRounded, BiGridAlt, BiUserVoice } from 'react-icons/bi'
 
 // The languages the AI translation worker handles (services/ai/README.md).
 const LANGUAGE_CODES = {
@@ -19,6 +19,82 @@ const LANGUAGE_CODES = {
 // caption language is picked.
 
 const REACTIONS = ['👍', '👏', '😂', '❤️', '🎉', '😮']
+
+// A pill that groups related controls. Phones get 40px buttons, larger screens 44px.
+const GROUP = 'h-12 flex items-center gap-0.5 sm:gap-1.5 md:gap-2.5 px-1 sm:px-2 md:px-2.5 rounded-full bg-[#444446]/90 shrink-0'
+
+const TONES = {
+  normal: 'text-white hover:bg-white/10',
+  off: 'text-red-400 hover:bg-white/10',
+  on: 'bg-white text-black hover:bg-white/90',
+  hand: 'text-yellow-300 bg-white/10 hover:bg-white/15',
+}
+
+function ControlButton({ label, onClick, tone = 'normal', pressed, expanded, controls, buttonRef, className = 'flex', children }) {
+  return (
+    <button
+      ref={buttonRef}
+      type='button'
+      onClick={onClick || undefined}
+      aria-label={label}
+      title={label}
+      aria-pressed={pressed}
+      aria-expanded={expanded}
+      aria-controls={controls}
+      className={`${className} w-10 h-10 sm:w-9 sm:h-9 md:w-10 md:h-10 items-center justify-center rounded-full transition active:scale-90 cursor-pointer [&_svg]:w-[21px] [&_svg]:h-[21px] sm:[&_svg]:w-[22px] sm:[&_svg]:h-[22px] ${TONES[tone]}`}
+    >
+      {children}
+    </button>
+  )
+}
+
+function SideButton({ label, onClick, children }) {
+  return (
+    <GlassSurface width='auto' height='auto' borderRadius={999} backgroundOpacity={0.12} blur={12} className='shadow-lg shrink-0'>
+      <button
+        type='button'
+        onClick={onClick}
+        title={label}
+        aria-label={label}
+        className='w-10 h-10 text-white hover:scale-110 active:scale-90 transition cursor-pointer flex items-center justify-center'
+      >
+        {children}
+      </button>
+    </GlassSurface>
+  )
+}
+
+function SheetRow({ icon, label, onClick }) {
+  return (
+    <button
+      type='button'
+      onClick={onClick}
+      className='w-full h-12 flex items-center gap-4 px-2 rounded-xl text-[15px] text-white/90 hover:bg-white/8 active:bg-white/10 transition-colors cursor-pointer text-left'
+    >
+      <span className='w-6 flex justify-center text-white/75'>{icon}</span>
+      {label}
+    </button>
+  )
+}
+
+function LeaveIcon() {
+  return (
+    <svg
+      xmlns='http://www.w3.org/2000/svg'
+      viewBox='0 0 24 24'
+      fill='none'
+      stroke='currentColor'
+      strokeWidth='2.2'
+      strokeLinecap='round'
+      strokeLinejoin='round'
+      aria-hidden='true'
+      className='w-5 h-5 md:w-[22px] md:h-[22px] rotate-[135deg]'
+    >
+      <path stroke='none' d='M0 0h24v24H0z' fill='none' />
+      <path d='M5 4h4l2 5l-2.5 1.5a11 11 0 0 0 5 5l1.5 -2.5l5 2v4a2 2 0 0 1 -2 2a16 16 0 0 1 -15 -15a2 2 0 0 1 2 -2' />
+    </svg>
+  )
+}
 
 export default function MeetControls({
   fullScreen,
@@ -46,6 +122,9 @@ export default function MeetControls({
   const [copied, set_copied] = useState(false)
   const [menu_pos, set_menu_pos] = useState({ x: 0, y: 0 })
   const [picked_language, set_picked_language] = useState('')
+  const [more_open, set_more_open] = useState(false)
+  const more_button_ref = useRef(null)
+  const sheet_first_ref = useRef(null)
 
   const navigate = useNavigate()
   const languages = Object.keys(LANGUAGE_CODES)
@@ -55,6 +134,61 @@ export default function MeetControls({
     'English'
   const curr_language = picked_language || language_name(language)
   const room_id = roomCode
+
+  // Phones rarely support screen sharing, so the sheet offers it only where it works.
+  const can_share_screen =
+    typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function'
+
+  const open_more = () => {
+    set_translating(false)
+    set_reacting(false)
+    set_more_open((prev) => !prev)
+  }
+
+  const close_more = (refocus = true) => {
+    set_more_open(false)
+    if (refocus) more_button_ref.current?.focus()
+  }
+
+  // While the sheet is open, Escape closes it and Tab stays inside it.
+  useEffect(() => {
+    if (!more_open) return
+    sheet_first_ref.current?.focus()
+    const handle_key = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        close_more()
+        return
+      }
+      if (e.key !== 'Tab') return
+      const items = [...(document.getElementById('meet-more-sheet')?.querySelectorAll('button') || [])]
+      if (!items.length) return
+      const first = items[0]
+      const last = items[items.length - 1]
+      if (!items.includes(document.activeElement)) {
+        e.preventDefault()
+        first.focus()
+      } else if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+    document.addEventListener('keydown', handle_key, true)
+    return () => document.removeEventListener('keydown', handle_key, true)
+  }, [more_open])
+
+  // The sheet is for phones: close it if the screen grows past the phone layout.
+  useEffect(() => {
+    if (!more_open) return
+    const wide = window.matchMedia('(min-width: 640px)')
+    const handle_change = () => wide.matches && set_more_open(false)
+    wide.addEventListener('change', handle_change)
+    return () => wide.removeEventListener('change', handle_change)
+  }, [more_open])
 
   useEffect(() => {
     if (!translating) return
@@ -97,16 +231,17 @@ export default function MeetControls({
     onLanguageChange?.(LANGUAGE_CODES[name])
   }
 
-  const handle_copy_click = async () => {
+  // The sheet's button turns into "Copied", so it needs no toast on top of it.
+  const handle_copy_click = async (show_toast = true) => {
     if (!room_id) return
     try {
       await copyText(room_id)
       set_copied(true)
-      notify.success('Meeting ID copied to clipboard!')
-      setTimeout(() => set_copied(false), 1500)
+      if (show_toast) notify.success('Meeting code copied')
+      setTimeout(() => set_copied(false), 1800)
     } catch (error) {
-      console.error('Failed to copy Room ID:', error)
-      notify.error('Could not copy meeting ID to clipboard.')
+      console.error('Failed to copy meeting code:', error)
+      notify.error('Could not copy the meeting code.')
     }
   }
 
@@ -115,37 +250,39 @@ export default function MeetControls({
       ? Math.min(Math.max(menu_pos.x, 110), window.innerWidth - 110)
       : menu_pos.x
 
+  const next_layout_label = layout === 'speaker' ? 'Show everyone in a grid' : 'Feature whoever is talking'
+  const fullscreen_label = fullScreen ? 'Exit full screen' : 'Full screen'
+  const leave = onLeave || (() => navigate('/'))
+
   return (
     <>
       <footer
-        className={
+        className={`h-16 sm:h-20 flex sm:grid sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center justify-center px-2 sm:px-4 md:px-6 ${
           fullScreen
-            ? 'fixed bottom-0 left-0 right-0 z-40 h-16 sm:h-20 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-2 sm:px-4 md:px-6 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] sm:pb-5 bg-gradient-to-t from-black/85 via-black/50 to-transparent'
-            : 'h-16 sm:h-20 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center px-2 sm:px-4 md:px-6 pb-[calc(0.25rem+env(safe-area-inset-bottom,0px))] sm:pb-0 mb-1 sm:mb-3'
-        }
+            ? 'fixed bottom-0 left-0 right-0 z-40 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] sm:pb-5 bg-gradient-to-t from-black/85 via-black/50 to-transparent'
+            : 'shrink-0 pb-[env(safe-area-inset-bottom,0px)] sm:pb-0 mb-2 sm:mb-3'
+        }`}
       >
-        <div className='flex items-center justify-start min-w-0 pr-1'>
-          {!fullScreen && (
-            <div className='flex items-center gap-1 sm:gap-2 min-w-0 max-w-full text-white text-xs sm:text-sm md:text-base font-montserrat'>
-              <span className='hidden md:inline font-medium text-white/70 shrink-0'>ID :</span>
-              <span className='truncate text-white/90 font-medium max-w-[55px] sm:max-w-[120px] md:max-w-[180px] lg:max-w-none' title={room_id}>
-                {room_id}
+        {/* Meeting code: on phones it lives in the More sheet, where it has room. */}
+        <div className='hidden sm:flex items-center justify-start min-w-0 pr-2'>
+          {!fullScreen && room_id && (
+            <button
+              type='button'
+              onClick={() => handle_copy_click()}
+              title={`Copy meeting code ${room_id}`}
+              aria-label='Copy meeting code'
+              className='group flex items-center gap-2 min-w-0 max-w-full h-10 pl-3.5 pr-3 rounded-full border border-white/12 hover:bg-white/8 text-white font-montserrat text-sm transition-colors cursor-pointer'
+            >
+              <span className='hidden md:inline text-white/55 shrink-0'>Code</span>
+              <span className='truncate text-white/90 font-medium'>{room_id}</span>
+              <span className='shrink-0 text-white/60 group-hover:text-white transition-colors'>
+                {copied ? <BiCheck className='w-[18px] h-[18px]' /> : icons.copyIcon(18, 18, 1.6)}
               </span>
-              <button
-                type='button'
-                onClick={handle_copy_click}
-                className='hover:scale-110 active:scale-95 transition p-0.5 sm:p-1 shrink-0 text-white/80 hover:text-white cursor-pointer'
-                title='Copy ID'
-                aria-label='Copy ID'
-              >
-                <span className='hidden sm:inline'>{icons.copyIcon(18, 18)}</span>
-                <span className='sm:hidden'>{icons.copyIcon(15, 15)}</span>
-              </button>
-            </div>
+            </button>
           )}
         </div>
 
-        <div className='flex items-center justify-center min-w-0 px-1 sm:px-2'>
+        <div className='flex items-center justify-center min-w-0'>
           <GlassSurface
             width='auto'
             height='auto'
@@ -155,155 +292,176 @@ export default function MeetControls({
             brightness={45}
             className='shadow-[0_8px_32px_0_rgba(0,0,0,0.37)]'
           >
-            <div className='flex items-center gap-1.5 sm:gap-2 p-0.5 sm:p-1'>
-              <div className='h-9 sm:h-11 md:h-12 flex items-center gap-1 sm:gap-3 md:gap-4 px-2 sm:px-3.5 md:px-4 rounded-full bg-[#444446]/90 shrink-0'>
-                <button
-                  type='button'
-                  onClick={onMicToggle || (() => {})}
-                  aria-label={micOn ? 'Mute microphone' : 'Unmute microphone'}
-                  title={micOn ? 'Mute microphone' : 'Unmute microphone'}
-                  className={`w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center transition hover:scale-110 active:scale-90 cursor-pointer rounded-full ${
-                    !micOn ? 'text-red-400' : 'text-white hover:text-white/80'
-                  }`}
+            <div className='flex items-center gap-1.5 sm:gap-2 p-1'>
+              <div className={GROUP}>
+                <ControlButton
+                  label={micOn ? 'Mute microphone' : 'Unmute microphone'}
+                  onClick={onMicToggle}
+                  tone={micOn ? 'normal' : 'off'}
                 >
-                  <span className='hidden sm:inline'>{micOn ? icons.micOnIcon(22, 22, 2) : icons.micOffIcon(22, 22, 2)}</span>
-                  <span className='sm:hidden'>{micOn ? icons.micOnIcon(17, 17, 2) : icons.micOffIcon(17, 17, 2)}</span>
-                </button>
-                <button
-                  type='button'
-                  onClick={onCamToggle || (() => {})}
-                  aria-label={camOn ? 'Turn off camera' : 'Turn on camera'}
-                  title={camOn ? 'Turn off camera' : 'Turn on camera'}
-                  className={`w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center transition hover:scale-110 active:scale-90 cursor-pointer rounded-full ${
-                    !camOn ? 'text-red-400' : 'text-white hover:text-white/80'
-                  }`}
+                  {micOn ? icons.micOnIcon(22, 22, 2) : icons.micOffIcon(22, 22, 2)}
+                </ControlButton>
+                <ControlButton
+                  label={camOn ? 'Turn off camera' : 'Turn on camera'}
+                  onClick={onCamToggle}
+                  tone={camOn ? 'normal' : 'off'}
                 >
-                  <span className='hidden sm:inline'>{camOn ? icons.camOnIcon(22, 22, 2) : icons.camOffIcon(22, 22, 2)}</span>
-                  <span className='sm:hidden'>{camOn ? icons.camOnIcon(17, 17, 2) : icons.camOffIcon(17, 17, 2)}</span>
-                </button>
-                <button
-                  type='button'
+                  {camOn ? icons.camOnIcon(22, 22, 2) : icons.camOffIcon(22, 22, 2)}
+                </ControlButton>
+                <ControlButton
+                  label='Captions and translation'
                   onClick={handle_translate_click}
-                  aria-label='Captions and translation'
-                  title='Captions and translation'
-                  className={`w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center transition hover:scale-110 active:scale-90 cursor-pointer rounded-full ${
-                    translationEnabled ? 'text-red-400' : 'text-white hover:text-white/80'
-                  }`}
+                  tone={translationEnabled ? 'on' : 'normal'}
+                  expanded={translating}
                 >
-                  <span className='hidden sm:inline'>{icons.translateIcon(22, 22, 2)}</span>
-                  <span className='sm:hidden'>{icons.translateIcon(17, 17, 2)}</span>
-                </button>
-                <button
-                  type='button'
+                  {icons.translateIcon(22, 22, 2)}
+                </ControlButton>
+                <ControlButton
+                  label='Reactions'
                   onClick={handle_reaction_click}
-                  aria-label='Reactions'
-                  title='Reactions'
-                  className='w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center text-white transition hover:scale-110 active:scale-90 cursor-pointer rounded-full hover:text-white/80'
+                  expanded={reacting}
+                  className='hidden sm:flex'
                 >
-                  <span className='hidden sm:inline'>{icons.emojiIcon(22, 22, 1.8)}</span>
-                  <span className='sm:hidden'>{icons.emojiIcon(17, 17, 1.8)}</span>
-                </button>
+                  {icons.emojiIcon(22, 22, 1.8)}
+                </ControlButton>
               </div>
 
-              <div className='h-9 sm:h-11 md:h-12 flex items-center gap-1 sm:gap-3 md:gap-4 px-2 sm:px-3.5 md:px-4 rounded-full bg-[#444446]/90 shrink-0'>
-                <button
-                  type='button'
-                  onClick={onScreenShareToggle || (() => {})}
-                  aria-label='Share screen'
-                  title='Share screen'
-                  className='w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center text-white transition hover:scale-110 active:scale-90 cursor-pointer rounded-full hover:text-white/80'
+              <div className={GROUP}>
+                <ControlButton label='Share screen' onClick={onScreenShareToggle} className='hidden sm:flex'>
+                  {icons.shareScreenIcon(22, 22, 2)}
+                </ControlButton>
+                <ControlButton
+                  label={handRaised ? 'Lower hand' : 'Raise hand'}
+                  onClick={onHandToggle}
+                  tone={handRaised ? 'hand' : 'normal'}
+                  pressed={handRaised}
                 >
-                  <span className='hidden sm:inline'>{icons.shareScreenIcon(22, 22, 2)}</span>
-                  <span className='sm:hidden'>{icons.shareScreenIcon(17, 17, 2)}</span>
-                </button>
-                <button
-                  type='button'
-                  onClick={onHandToggle || (() => {})}
-                  aria-label={handRaised ? 'Lower hand' : 'Raise hand'}
-                  title={handRaised ? 'Lower hand' : 'Raise hand'}
-                  className={`w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center transition hover:scale-110 active:scale-90 cursor-pointer rounded-full ${
-                    handRaised ? 'text-yellow-300' : 'text-white hover:text-white/80'
-                  }`}
+                  {icons.raiseHandIcon(22, 22, 2)}
+                </ControlButton>
+                <ControlButton
+                  label='More options'
+                  onClick={open_more}
+                  expanded={more_open}
+                  controls='meet-more-sheet'
+                  buttonRef={more_button_ref}
+                  className='sm:hidden'
                 >
-                  <span className='hidden sm:inline'>{icons.raiseHandIcon(22, 22, 2)}</span>
-                  <span className='sm:hidden'>{icons.raiseHandIcon(17, 17, 2)}</span>
-                </button>
+                  <BiDotsHorizontalRounded />
+                </ControlButton>
               </div>
 
               <button
                 type='button'
-                onClick={onLeave || (() => navigate('/'))}
+                onClick={leave}
                 aria-label='Leave call'
                 title='Leave call'
-                className='h-9 sm:h-11 md:h-12 flex items-center justify-center px-3.5 sm:px-5 md:px-6 rounded-full bg-[#ea2d24] hover:bg-[#d01f17] text-white transition hover:scale-105 active:scale-90 cursor-pointer shrink-0 shadow-md'
+                className='h-12 flex items-center justify-center px-4 sm:px-5 md:px-6 rounded-full bg-[#ea2d24] hover:bg-[#d01f17] text-white transition hover:scale-105 active:scale-95 cursor-pointer shrink-0 shadow-md'
               >
-                <svg
-                  xmlns='http://www.w3.org/2000/svg'
-                  viewBox='0 0 24 24'
-                  fill='none'
-                  stroke='currentColor'
-                  strokeWidth='2.2'
-                  strokeLinecap='round'
-                  strokeLinejoin='round'
-                  className='w-[17px] h-[17px] sm:w-[20px] sm:h-[20px] md:w-[22px] md:h-[22px] rotate-[135deg]'
-                >
-                  <path stroke='none' d='M0 0h24v24H0z' fill='none' />
-                  <path d='M5 4h4l2 5l-2.5 1.5a11 11 0 0 0 5 5l1.5 -2.5l5 2v4a2 2 0 0 1 -2 2a16 16 0 0 1 -15 -15a2 2 0 0 1 2 -2' />
-                </svg>
+                <LeaveIcon />
               </button>
             </div>
           </GlassSurface>
         </div>
 
-        <div className='flex items-center justify-end gap-1.5 sm:gap-2 min-w-0 pl-1'>
+        <div className='hidden sm:flex items-center justify-end gap-2 min-w-0 pl-2'>
           {onLayoutChange && (
-            <GlassSurface
-              width='auto'
-              height='auto'
-              borderRadius={999}
-              backgroundOpacity={0.12}
-              blur={12}
-              className='shadow-lg shrink-0'
+            <SideButton
+              label={next_layout_label}
+              onClick={() => onLayoutChange(layout === 'speaker' ? 'grid' : 'speaker')}
             >
-              <button
-                type='button'
-                onClick={() => onLayoutChange(layout === 'speaker' ? 'grid' : 'speaker')}
-                title={layout === 'speaker' ? 'Show everyone in a grid' : 'Feature whoever is talking'}
-                aria-label={layout === 'speaker' ? 'Switch to grid layout' : 'Switch to speaker layout'}
-                className='text-white p-1.5 sm:p-2 hover:scale-110 active:scale-90 transition cursor-pointer flex items-center justify-center'
-              >
-                {/* The icon shows the layout a click switches to. */}
-                {layout === 'speaker'
-                  ? <BiGridAlt className='w-4 h-4 sm:w-5 sm:h-5' />
-                  : <BiUserVoice className='w-4 h-4 sm:w-5 sm:h-5' />}
-              </button>
-            </GlassSurface>
+              {/* The icon shows the layout a click switches to. */}
+              {layout === 'speaker' ? <BiGridAlt className='w-5 h-5' /> : <BiUserVoice className='w-5 h-5' />}
+            </SideButton>
           )}
-          <GlassSurface
-            width='auto'
-            height='auto'
-            borderRadius={999}
-            backgroundOpacity={0.12}
-            blur={12}
-            className='shadow-lg shrink-0'
-          >
-            <button
-              type='button'
-              onClick={() => setFullScreen(!fullScreen)}
-              title={fullScreen ? 'Exit Fullscreen' : 'Fullscreen'}
-              aria-label={fullScreen ? 'Exit Fullscreen' : 'Fullscreen'}
-              className='text-white p-1.5 sm:p-2 hover:scale-110 active:scale-90 transition cursor-pointer flex items-center justify-center'
-            >
-              <span className='hidden sm:inline'>
-                {fullScreen ? icons.minimizeIcon(20, 20) : icons.maximizeIcon(20, 20)}
-              </span>
-              <span className='sm:hidden'>
-                {fullScreen ? icons.minimizeIcon(16, 16) : icons.maximizeIcon(16, 16)}
-              </span>
-            </button>
-          </GlassSurface>
+          <SideButton label={fullscreen_label} onClick={() => setFullScreen(!fullScreen)}>
+            {fullScreen ? icons.minimizeIcon(20, 20) : icons.maximizeIcon(20, 20)}
+          </SideButton>
         </div>
       </footer>
+
+      {more_open && (
+        <div className='sm:hidden fixed inset-0 z-[66]'>
+          <div className='absolute inset-0 bg-black/55 more-fade' onClick={() => close_more()} aria-hidden='true' />
+          <div
+            id='meet-more-sheet'
+            role='dialog'
+            aria-modal='true'
+            aria-label='More options'
+            className='more-rise absolute inset-x-0 bottom-0 rounded-t-[24px] bg-[#161616] border-t border-white/10 text-white font-inter px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] shadow-[0_-12px_40px_rgba(0,0,0,0.5)]'
+          >
+            <div className='mx-auto mb-3 h-1 w-9 rounded-full bg-white/20' aria-hidden='true' />
+
+            <div className='flex items-center justify-between gap-1 mb-2' role='group' aria-label='Send a reaction'>
+              {REACTIONS.map((reaction, i) => (
+                <button
+                  key={reaction}
+                  ref={i === 0 ? sheet_first_ref : undefined}
+                  type='button'
+                  aria-label={`React ${reaction}`}
+                  onClick={() => {
+                    onReaction?.(reaction)
+                    close_more()
+                  }}
+                  className='flex-1 h-12 rounded-2xl text-[26px] leading-none flex items-center justify-center hover:bg-white/8 active:scale-90 transition cursor-pointer'
+                >
+                  {reaction}
+                </button>
+              ))}
+            </div>
+
+            <div className='border-t border-white/8 py-1.5'>
+              {can_share_screen && (
+                <SheetRow
+                  icon={icons.shareScreenIcon(22, 22, 2)}
+                  label='Share screen'
+                  onClick={() => {
+                    close_more()
+                    onScreenShareToggle?.()
+                  }}
+                />
+              )}
+              {onLayoutChange && (
+                <SheetRow
+                  icon={layout === 'speaker' ? <BiGridAlt className='w-[22px] h-[22px]' /> : <BiUserVoice className='w-[22px] h-[22px]' />}
+                  label={next_layout_label}
+                  onClick={() => {
+                    close_more()
+                    onLayoutChange(layout === 'speaker' ? 'grid' : 'speaker')
+                  }}
+                />
+              )}
+              <SheetRow
+                icon={fullScreen ? icons.minimizeIcon(22, 22) : icons.maximizeIcon(22, 22)}
+                label={fullscreen_label}
+                onClick={() => {
+                  close_more()
+                  setFullScreen(!fullScreen)
+                }}
+              />
+            </div>
+
+            {room_id && (
+              <div className='mt-1 flex items-center gap-3 rounded-2xl bg-white/[0.06] pl-4 pr-1.5 py-1.5'>
+                <div className='min-w-0 flex-1'>
+                  <p className='text-[11px] uppercase tracking-[0.08em] text-white/45 font-montserrat'>Meeting code</p>
+                  <p className='text-[13px] leading-snug text-white/90 break-all select-text'>{room_id}</p>
+                </div>
+                <button
+                  type='button'
+                  onClick={() => handle_copy_click(false)}
+                  aria-label='Copy meeting code'
+                  className={`shrink-0 h-10 px-4 rounded-full text-sm font-montserrat font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
+                    copied ? 'bg-white text-black' : 'bg-white/10 text-white hover:bg-white/15'
+                  }`}
+                >
+                  {copied ? <BiCheck className='w-[18px] h-[18px]' /> : icons.copyIcon(16, 16, 1.8)}
+                  {copied ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {translating && (
         <div
@@ -372,11 +530,6 @@ export default function MeetControls({
         </div>
       )}
 
-      {copied && (
-        <div className='fixed bottom-20 left-1/2 -translate-x-1/2 sm:left-6 sm:translate-x-0 z-[60] rounded-xl border border-white/20 bg-black/80 px-4 py-2 text-white text-xs sm:text-sm backdrop-blur-xl shadow-xl whitespace-nowrap'>
-          Room ID copied
-        </div>
-      )}
     </>
   )
 }
