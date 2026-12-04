@@ -28,6 +28,7 @@ export const room_caption_attribute = {
 export const room_socket_event = {
   knock: 'room.knock',
   admitted: 'room.admitted',
+  timer: 'room.timer',
 } as const
 
 export const room_signal_limit = {
@@ -55,6 +56,12 @@ export type type_room_event_knock = {
 
 export type type_room_event_admitted = {
   room_uid: string
+}
+
+export type type_room_event_timer = {
+  room_uid: string
+  room_started_at: string | null
+  room_elapsed_ms: number | null
 }
 
 export type type_room_event_typing = {

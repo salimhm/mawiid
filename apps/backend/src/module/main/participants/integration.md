@@ -376,10 +376,42 @@ ws://localhost:3000/event/ws?ticket=<ticket>
 }
 ```
 
-| Type            | Sent to                              | `data`                  |
-| --------------- | ------------------------------------ | ----------------------- |
-| `room.knock`    | every host and moderator of the room | `{ room_uid, user_id }` |
-| `room.admitted` | the admitted guest                   | `{ room_uid }`          |
+| Type            | Sent to                                                              | `data`                                            |
+| --------------- | -------------------------------------------------------------------- | ------------------------------------------------- |
+| `room.knock`    | every host and moderator of the room                                 | `{ room_uid, user_id }`                           |
+| `room.admitted` | the admitted guest                                                   | `{ room_uid }`                                    |
+| `room.timer`    | the member who asked for it, and every active member when it changes | `{ room_uid, room_started_at, room_elapsed_ms }` |
+
+### Meeting timer (`room.timer`)
+
+The backend owns the meeting duration. Clients only display it.
+
+- **Start time:** `room_started_at` is the LiveKit room's creation time. `POST /room/join` sets it before returning the token, and the `room_started` webhook sets it too. It only moves forward, so when LiveKit recreates an emptied room the timer restarts from zero, and a late webhook for an older room can't move it back.
+- **Ask for it:** after connecting to the room (and after every socket reconnect), send:
+
+  ```json
+  { "type": "room.timer", "data": { "room_uid": "7d0f6c1e-..." } }
+  ```
+
+  The server checks that the caller is a member of the room (same rules as the other room endpoints) and replies on the same socket:
+
+  ```json
+  {
+    "type": "room.timer",
+    "version": 1,
+    "data": {
+      "room_uid": "7d0f6c1e-...",
+      "room_started_at": "2026-12-04T10:00:00.000Z",
+      "room_elapsed_ms": 754210
+    },
+    "sent_at": "2026-12-04T10:12:34.210Z"
+  }
+  ```
+
+  A non-member gets `{ "code": "forbidden" }` instead.
+- **Pushes:** when the start time changes, every `active` member receives the same envelope without asking.
+- `room_elapsed_ms` is computed on the server. It is `null` before the room starts and once it is `closed`.
+- **Display:** take `room_elapsed_ms` and add the time elapsed on a monotonic clock (`performance.now()`) since the event arrived. Never use the device clock, which may be wrong. The web client does this in `frontend/src/services/roomTimer.js`.
 
 ---
 

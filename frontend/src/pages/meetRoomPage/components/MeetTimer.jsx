@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useSyncExternalStore } from 'react'
 
 function format_elapsed(seconds) {
   const h = Math.floor(seconds / 3600)
@@ -10,28 +10,10 @@ function format_elapsed(seconds) {
     : `${pad(m)}:${pad(s)}`
 }
 
-export default function MeetTimer({ active = false }) {
-  const [elapsed, setElapsed] = useState(0)
-  const startRef = useRef(null)
+export default function MeetTimer({ timer }) {
+  const elapsed = useSyncExternalStore(timer.subscribe, timer.getSnapshot)
 
-  useEffect(() => {
-    if (!active) {
-      startRef.current = null
-      return
-    }
-
-    if (!startRef.current)
-      startRef.current = Date.now() - elapsed * 1000
-
-    const tick = () => {
-      setElapsed(Math.floor((Date.now() - startRef.current) / 1000))
-    }
-
-    const id = setInterval(tick, 1000)
-    return () => clearInterval(id)
-  }, [active])
-
-  if (!active && elapsed === 0)
+  if (elapsed === null)
     return null
 
   return (

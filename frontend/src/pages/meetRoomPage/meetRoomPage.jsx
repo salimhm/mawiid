@@ -116,7 +116,7 @@ export default function MeetRoomPage() {
                 onRetryMessage={room.retryMessage}
                 onLoadOlderMessages={room.loadOlderMessages}
             />
-            <MeetTimer active={room.status === 'connected'} />
+            <MeetTimer timer={room.timer} />
             <MeetMain
                 localUser={room.localUser}
                 participants={room.participants}

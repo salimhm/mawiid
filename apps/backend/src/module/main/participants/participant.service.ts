@@ -21,6 +21,7 @@ import { service_audit } from '@module/main/participants/audit.service'
 import { dto_participant } from '@module/main/participants/participant.dto'
 import { service_room_member } from '@module/main/participants/room-member.service'
 import { service_room_route } from '@module/main/participants/room-route.service'
+import { service_room_timer } from '@module/main/participants/room-timer.service'
 import { service_room, type room_vault } from '@module/main/participants/room.service'
 
 const webhook_ttl_seconds = 86400
@@ -225,6 +226,7 @@ export const service_participant = {
     const fresh = await redis.send('SET', [key, '1', 'EX', String(webhook_ttl_seconds), 'NX'])
     if (!fresh) return { data: { duplicate: true, removed: false } }
     try {
+      if (event.event === 'room_started' && event.room) await service_room_timer.start(event.room, database, redis)
       const removed = event.event === 'participant_joined' ? await service_participant.join(event, database, redis) : false
       return { data: { duplicate: false, removed } }
     } catch (error) {
