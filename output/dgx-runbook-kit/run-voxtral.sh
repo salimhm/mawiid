@@ -11,7 +11,8 @@ here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 : "${VOXTRAL_VENV:?set VOXTRAL_VENV in env/voxtral.conf}"
 mkdir -p "$here/logs"
 
-if pgrep -f "vllm serve" >/dev/null; then
+# The Qwen3 agents server (run-qwen.sh) may share GPU 3: only another Voxtral server blocks.
+if pgrep -af "vllm serve" | grep -vi qwen | grep -q .; then
   echo "a vLLM server is already running; stop it first (Phase 1.3 recorded how it was started)" >&2
   exit 1
 fi

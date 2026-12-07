@@ -7,6 +7,7 @@ export const lib_error = {
   code_expired: { status: 401, code: 'code-expired' },
   unauthorized: { status: 401, code: 'unauthorized' },
   forbidden: { status: 403, code: 'forbidden' },
+  tool_denied: { status: 403, code: 'tool-denied' },
   room_waiting: { status: 403, code: 'room-waiting' },
   not_found: { status: 404, code: 'not-found' },
   user_not_found: { status: 404, code: 'user-not-found' },
@@ -29,6 +30,7 @@ export const lib_error = {
   email_unavailable: { status: 503, code: 'email-unavailable' },
   livekit_unavailable: { status: 503, code: 'livekit-unavailable' },
   vault_unavailable: { status: 503, code: 'vault-unavailable' },
+  llm_not_configured: { status: 503, code: 'llm-not-configured' },
 }
 
 export type lib_error_value = (typeof lib_error)[keyof typeof lib_error]

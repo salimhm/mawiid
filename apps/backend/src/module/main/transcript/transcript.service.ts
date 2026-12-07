@@ -5,6 +5,8 @@ import type { Static } from 'elysia';
 import type { create_database_client } from '@db/client.db';
 import { apply_migration } from '@db/utils.db';
 import { lib_error } from '@lib/error.lib';
+import { lib_room_stream_append, lib_room_transcript_sealed_at } from '@lib/room-stream.lib';
+import { room_stream_event } from '@contracts/room';
 import { dto_transcript } from '@module/main/transcript/transcript.dto';
 import { service_room_route } from '@module/main/participants/room-route.service';
 
@@ -41,12 +43,19 @@ export const service_transcript = {
     const vault = await service_room_route.find(body.room_uid, database, redis);
     const room = await vault.room.findFirst({
       where: { room_uid: body.room_uid, deleted_at: null },
-      select: { room_id: true },
+      select: { room_id: true, room_status: true, room_closed_at: true },
     });
     if (!room) throw lib_error.room_not_found;
+    // Sealed: the room closed and its grace period for late batches is over.
+    if (
+      room.room_status === 'closed' &&
+      (!room.room_closed_at || Date.now() > lib_room_transcript_sealed_at(room.room_closed_at).getTime())
+    )
+      throw lib_error.room_closed;
 
     const save = () =>
       vault.$transaction(async (transaction) => {
+        const saved: { transcript_id: number; segment: (typeof body.segments)[number] }[] = [];
         for (const segment of body.segments) {
           const transcript = await transaction.transcript.upsert({
             where: {
@@ -66,6 +75,7 @@ export const service_transcript = {
             },
             update: {},
           });
+          saved.push({ transcript_id: transcript.transcript_id, segment });
           for (const translation of segment.translations) {
             await transaction.translation.upsert({
               where: {
@@ -83,15 +93,36 @@ export const service_transcript = {
             });
           }
         }
+        return saved;
       });
 
+    let saved: Awaited<ReturnType<typeof save>>;
     try {
-      await save();
+      saved = await save();
     } catch (error) {
       if (!transcript_table_missing(error)) throw error;
       await service_transcript.migrate(body.room_uid, database);
-      await save();
+      saved = await save();
     }
+
+    // One event per phrase on the room stream, after the save (guideline §8.1 step 4). A retried
+    // batch appends again; the agents dedupe on transcript_segment_id.
+    await lib_room_stream_append(
+      redis,
+      body.room_uid,
+      saved.map(({ transcript_id, segment }) => ({
+        type: room_stream_event.transcript_segment,
+        data: {
+          room_uid: body.room_uid,
+          transcript_id,
+          transcript_segment_id: segment.transcript_segment_id,
+          user_id: segment.user_id,
+          transcript_language: segment.transcript_language,
+          transcript_started_ms: segment.transcript_started_ms,
+          transcript_ended_ms: Math.max(segment.transcript_ended_ms, segment.transcript_started_ms),
+        },
+      })),
+    );
 
     return { data: { saved: body.segments.length } };
   },

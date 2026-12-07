@@ -17,15 +17,19 @@
         "postman:dev": "bun run --env-file=postman/.env.postman --watch src/app.ts"
     },
     "dependencies": {
+        "@ai-sdk/openai-compatible": "^2",
         "@elysia/cors": "^1.4.2",
         "@elysiajs/jwt": "^1.4.2",
         "@elysiajs/openapi": "^1.4.16",
         "@libsql/client": "^0.18.0",
         "@prisma/adapter-libsql": "7",
         "@prisma/client": "7",
+        "@voltagent/core": "^2.11.1",
+        "ai": "^6",
         "elysia": "^1.4.30",
         "livekit-server-sdk": "^2.19.1",
-        "nodemailer": "^10.2.1"
+        "nodemailer": "^10.2.1",
+        "zod": "^4.6.7"
     },
     "devDependencies": {
         "@types/bun": "1.4.2",

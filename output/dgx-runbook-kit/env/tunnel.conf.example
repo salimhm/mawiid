@@ -3,3 +3,6 @@
 VM_HOST=REPLACE_ME
 # The VM's docker0 address (ip -br addr show docker0), usually 172.17.0.1.
 VM_BRIDGE_IP=172.17.0.1
+# Qwen3 for the agents service (run-qwen.sh). Uncomment once the VM's sshd allows the port
+# (with PermitListen set, add 172.17.0.1:8001 to it): the tunnel then also forwards VM :8001.
+# QWEN_PORT=8001

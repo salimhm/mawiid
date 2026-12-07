@@ -22,6 +22,7 @@ import { dto_participant } from '@module/main/participants/participant.dto'
 import { service_room_member } from '@module/main/participants/room-member.service'
 import { service_room_route } from '@module/main/participants/room-route.service'
 import { service_room_timer } from '@module/main/participants/room-timer.service'
+import { service_room_close } from '@module/main/participants/room-close.service'
 import { service_room, type room_vault } from '@module/main/participants/room.service'
 
 const webhook_ttl_seconds = 86400
@@ -227,6 +228,8 @@ export const service_participant = {
     if (!fresh) return { data: { duplicate: true, removed: false } }
     try {
       if (event.event === 'room_started' && event.room) await service_room_timer.start(event.room, database, redis)
+      // LiveKit ends the room after everyone left (departureTimeout) or nobody came (emptyTimeout).
+      if (event.event === 'room_finished' && event.room) await service_room_close.finish(event.room.name, 'empty', database, redis)
       const removed = event.event === 'participant_joined' ? await service_participant.join(event, database, redis) : false
       return { data: { duplicate: false, removed } }
     } catch (error) {

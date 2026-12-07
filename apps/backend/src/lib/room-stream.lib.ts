@@ -1,0 +1,49 @@
+import type { RedisClient } from 'bun';
+import {
+  room_stream_event,
+  type type_room_stream_room_closed,
+  type type_room_stream_transcript_segment,
+} from '@contracts/room';
+
+// Bounded: an approximate cap per room, and the key expires two days after the last event.
+const room_stream_max_length = 10_000;
+const room_stream_ttl_seconds = 2 * 24 * 60 * 60;
+
+export function lib_room_stream_key(room_uid: string) {
+  return `room:${room_uid}:events`;
+}
+
+type room_stream_entry =
+  | { type: typeof room_stream_event.transcript_segment; data: type_room_stream_transcript_segment }
+  | { type: typeof room_stream_event.room_closed; data: type_room_stream_room_closed };
+
+// Appends events in order. Errors are thrown, so the caller can fail the request and the
+// sender retries (the transcript save is idempotent; consumers dedupe).
+export async function lib_room_stream_append(redis: RedisClient, room_uid: string, entries: room_stream_entry[]) {
+  if (entries.length === 0) return [];
+  const key = lib_room_stream_key(room_uid);
+  const ids: string[] = [];
+  for (const entry of entries) {
+    const id = await redis.send('XADD', [
+      key,
+      'MAXLEN',
+      '~',
+      String(room_stream_max_length),
+      '*',
+      'type',
+      entry.type,
+      'data',
+      JSON.stringify(entry.data),
+    ]);
+    ids.push(String(id));
+  }
+  await redis.send('EXPIRE', [key, String(room_stream_ttl_seconds)]);
+  return ids;
+}
+
+// After room_finished, the caption worker may still post its last batch (it flushes every
+// 5 s). The transcript is sealed this long after the room closed.
+export function lib_room_transcript_sealed_at(room_closed_at: Date) {
+  const grace_ms = Number(process.env.ROOM_TRANSCRIPT_GRACE_MS) || 15_000;
+  return new Date(room_closed_at.getTime() + grace_ms);
+}

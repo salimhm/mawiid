@@ -90,3 +90,33 @@ export type type_room_event_message = {
   message_text: string
   created_at: string
 }
+
+// Room stream (Redis Streams, key room:{room_uid}:events), read by the agents service with one
+// consumer group per agent. Ids and timings only: agents read the text from the room's vault,
+// so no meeting content is copied into Redis. Delivery is at least once: a retried transcript
+// batch appends its segments again, so consumers dedupe on transcript_segment_id.
+export const room_stream_event = {
+  transcript_segment: 'transcript.segment',
+  room_closed: 'room.closed',
+} as const
+
+export type type_room_stream_type = (typeof room_stream_event)[keyof typeof room_stream_event]
+
+export type type_room_stream_transcript_segment = {
+  room_uid: string
+  transcript_id: number
+  transcript_segment_id: string
+  user_id: number
+  transcript_language: string
+  transcript_started_ms: number
+  transcript_ended_ms: number
+}
+
+// The transcript is sealed at transcript_sealed_at (closed_at + grace period): the backend
+// accepts the worker's last batches until then and refuses later ones.
+export type type_room_stream_room_closed = {
+  room_uid: string
+  room_close_reason: string
+  room_closed_at: string
+  transcript_sealed_at: string
+}
