@@ -54,6 +54,9 @@ model Room {
   room_members             RoomMember[]
   messages                 Message[]
   transcripts              Transcript[]
+  room_brief               RoomBrief?
+  room_agenda_items        RoomAgendaItem[]
+  anis_alerts              AnisAlert[]
 
   @@unique([room_uid], map: "room_uid_idx")
   @@index([room_status], map: "room_status_idx")
@@ -150,4 +153,62 @@ model Audit {
   @@index([created_at], map: "audit_created_at_idx")
   @@index([deleted_at], map: "audit_deleted_at_idx")
   @@map("audit")
+}
+
+// Anis (AI agents guideline MVP1 §6.1, §8.3). The host's brief for one meeting.
+model RoomBrief {
+  room_brief_id      Int       @id @default(autoincrement())
+  room_id            Int       @unique(map: "room_brief_room_id_idx")
+  user_id            Int
+  room_brief_goal    String
+  room_brief_minutes Int
+  room_brief_version Int       @default(1)
+  created_at         DateTime  @default(now())
+  updated_at         DateTime  @default(now())
+  deleted_at         DateTime?
+  room               Room      @relation(fields: [room_id], references: [room_id])
+
+  @@map("room_brief")
+}
+
+// One agenda point of the brief. The host writes title, hints, critical and position; the
+// Clerk writes state, hits, covered_span_ids and covered_at.
+model RoomAgendaItem {
+  room_agenda_item_id               Int       @id @default(autoincrement())
+  room_id                           Int
+  room_agenda_item_key              String
+  room_agenda_item_title            String
+  room_agenda_item_hints            String    @default("")
+  room_agenda_item_critical         Boolean   @default(false)
+  room_agenda_item_position         Int
+  room_agenda_item_state            String    @default("open")
+  room_agenda_item_hits             Int       @default(0)
+  room_agenda_item_covered_span_ids Json
+  room_agenda_item_covered_at       DateTime?
+  created_at                        DateTime  @default(now())
+  updated_at                        DateTime  @default(now())
+  deleted_at                        DateTime?
+  room                              Room      @relation(fields: [room_id], references: [room_id])
+
+  @@unique([room_id, room_agenda_item_key], map: "room_agenda_item_room_id_key_idx")
+  @@index([deleted_at], map: "room_agenda_item_deleted_at_idx")
+  @@map("room_agenda_item")
+}
+
+// A Clerk alert: each kind fires once per meeting, to the host.
+model AnisAlert {
+  anis_alert_id           Int      @id @default(autoincrement())
+  room_id                 Int
+  anis_alert_kind         String
+  anis_alert_severity     String
+  anis_alert_title        String
+  anis_alert_text         String
+  anis_alert_item_keys    Json
+  anis_alert_minutes_left Int?
+  recipient_user_id       Int
+  created_at              DateTime @default(now())
+  room                    Room     @relation(fields: [room_id], references: [room_id])
+
+  @@unique([room_id, anis_alert_kind], map: "anis_alert_room_id_kind_idx")
+  @@map("anis_alert")
 }

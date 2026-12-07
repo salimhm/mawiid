@@ -5,6 +5,7 @@
     "module": "src/app.ts",
     "scripts": {
         "dev": "bun run --env-file=../../.env --watch src/app.ts",
+        "dev:agents": "bun run --env-file=../../.env --watch src/agents.ts",
         "typecheck": "bun x tsc --noEmit",
         "test": "bun test src",
         "email:check": "bun run --env-file=../../.env scripts/check-email.ts",

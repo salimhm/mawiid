@@ -1,0 +1,59 @@
+import { t } from 'elysia'
+
+export const anis_brief_max_items = 12
+
+export const dto_schema_anis_agenda_item = t.Object({
+  room_agenda_item_key: t.String({ description: 'The id the browser gave the point. Stable across edits.' }),
+  room_agenda_item_title: t.String(),
+  room_agenda_item_hints: t.String(),
+  room_agenda_item_critical: t.Boolean(),
+  room_agenda_item_position: t.Integer(),
+  room_agenda_item_state: t.String({ description: '`open`, `touched` or `covered`, written by the Clerk.' }),
+  room_agenda_item_hits: t.Integer(),
+  room_agenda_item_covered_span_ids: t.Array(t.String(), { description: 'transcript_segment_id of the phrases about this point.' }),
+  room_agenda_item_covered_at: t.Nullable(t.Date()),
+})
+
+export const dto_schema_anis_brief = t.Object({
+  room_uid: t.String({ format: 'uuid' }),
+  room_brief_goal: t.String(),
+  room_brief_minutes: t.Integer(),
+  room_brief_version: t.Integer(),
+  updated_at: t.Date(),
+  items: t.Array(dto_schema_anis_agenda_item),
+})
+
+const dto_anis_brief_item_body = t.Object({
+  room_agenda_item_key: t.String({ minLength: 1, maxLength: 32, pattern: '^[A-Za-z0-9_-]+$' }),
+  room_agenda_item_title: t.String({ minLength: 1, maxLength: 80 }),
+  room_agenda_item_hints: t.Optional(t.String({ maxLength: 160 })),
+  room_agenda_item_critical: t.Optional(t.Boolean()),
+})
+
+export const dto_anis = {
+  brief_update: {
+    detail: {
+      tags: ['Anis'],
+      summary: 'Save the brief of a meeting (host only)',
+      description:
+        "Replaces the host's brief for the room: goal, planned minutes and agenda points, in order. Points are matched by `room_agenda_item_key`, so the Clerk keeps their state across edits; points left out are removed. Refused once the room is closed.",
+    },
+    body: t.Object({
+      room_uid: t.String({ format: 'uuid' }),
+      room_brief_goal: t.Optional(t.String({ maxLength: 200 })),
+      room_brief_minutes: t.Integer({ minimum: 1, maximum: 600 }),
+      items: t.Array(dto_anis_brief_item_body, { maxItems: anis_brief_max_items }),
+    }),
+    response: { 200: t.Object({ data: dto_schema_anis_brief }) },
+  },
+
+  brief_find: {
+    detail: {
+      tags: ['Anis'],
+      summary: 'Read the brief of a meeting (room members)',
+      description: 'The brief and the state of each point as the Clerk last saw it. `data` is null when the host has not written one.',
+    },
+    query: t.Object({ room_uid: t.String({ format: 'uuid' }) }),
+    response: { 200: t.Object({ data: t.Nullable(dto_schema_anis_brief) }) },
+  },
+}

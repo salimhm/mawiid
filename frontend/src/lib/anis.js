@@ -1,6 +1,8 @@
-// Anis: the meeting copilot. Everything here runs in the browser on the live captions
+// Anis: the meeting copilot. The analysis here runs in the browser on the live captions
 // this person receives (already in their caption language), compared with the brief they
-// wrote: a goal, a planned length and agenda points. No server is involved.
+// wrote: a goal, a planned length and agenda points. It is the instant preview: the host's
+// brief is also saved on the server, where the Clerk (apps/backend/src/ai/clerk) follows the
+// saved transcript with the same rules.
 //
 //   brief      = { goal, minutes, items: [{ id, title, hints, critical }] }
 //   segment    = { id, speaker, speakerId, text, at }   (at: meeting second it was heard)
@@ -384,6 +386,38 @@ export function cleanBrief(brief) {
         critical: Boolean(item.critical),
       })),
   }
+}
+
+// The brief as the backend stores it (PUT /anis/brief, GET /anis/brief). Item ids become
+// room_agenda_item_key, so the server Clerk keeps each point's state across edits.
+export function briefToServer(roomCode, brief) {
+  const clean = cleanBrief(brief)
+  return {
+    room_uid: roomCode,
+    room_brief_goal: clean.goal,
+    room_brief_minutes: clean.minutes,
+    items: clean.items.map((item) => ({
+      room_agenda_item_key: item.id.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32) || newItemId(),
+      room_agenda_item_title: item.title,
+      room_agenda_item_hints: item.hints,
+      room_agenda_item_critical: item.critical,
+    })),
+  }
+}
+
+export function briefFromServer(data) {
+  if (!data)
+    return null
+  return cleanBrief({
+    goal: data.room_brief_goal,
+    minutes: data.room_brief_minutes,
+    items: (data.items || []).map((item) => ({
+      id: item.room_agenda_item_key,
+      title: item.room_agenda_item_title,
+      hints: item.room_agenda_item_hints,
+      critical: item.room_agenda_item_critical,
+    })),
+  })
 }
 
 // Briefs saved before the rename (Atlas → Anis) are still found under their old key.

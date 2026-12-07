@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { api } from '../services/api'
+import { logger } from '../services/notifications'
 import {
   EMPTY_BRIEF,
   analyze,
   answer,
+  briefFromServer,
+  briefToServer,
   cleanBrief,
   dueNudges,
   loadBrief,
@@ -20,6 +24,8 @@ const NUDGE_CHECK_MS = 5000
 const NUDGE_SHOW_MS = 20000
 // The mark moves while phrases keep arriving.
 const HEARING_MS = 4000
+// The host's edits reach the server after a short pause in typing.
+const BRIEF_SAVE_MS = 800
 
 let feedCounter = 0
 const feedId = () => `f${Date.now().toString(36)}${(feedCounter++).toString(36)}`
@@ -29,7 +35,9 @@ const feedId = () => `f${Date.now().toString(36)}${(feedCounter++).toString(36)}
 //   captions:  room.captions (turns of final segments, in this person's caption language)
 //   timer:     room.timer (meeting clock from the backend; may be null before it starts)
 //   listening: whether captions are switched on, so phrases reach this page at all
-export function useAnis({ roomCode, captions, timer, listening, initialBrief }) {
+//   isHost:    the host's brief is saved on the server (PUT /anis/brief) for the server Clerk;
+//              other people's briefs stay on their device
+export function useAnis({ roomCode, captions, timer, listening, initialBrief, isHost = false }) {
   const [brief, setBriefState] = useState(() => {
     const saved = roomCode ? loadBrief(roomCode) : null
     if (saved)
@@ -79,6 +87,56 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief }) 
       return value
     })
   }, [roomCode])
+
+  // Host: the server brief wins when there is one (another device may have written it);
+  // otherwise the brief written here is sent up. Then every edit is saved after a pause.
+  // A failed save keeps the brief on this device; the next edit tries again.
+  const [briefSynced, setBriefSynced] = useState(false)
+  const lastSentRef = useRef(null)
+  useEffect(() => {
+    if (!isHost || !roomCode)
+      return
+    let cancelled = false
+    setBriefSynced(false)
+    api.getAnisBrief(roomCode)
+      .then((data) => {
+        if (cancelled)
+          return
+        const server = briefFromServer(data)
+        if (server && (server.items.length || server.goal)) {
+          lastSentRef.current = JSON.stringify(briefToServer(roomCode, server))
+          setBriefState(server)
+          saveBrief(roomCode, server)
+        }
+      })
+      .catch((error) => logger.warn('Anis', `Could not load the brief: ${error.code || error}`))
+      .finally(() => {
+        if (!cancelled)
+          setBriefSynced(true)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [isHost, roomCode])
+  useEffect(() => {
+    if (!isHost || !roomCode || !briefSynced)
+      return
+    const body = briefToServer(roomCode, brief)
+    const key = JSON.stringify(body)
+    if (key === lastSentRef.current)
+      return
+    // Nothing written yet and nothing on the server: no empty brief to save.
+    if (lastSentRef.current === null && !body.items.length && !body.room_brief_goal)
+      return
+    const save = setTimeout(() => {
+      api.saveAnisBrief(body)
+        .then(() => {
+          lastSentRef.current = key
+        })
+        .catch((error) => logger.warn('Anis', `Could not save the brief: ${error.code || error}`))
+    }, BRIEF_SAVE_MS)
+    return () => clearTimeout(save)
+  }, [isHost, roomCode, brief, briefSynced])
 
   const analysis = useMemo(() => analyze(brief, transcript, manual, getElapsed()), [brief, transcript, manual, getElapsed])
   const analysisRef = useRef(analysis)

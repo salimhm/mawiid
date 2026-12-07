@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "dev:backend": "bun --cwd apps/backend run dev",
+    "dev:agents": "bun --cwd apps/backend run dev:agents",
     "typecheck:backend": "bun --cwd apps/backend run typecheck",
     "test:backend": "bun --cwd apps/backend run test"
   },

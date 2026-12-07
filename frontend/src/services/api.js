@@ -287,6 +287,10 @@ export const api = {
     if (after_message_id) query.set('after_message_id', after_message_id);
     return apiFetch(`/message?${query}`);
   },
+  // Anis: the host's brief for a meeting (null when there is none yet).
+  getAnisBrief: (room_uid) =>
+    apiFetch(`/anis/brief?${new URLSearchParams({ room_uid })}`),
+  saveAnisBrief: (body) => apiFetch('/anis/brief', { method: 'PUT', body }),
   sendMessage: (room_uid, message_client_id, message_text) =>
     apiFetch('/message', {
       method: 'POST',

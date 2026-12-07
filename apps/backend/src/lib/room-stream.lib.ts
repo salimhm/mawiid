@@ -13,6 +13,14 @@ export function lib_room_stream_key(room_uid: string) {
   return `room:${room_uid}:events`;
 }
 
+// Rooms the agents service watches: any room with a stream or a brief. The agents service
+// removes a room once its transcript is sealed.
+export const lib_room_stream_active_key = 'room_streams:active';
+
+export async function lib_room_stream_activate(redis: RedisClient, room_uid: string) {
+  await redis.send('SADD', [lib_room_stream_active_key, room_uid]);
+}
+
 type room_stream_entry =
   | { type: typeof room_stream_event.transcript_segment; data: type_room_stream_transcript_segment }
   | { type: typeof room_stream_event.room_closed; data: type_room_stream_room_closed };
@@ -38,6 +46,7 @@ export async function lib_room_stream_append(redis: RedisClient, room_uid: strin
     ids.push(String(id));
   }
   await redis.send('EXPIRE', [key, String(room_stream_ttl_seconds)]);
+  await lib_room_stream_activate(redis, room_uid);
   return ids;
 }
 

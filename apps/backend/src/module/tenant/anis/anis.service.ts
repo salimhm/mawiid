@@ -1,0 +1,135 @@
+import type { RedisClient } from 'bun'
+import type { Static } from 'elysia'
+import type { create_database_client } from '@db/client.db'
+import type { RoomAgendaItem, RoomBrief } from '@db/generated/tenant/client.ts'
+import type { lib_dto_payload } from '@lib/dto.lib'
+import { lib_error } from '@lib/error.lib'
+import { lib_room_stream_activate } from '@lib/room-stream.lib'
+import { service_audit } from '@module/main/participants/audit.service'
+import { service_room, type room_vault } from '@module/main/participants/room.service'
+import { service_vault_migration } from '@module/main/vault/vault-migration.service'
+import { dto_anis } from '@module/tenant/anis/anis.dto'
+
+type anis_brief_view = Static<typeof dto_anis.brief_find.response[200]>['data']
+
+function anis_span_ids(value: unknown): string[] {
+  return Array.isArray(value) ? value.map(String) : []
+}
+
+export const service_anis = {
+  view(room_uid: string, brief: RoomBrief, items: RoomAgendaItem[]): NonNullable<anis_brief_view> {
+    return {
+      room_uid,
+      room_brief_goal: brief.room_brief_goal,
+      room_brief_minutes: brief.room_brief_minutes,
+      room_brief_version: brief.room_brief_version,
+      updated_at: brief.updated_at,
+      items: items.map((item) => ({
+        room_agenda_item_key: item.room_agenda_item_key,
+        room_agenda_item_title: item.room_agenda_item_title,
+        room_agenda_item_hints: item.room_agenda_item_hints,
+        room_agenda_item_critical: item.room_agenda_item_critical,
+        room_agenda_item_position: item.room_agenda_item_position,
+        room_agenda_item_state: item.room_agenda_item_state,
+        room_agenda_item_hits: item.room_agenda_item_hits,
+        room_agenda_item_covered_span_ids: anis_span_ids(item.room_agenda_item_covered_span_ids),
+        room_agenda_item_covered_at: item.room_agenda_item_covered_at,
+      })),
+    }
+  },
+
+  // The brief of a room and its live points, in order. Null when there is none.
+  async load(vault: room_vault, room_id: number) {
+    const brief = await vault.roomBrief.findFirst({ where: { room_id, deleted_at: null } })
+    if (!brief) return null
+    const items = await vault.roomAgendaItem.findMany({
+      where: { room_id, deleted_at: null },
+      orderBy: { room_agenda_item_position: 'asc' },
+    })
+    return { brief, items }
+  },
+
+  async brief_find(
+    query: Static<typeof dto_anis.brief_find.query>,
+    payload: lib_dto_payload,
+    database: ReturnType<typeof create_database_client>,
+    redis: RedisClient,
+  ): Promise<Static<(typeof dto_anis.brief_find.response)[200]>> {
+    const { vault, room } = await service_room.authorize(query.room_uid, payload, database, redis)
+    const found = await service_vault_migration.run(room.room_uid, database, () => service_anis.load(vault, room.room_id))
+    return { data: found ? service_anis.view(room.room_uid, found.brief, found.items) : null }
+  },
+
+  async brief_update(
+    body: Static<typeof dto_anis.brief_update.body>,
+    payload: lib_dto_payload,
+    database: ReturnType<typeof create_database_client>,
+    redis: RedisClient,
+  ): Promise<Static<(typeof dto_anis.brief_update.response)[200]>> {
+    const { vault, room, member } = await service_room.authorize(body.room_uid, payload, database, redis)
+    if (member.room_member_role !== 'host') throw lib_error.forbidden
+    if (room.room_status === 'closed') throw lib_error.room_closed
+    const keys = body.items.map((item) => item.room_agenda_item_key)
+    if (new Set(keys).size !== keys.length) throw lib_error.bad_request
+
+    const save = () =>
+      vault.$transaction(async (transaction) => {
+        const now = new Date()
+        const brief_data = {
+          user_id: payload.user_id,
+          room_brief_goal: (body.room_brief_goal ?? '').trim(),
+          room_brief_minutes: body.room_brief_minutes,
+        }
+        const brief = await transaction.roomBrief.upsert({
+          where: { room_id: room.room_id },
+          create: { room_id: room.room_id, ...brief_data },
+          update: { ...brief_data, room_brief_version: { increment: 1 }, updated_at: now, deleted_at: null },
+        })
+        for (const [position, item] of body.items.entries()) {
+          const fields = {
+            room_agenda_item_title: item.room_agenda_item_title.trim(),
+            room_agenda_item_hints: (item.room_agenda_item_hints ?? '').trim(),
+            room_agenda_item_critical: item.room_agenda_item_critical ?? false,
+            room_agenda_item_position: position,
+          }
+          // Coverage stays: the Clerk recomputes it from the transcript on its next run.
+          await transaction.roomAgendaItem.upsert({
+            where: {
+              room_id_room_agenda_item_key: { room_id: room.room_id, room_agenda_item_key: item.room_agenda_item_key },
+            },
+            create: {
+              room_id: room.room_id,
+              room_agenda_item_key: item.room_agenda_item_key,
+              room_agenda_item_covered_span_ids: [],
+              ...fields,
+            },
+            update: { ...fields, updated_at: now, deleted_at: null },
+          })
+        }
+        await transaction.roomAgendaItem.updateMany({
+          where: { room_id: room.room_id, deleted_at: null, room_agenda_item_key: { notIn: keys } },
+          data: { deleted_at: now },
+        })
+        // Counts only: the brief is the host's text, not something to copy into the audit.
+        await transaction.audit.create({
+          data: service_audit.data(
+            {
+              room_id: room.room_id,
+              room_uid: room.room_uid,
+              target_user_id: null,
+              action: 'anis.brief.update',
+              metadata: { room_brief_version: brief.room_brief_version, items: body.items.length },
+            },
+            payload,
+          ),
+        })
+        return brief
+      })
+
+    await service_vault_migration.run(room.room_uid, database, save)
+    // The Clerk follows rooms with a brief, even before the first phrase is saved.
+    await lib_room_stream_activate(redis, room.room_uid)
+    const found = await service_anis.load(vault, room.room_id)
+    return { data: service_anis.view(room.room_uid, found!.brief, found!.items) }
+  },
+}

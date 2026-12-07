@@ -42,6 +42,27 @@ services:
       livekit:
         condition: service_started
 
+  # Agents service (AI agents guideline MVP1 §8.7): same image as the backend, its own process.
+  # Today the Anis Clerk only: it follows the room streams and the vault, no model needed.
+  agents:
+    build:
+      context: ../..
+      dockerfile: infra/compose/Dockerfile.backend
+    command: ["bun", "run", "src/agents.ts"]
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    environment:
+      REDIS_URL: redis://redis:6379
+      LIVEKIT_URL: http://livekit:7880
+      LOCAL_LLM_BASE_URL: http://172.17.0.1:8001/v1
+      LOCAL_LLM_MODEL: qwen3-30b-a3b
+    volumes:
+      - backend_data:/data
+    depends_on:
+      redis:
+        condition: service_healthy
+
   redis:
     image: redis:7-alpine
     restart: unless-stopped
