@@ -29,6 +29,8 @@ export async function create_test_vault() {
 export function create_test_redis() {
   const strings = new Map<string, string>()
   const sets = new Map<string, Set<string>>()
+  const zsets = new Map<string, Map<string, number>>()
+  const hashes = new Map<string, Map<string, number>>()
   const calls: [string, string[]][] = []
   const send = async (command: string, args: string[]): Promise<unknown> => {
     calls.push([command, args])
@@ -59,6 +61,36 @@ export function create_test_redis() {
       }
       case 'SMEMBERS':
         return [...(sets.get(args[0]!) ?? [])]
+      case 'ZADD': {
+        const [key, score, member] = args as [string, string, string]
+        const zset = zsets.get(key) ?? new Map<string, number>()
+        zset.set(member, Number(score))
+        zsets.set(key, zset)
+        return 1
+      }
+      case 'ZRANGEBYSCORE': {
+        const [key, min, max, , offset, count] = args as [string, string, string, string?, string?, string?]
+        const low = min === '-inf' ? -Infinity : Number(min)
+        const high = max === '+inf' ? Infinity : Number(max)
+        const members = [...(zsets.get(key) ?? new Map<string, number>())]
+          .filter(([, score]) => score >= low && score <= high)
+          .sort((a, b) => a[1] - b[1])
+          .map(([member]) => member)
+        return offset === undefined ? members : members.slice(Number(offset), Number(offset) + Number(count))
+      }
+      case 'ZREM':
+        return Number(zsets.get(args[0]!)?.delete(args[1]!) ?? false)
+      case 'HINCRBY': {
+        const [key, field, by] = args as [string, string, string]
+        const hash = hashes.get(key) ?? new Map<string, number>()
+        hash.set(field, (hash.get(field) ?? 0) + Number(by))
+        hashes.set(key, hash)
+        return hash.get(field)
+      }
+      case 'HDEL':
+        return Number(hashes.get(args[0]!)?.delete(args[1]!) ?? false)
+      case 'DEL':
+        return Number(strings.delete(args[0]!))
       default:
         return 'OK'
     }
@@ -67,6 +99,8 @@ export function create_test_redis() {
     redis: { send, del: async (key: string) => Number(strings.delete(key)), exists: async (key: string) => strings.has(key) },
     strings,
     sets,
+    zsets,
+    hashes,
     calls,
   }
 }

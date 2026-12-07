@@ -3,6 +3,7 @@ import { lib_jwt } from '@lib/jwt.lib'
 import { lib_middleware_context } from '@lib/middleware.lib'
 import { dto_anis } from '@module/tenant/anis/anis.dto'
 import { service_anis } from '@module/tenant/anis/anis.service'
+import { service_anis_recap } from '@module/tenant/anis/anis-recap.service'
 
 export const controller_anis = new Elysia({ prefix: '/anis' })
   .use(lib_middleware_context)
@@ -33,6 +34,24 @@ export const controller_anis = new Elysia({ prefix: '/anis' })
       return await service_anis.ask_find(query, payload, database, redis)
     },
     dto_anis.ask_find,
+  )
+  .get(
+    '/recap',
+    async (context) => {
+      const { payload, query, database, redis } = context
+
+      return await service_anis_recap.find(query, payload, database, redis)
+    },
+    dto_anis.recap_find,
+  )
+  .post(
+    '/recap/confirm',
+    async (context) => {
+      const { payload, body, database, redis } = context
+
+      return await service_anis_recap.confirm(body, payload, database, redis)
+    },
+    dto_anis.recap_confirm,
   )
   .put(
     '/brief',

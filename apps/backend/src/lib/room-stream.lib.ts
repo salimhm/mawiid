@@ -63,3 +63,11 @@ export function lib_room_transcript_sealed_at(room_closed_at: Date) {
 // calls (3 × 15 s); without it, POST /anis/ask answers 503 at once instead of a silent wait.
 export const lib_agents_alive_key = 'agents:voice:alive';
 export const lib_agents_alive_ttl_seconds = 60;
+
+// Scribe's queue: room_uid scored by the time its transcript is sealed. A sorted set survives
+// restarts; the agents service takes rooms whose time has come.
+export const lib_scribe_due_key = 'anis:scribe:due';
+
+export async function lib_scribe_schedule(redis: RedisClient, room_uid: string, at: Date) {
+  await redis.send('ZADD', [lib_scribe_due_key, String(at.getTime()), room_uid]);
+}

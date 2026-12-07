@@ -32,24 +32,24 @@ model Access {
 }
 
 model Room {
-  room_id                  Int          @id @default(autoincrement())
+  room_id                  Int              @id @default(autoincrement())
   room_uid                 String
   room_title               String
   room_type                String
   room_status              String
   room_visibility          String
   room_max_participants    Int
-  room_locked              Boolean      @default(false)
-  room_lobby_enabled       Boolean      @default(false)
-  room_translation_enabled Boolean      @default(false)
-  room_recording_allowed   Boolean      @default(false)
-  room_encrypted           Boolean      @default(false)
+  room_locked              Boolean          @default(false)
+  room_lobby_enabled       Boolean          @default(false)
+  room_translation_enabled Boolean          @default(false)
+  room_recording_allowed   Boolean          @default(false)
+  room_encrypted           Boolean          @default(false)
   room_scheduled_at        DateTime?
   room_started_at          DateTime?
   room_closed_at           DateTime?
   room_close_reason        String?
   user_id                  Int
-  created_at               DateTime     @default(now())
+  created_at               DateTime         @default(now())
   deleted_at               DateTime?
   room_members             RoomMember[]
   messages                 Message[]
@@ -59,6 +59,8 @@ model Room {
   anis_alerts              AnisAlert[]
   anis_questions           AnisQuestion[]
   ai_usages                AiUsage[]
+  recap_draft              RecapDraft?
+  action_proposals         ActionProposal[]
 
   @@unique([room_uid], map: "room_uid_idx")
   @@index([room_status], map: "room_status_idx")
@@ -250,4 +252,44 @@ model AiUsage {
 
   @@index([room_id], map: "ai_usage_room_id_idx")
   @@map("ai_usage")
+}
+
+// Scribe's recap (guideline §6.1, §8.3). A draft until the host confirms or discards it
+// (red line 6). recap_draft_body holds the recap draft shape; sentiment is never in it.
+model RecapDraft {
+  recap_draft_id      Int              @id @default(autoincrement())
+  room_id             Int              @unique(map: "recap_draft_room_id_idx")
+  recap_draft_version Int              @default(1)
+  recap_draft_status  String           @default("draft")
+  recap_draft_body    Json
+  confirmed_by        Int?
+  confirmed_at        DateTime?
+  created_at          DateTime         @default(now())
+  updated_at          DateTime         @default(now())
+  room                Room             @relation(fields: [room_id], references: [room_id])
+  action_proposals    ActionProposal[]
+
+  @@map("recap_draft")
+}
+
+// An action item Scribe proposes. The owner is a roster user_id or nobody; it stays a
+// proposal until the host confirms the recap.
+model ActionProposal {
+  action_proposal_id            Int        @id @default(autoincrement())
+  room_id                       Int
+  recap_draft_id                Int
+  action_proposal_key           String
+  action_proposal_text          String
+  action_proposal_owner_user_id Int?
+  action_proposal_due           String?
+  action_proposal_span_ids      Json
+  action_proposal_status        String     @default("proposed")
+  created_at                    DateTime   @default(now())
+  updated_at                    DateTime   @default(now())
+  room                          Room       @relation(fields: [room_id], references: [room_id])
+  recap_draft                   RecapDraft @relation(fields: [recap_draft_id], references: [recap_draft_id])
+
+  @@unique([recap_draft_id, action_proposal_key], map: "action_proposal_draft_key_idx")
+  @@index([room_id], map: "action_proposal_room_id_idx")
+  @@map("action_proposal")
 }

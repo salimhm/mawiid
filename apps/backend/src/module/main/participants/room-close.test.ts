@@ -78,6 +78,8 @@ describe('service_room_close.finish', () => {
     expect(xadd).toHaveLength(1)
     expect(xadd[0]![1][0]).toBe(`room:${room_uid}:events`)
     expect(xadd[0]![1][6]).toBe('room.closed')
+    // Scribe is scheduled for the moment the transcript is sealed.
+    expect(send).toHaveBeenCalledWith('ZADD', ['anis:scribe:due', String(now.getTime() + 15_000), room_uid])
     expect(JSON.parse(xadd[0]![1][8]!)).toEqual({
       room_uid,
       room_close_reason: 'empty',
@@ -118,8 +120,14 @@ describe('service_room_close.finish', () => {
     route_find.mockResolvedValue(vault as never)
     const { redis, send } = create_redis()
     const error = new Error('redis down')
-    send.mockImplementationOnce(async () => 'OK').mockImplementationOnce(async () => {
-      throw error
+    const real = send.getMockImplementation()!
+    let failed = false
+    send.mockImplementation(async (command: string, args: string[]) => {
+      if (command === 'XADD' && !failed) {
+        failed = true
+        throw error
+      }
+      return await real(command, args)
     })
 
     await expect(service_room_close.finish(room_uid, 'empty', database, redis)).rejects.toBe(error)

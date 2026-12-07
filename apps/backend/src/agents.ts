@@ -7,11 +7,13 @@ import { create_clerk_loop } from '@ai/clerk/clerk-loop.ai'
 import { clerk_deliver } from '@ai/clerk/clerk-deliver.ai'
 import { ai_model_id } from '@ai/registry.ai'
 import { create_voice_loop } from '@agent/anis-voice-loop.ai'
+import { create_scribe_loop } from '@agent/anis-scribe-loop.ai'
+import { create_ai_slots } from '@ai/slots.ai'
 
 // The agents service (guideline §5.1, §8.6): same image as the backend, its own process.
 //   bun run src/agents.ts
-// Two loops: the Clerk (rules, no model) and Anis Voice (Qwen3). Voice runs only when
-// LOCAL_LLM_* is set; the Clerk runs either way (sign-off check 3).
+// Three loops: the Clerk (rules, no model), Anis Voice and Anis Scribe (Qwen3). Voice and
+// Scribe run only when LOCAL_LLM_* is set; the Clerk runs either way (sign-off check 3).
 const agents_poll_ms = Number(process.env.AGENTS_POLL_MS) || 1000
 
 function voice_configured() {
@@ -48,7 +50,10 @@ if (import.meta.main) {
       await clerk_deliver.send(room_uid, result)
     },
   })
-  const voice = voice_configured() ? create_voice_loop(database, redis, { consumer }) : null
+  // Three model calls in flight at most, across Voice and Scribe; Voice first (guideline §5.5).
+  const slots = create_ai_slots(3)
+  const voice = voice_configured() ? create_voice_loop(database, redis, { consumer, slots }) : null
+  const scribe = voice ? create_scribe_loop(database, redis, { slots }) : null
 
   let stopping = false
   const is_stopping = () => stopping
@@ -57,7 +62,7 @@ if (import.meta.main) {
   }
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
-  console.log(`agents service started (clerk${voice ? ', anis voice' : ', anis voice off: LOCAL_LLM_* not set'}, poll ${agents_poll_ms} ms)`)
+  console.log(`agents service started (clerk${voice ? ', anis voice, anis scribe' : '; anis voice and scribe off: LOCAL_LLM_* not set'}, poll ${agents_poll_ms} ms)`)
 
   await Promise.all([
     every(agents_poll_ms, is_stopping, 'Clerk', () => clerk.tick()),
@@ -68,6 +73,8 @@ if (import.meta.main) {
           await voice.tick()
         })
       : Promise.resolve(),
+    // Last in priority (guideline §5.5): one recap at a time, checked every 5 s.
+    scribe ? every(5000, is_stopping, 'Anis Scribe', () => scribe.tick()) : Promise.resolve(),
   ])
   redis.close()
   await database.close()

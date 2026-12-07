@@ -6,6 +6,7 @@ import { lib_room_stream_active_key } from '@lib/room-stream.lib'
 import { room_stream_event, room_topic, type type_room_event_anis_answer } from '@contracts/room'
 import { ai_stream } from '@ai/stream.ai'
 import { anis_voice_answer, type anis_voice_outcome } from '@agent/anis-voice.run.ai'
+import type { ai_slots } from '@ai/slots.ai'
 
 const voice_group = 'anis_voice'
 // Three model calls in flight at most: vLLM serves four, one stays free (guideline §5.5).
@@ -43,6 +44,7 @@ export function create_voice_loop(
     model?: LanguageModel
     model_id?: string
     deliver?: (outcome: anis_voice_outcome) => Promise<unknown>
+    slots?: ai_slots
   },
 ) {
   const ready = new Set<string>()
@@ -53,6 +55,7 @@ export function create_voice_loop(
       const outcome = await anis_voice_answer(room_uid, anis_question_uid, database, redis, {
         model: options.model,
         model_id: options.model_id,
+        slots: options.slots,
       })
       if (outcome) await deliver(outcome)
     } catch (error) {

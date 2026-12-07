@@ -58,7 +58,78 @@ export const dto_schema_anis_question = t.Object({
   answered_at: t.Nullable(t.Date()),
 })
 
+const dto_recap_line = t.Object({ text: t.String({ minLength: 1, maxLength: 300 }), span_ids: t.Array(t.String(), { maxItems: 20 }) })
+
+export const dto_schema_anis_recap = t.Object({
+  meeting_id: t.String(),
+  tenant_id: t.String(),
+  summary: t.Array(t.Object({ text: t.String(), span_ids: t.Array(t.String()) })),
+  decisions: t.Array(t.Object({ text: t.String(), span_ids: t.Array(t.String()), status: t.String() })),
+  action_items: t.Array(
+    t.Object({
+      key: t.String(),
+      text: t.String(),
+      proposed_owner: t.Nullable(t.Integer()),
+      due: t.Nullable(t.String()),
+      status: t.String(),
+      span_ids: t.Array(t.String()),
+    }),
+  ),
+  uncovered_goals: t.Array(t.Object({ goal_id: t.String(), title: t.String() })),
+  contributors: t.Array(t.Object({ speaker_label: t.String(), roster_user_id: t.Integer() })),
+})
+
+export const dto_schema_anis_recap_view = t.Object({
+  room_uid: t.String(),
+  status: t.String({ description: '`none` (no recap), `pending` (Scribe is drafting), `draft`, `confirmed` or `discarded`.' }),
+  recap_draft_version: t.Nullable(t.Integer()),
+  can_confirm: t.Boolean({ description: 'True for the host while the recap is a draft.' }),
+  recap: t.Nullable(dto_schema_anis_recap),
+  confirmed_at: t.Nullable(t.Date()),
+  people: t.Record(t.String(), t.String(), { description: 'Display names of the owners and contributors, by user_id.' }),
+})
+
 export const dto_anis = {
+  recap_find: {
+    detail: {
+      tags: ['Anis'],
+      summary: "Read the meeting's recap (room members)",
+      description:
+        'The host sees the draft and can confirm it. Other members see the recap only once the host has confirmed it (red line 6: Anis proposes, a person confirms).',
+    },
+    query: t.Object({ room_uid: t.String({ format: 'uuid' }) }),
+    response: { 200: t.Object({ data: dto_schema_anis_recap_view }) },
+  },
+
+  recap_confirm: {
+    detail: {
+      tags: ['Anis'],
+      summary: 'Confirm, edit or discard the recap draft (host only)',
+      description:
+        'Pass the version you reviewed. Edited lines keep only span_ids of this meeting; owners must be room members. Action items left out, or with `keep: false`, are discarded. 409 `recap-changed` if the draft changed since.',
+    },
+    body: t.Object({
+      room_uid: t.String({ format: 'uuid' }),
+      decision: t.UnionEnum(['confirm', 'discard']),
+      recap_draft_version: t.Integer(),
+      summary: t.Optional(t.Array(dto_recap_line, { maxItems: 40 })),
+      decisions: t.Optional(t.Array(dto_recap_line, { maxItems: 40 })),
+      action_items: t.Optional(
+        t.Array(
+          t.Object({
+            key: t.String({ maxLength: 16 }),
+            text: t.String({ minLength: 1, maxLength: 300 }),
+            proposed_owner: t.Nullable(t.Integer()),
+            due: t.Nullable(t.String({ maxLength: 40 })),
+            keep: t.Boolean(),
+          }),
+          { maxItems: 40 },
+        ),
+      ),
+    }),
+    response: { 200: t.Object({ data: dto_schema_anis_recap_view }) },
+  },
+
   ask: {
     detail: {
       tags: ['Anis'],

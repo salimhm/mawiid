@@ -294,6 +294,11 @@ export const api = {
   // Anis Voice: the answer comes on mawiid.anis.v1 (anis.answer), or from getAnisAnswer.
   askAnis: (room_uid, question) =>
     apiFetch('/anis/ask', { method: 'POST', body: { room_uid, question } }),
+  // Scribe's recap: the host reviews the draft, then confirms or discards it.
+  getAnisRecap: (room_uid) =>
+    apiFetch(`/anis/recap?${new URLSearchParams({ room_uid })}`),
+  confirmAnisRecap: (body) =>
+    apiFetch('/anis/recap/confirm', { method: 'POST', body }),
   getAnisAnswer: (room_uid, anis_question_uid) =>
     apiFetch(`/anis/ask?${new URLSearchParams({ room_uid, anis_question_uid })}`),
   sendMessage: (room_uid, message_client_id, message_text) =>
@@ -330,6 +335,7 @@ const ERROR_MESSAGES = {
   'vault-unavailable':
     'Your workspace could not be set up right now. Try again in a moment.',
   'room-closed': 'This room has been closed.',
+  'recap-changed': 'The recap changed since you opened it. Review it again.',
   'room-locked': 'This room is locked by the host.',
   'room-not-open': 'This room is not open, so messages cannot be sent.',
   'room-waiting': 'Waiting for the host to let you in…',

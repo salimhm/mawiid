@@ -9,6 +9,8 @@ import { service_anis_meeting } from '@module/tenant/anis/anis-meeting.service'
 import { ai_model_id } from '@ai/registry.ai'
 import { ai_answer_not_sure, ai_citation_check } from '@ai/citation.ai'
 import { agent_anis_voice } from '@agent/anis-voice.agent'
+import { ai_profile } from '@ai/profile.ai'
+import type { ai_slots } from '@ai/slots.ai'
 
 const not_sure_reason = {
   timeout: 'Anis took too long to answer. Ask again in a moment.',
@@ -32,7 +34,7 @@ export async function anis_voice_answer(
   anis_question_uid: string,
   database: ReturnType<typeof create_database_client>,
   redis: RedisClient,
-  options: { model?: LanguageModel; model_id?: string; timeout_ms?: number } = {},
+  options: { model?: LanguageModel; model_id?: string; timeout_ms?: number; slots?: ai_slots } = {},
 ): Promise<anis_voice_outcome | null> {
   let vault: Awaited<ReturnType<typeof service_room_route.find>>
   try {
@@ -48,8 +50,9 @@ export async function anis_voice_answer(
     if (!room) return null
     const scope = { vault, room, database }
 
+    const call = () => agent_anis_voice(question.anis_question_text, { user_id: question.user_id, scope }, options)
     const started = Date.now()
-    const result = await agent_anis_voice(question.anis_question_text, { user_id: question.user_id, scope }, options)
+    const result = options.slots ? await options.slots.run(ai_profile.anis_voice.priority, call) : await call()
     const latency_ms = Date.now() - started
 
     let answer: type_anis_answer

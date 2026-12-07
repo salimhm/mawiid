@@ -2,7 +2,7 @@ import type { RedisClient } from 'bun';
 import type { create_database_client } from '@db/client.db';
 import type { Room } from '@db/generated/tenant/client.ts';
 import { lib_error } from '@lib/error.lib';
-import { lib_room_stream_append, lib_room_transcript_sealed_at } from '@lib/room-stream.lib';
+import { lib_room_stream_append, lib_room_transcript_sealed_at, lib_scribe_schedule } from '@lib/room-stream.lib';
 import { room_stream_event } from '@contracts/room';
 import { service_audit } from '@module/main/participants/audit.service';
 import { service_room_route } from '@module/main/participants/room-route.service';
@@ -68,7 +68,10 @@ export const service_room_close = {
     const marker = `room_close_event:${room.room_uid}`;
     const fresh = await redis.send('SET', [marker, '1', 'EX', String(room_close_event_ttl_seconds), 'NX']);
     if (!fresh) return false;
+    const sealed_at = lib_room_transcript_sealed_at(room.room_closed_at);
     try {
+      // Scribe drafts the recap once the transcript is sealed (guideline §6.1).
+      await lib_scribe_schedule(redis, room.room_uid, sealed_at);
       await lib_room_stream_append(redis, room.room_uid, [
         {
           type: room_stream_event.room_closed,
@@ -76,7 +79,7 @@ export const service_room_close = {
             room_uid: room.room_uid,
             room_close_reason: room.room_close_reason ?? 'empty',
             room_closed_at: room.room_closed_at.toISOString(),
-            transcript_sealed_at: lib_room_transcript_sealed_at(room.room_closed_at).toISOString(),
+            transcript_sealed_at: sealed_at.toISOString(),
           },
         },
       ]);

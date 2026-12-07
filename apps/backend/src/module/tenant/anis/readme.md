@@ -1,4 +1,4 @@
-# Anis: brief API, server Clerk and Voice
+# Anis: brief API, server Clerk, Voice and Scribe
 
 AI agents guideline MVP1 §6.1, §7.1, §8.3. Anis's reliable part is rules, not the model.
 
@@ -79,11 +79,41 @@ running or has not answered in 20 s. Cited phrases this page heard show as quote
 Voice runs when `LOCAL_LLM_BASE_URL`, `LOCAL_LLM_MODEL` (and `LOCAL_LLM_API_KEY`) are set for the
 agents service; the Clerk runs either way.
 
+## Anis Scribe (`src/ai/agent/anis-scribe*`)
+
+When a room closes, `service_room_close` puts it in `anis:scribe:due` (a Redis sorted set, scored
+by the time the transcript is sealed). The agents service takes due rooms one at a time:
+
+1. The Clerk runs once more, for the final coverage.
+2. The transcript is cut into 10-minute chunks. Questions to Anis are left out; Arabic and Darija
+   phrases go to the model as their saved French or English translation, with their own span_id.
+3. Per chunk, one `anis_scribe` call (no tools: the chunk, the goals and the roster are in the
+   message; 120 s, one retry) returns summary lines, decisions and action items, each citing spans.
+4. Merge in code: span_ids must belong to the chunk; a line without one is dropped (a decision with
+   no span is not a decision, sign-off check 6); owners must be on the roster, else null; repeated
+   lines merge. `uncovered_goals` come from the Clerk's states and `contributors` from the roster
+   joined with who spoke, never from the model. There is no sentiment field.
+5. Saved as `recap_draft` (status `draft`) with its `action_proposal` rows, one `ai_usage` row per
+   chunk and an audit row with counts only. `tenant_id` is `MAWIID_TENANT_ID` (required outside
+   `ENV=dev`).
+
+A failed run is retried a minute later, five times at most. Scribe shares the three model slots
+with Voice and goes last (`src/ai/slots.ai.ts`, guideline §5.5).
+
+| Endpoint | Who | Does |
+|---|---|---|
+| `GET /anis/recap?room_uid=` | Room members | `pending` while Scribe drafts, then the draft for the host only; other members see the recap once the host confirms it (red line 6). Includes display names of owners and contributors. |
+| `POST /anis/recap/confirm` | Host | `confirm` (optionally with edits: lines keep only span_ids of the meeting, owners must be members, action items with `keep: false` are discarded) or `discard`. Pass the reviewed `recap_draft_version`; 409 `recap-changed` otherwise. Audited. |
+
+The meeting-ended page shows it (`AnisServerRecap`): the host ticks the action items to keep and
+confirms or discards; others see the confirmed recap. The browser recap stays below it.
+
 ## Not yet
 
 - Manual marks ("done", "not yet") stay in the browser; the server Clerk does not see them.
-- The prompt is a draft until Sagin approves it.
-- Scribe (the recap) and its confirm step.
+- The Voice and Scribe prompts are drafts until Sagin approves them.
+- Editing recap text in the page (the API accepts edits; the page only keeps or drops action items).
+- Recap export (guideline: audited).
 
 Tests: `bun test src/ai src/module/tenant/anis`. End to end on a real Redis:
 `MAWIID_TEST_REDIS_URL=redis://localhost:6379/15 bun test src/ai/clerk/clerk-redis.test.ts src/ai/agent/anis-voice-redis.test.ts`.

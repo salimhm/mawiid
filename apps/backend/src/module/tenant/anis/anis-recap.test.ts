@@ -1,0 +1,143 @@
+import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import type { RedisClient } from 'bun'
+import type { create_database_client } from '@db/client.db'
+import type { Room, RoomMember } from '@db/generated/tenant/client.ts'
+import { create_test_redis, create_test_vault } from '@db/test-vault.db'
+import { lib_error } from '@lib/error.lib'
+import type { type_anis_recap } from '@contracts/room'
+import { service_room } from '@module/main/participants/room.service'
+import { service_anis_recap } from '@module/tenant/anis/anis-recap.service'
+
+const authorize = spyOn(service_room, 'authorize')
+afterAll(() => authorize.mockRestore())
+
+const room_uid = '00000000-0000-4000-8000-000000000010'
+const database = {} as ReturnType<typeof create_database_client>
+const host = { user_id: 1 }
+const member = { user_id: 2 }
+const recap: type_anis_recap = {
+  meeting_id: room_uid,
+  tenant_id: 'acme',
+  summary: [{ text: 'Budget reviewed', span_ids: ['SG_1'] }],
+  decisions: [{ text: 'Budget approved', span_ids: ['SG_1'], status: 'proposed' }],
+  action_items: [
+    { key: 'a1', text: 'Send the budget', proposed_owner: 2, due: 'Friday', status: 'proposed', span_ids: ['SG_1'] },
+    { key: 'a2', text: 'Book the room', proposed_owner: null, due: null, status: 'proposed', span_ids: ['SG_1'] },
+  ],
+  uncovered_goals: [{ goal_id: 'p2', title: 'Roadmap dates' }],
+  contributors: [{ speaker_label: 'user_1', roster_user_id: 1 }],
+}
+
+let fixture: Awaited<ReturnType<typeof create_test_vault>>
+let room: Room
+let redis: ReturnType<typeof create_test_redis>
+const send = () => redis.redis as unknown as RedisClient
+
+beforeEach(async () => {
+  fixture = await create_test_vault()
+  redis = create_test_redis()
+  room = await fixture.vault.room.create({
+    data: { room_uid, room_title: 'Plan', room_type: 'group', room_status: 'closed', room_visibility: 'private', room_max_participants: 10, user_id: 1, room_closed_at: new Date() },
+  })
+  const members: Record<number, RoomMember> = {}
+  for (const [user_id, role] of [[1, 'host'], [2, 'member']] as const)
+    members[user_id] = await fixture.vault.roomMember.create({ data: { room_id: room.room_id, user_id, room_member_role: role, room_member_status: 'active' } })
+  await fixture.vault.transcript.create({
+    data: { room_id: room.room_id, user_id: 1, transcript_segment_id: 'SG_1', transcript_language: 'en-US', transcript_text: 'x', transcript_started_ms: 0, transcript_ended_ms: 1 },
+  })
+  authorize.mockImplementation((async (_uid: string, payload: { user_id: number }) => ({ vault: fixture.vault, room, member: members[payload.user_id]! })) as never)
+})
+
+afterEach(async () => {
+  await fixture.close()
+})
+
+async function draft() {
+  const saved = await fixture.vault.recapDraft.create({ data: { room_id: room.room_id, recap_draft_body: recap } })
+  for (const item of recap.action_items)
+    await fixture.vault.actionProposal.create({
+      data: {
+        room_id: room.room_id,
+        recap_draft_id: saved.recap_draft_id,
+        action_proposal_key: item.key,
+        action_proposal_text: item.text,
+        action_proposal_owner_user_id: item.proposed_owner,
+        action_proposal_due: item.due,
+        action_proposal_span_ids: item.span_ids,
+      },
+    })
+}
+
+describe('service_anis_recap.find', () => {
+  test('pending while Scribe drafts a closed room', async () => {
+    expect((await service_anis_recap.find({ room_uid }, member, database, send())).data).toMatchObject({ status: 'pending', recap: null, can_confirm: false })
+  })
+
+  test('the draft is for the host only (red line 6)', async () => {
+    await draft()
+    const for_host = (await service_anis_recap.find({ room_uid }, host, database, send())).data
+    expect(for_host).toMatchObject({ status: 'draft', recap_draft_version: 1, can_confirm: true, recap })
+    const for_member = (await service_anis_recap.find({ room_uid }, member, database, send())).data
+    expect(for_member).toMatchObject({ status: 'draft', can_confirm: false, recap: null })
+  })
+})
+
+describe('service_anis_recap.confirm', () => {
+  test('the host confirms with edits; members then see the confirmed recap', async () => {
+    await draft()
+    const result = await service_anis_recap.confirm(
+      {
+        room_uid,
+        decision: 'confirm',
+        recap_draft_version: 1,
+        summary: [{ text: 'Budget reviewed and approved', span_ids: ['SG_1', 'SG_404'] }],
+        action_items: [
+          { key: 'a1', text: 'Send the budget to finance', proposed_owner: 2, due: 'Friday', keep: true },
+          { key: 'a2', text: 'Book the room', proposed_owner: 77, due: null, keep: false },
+        ],
+      },
+      host,
+      database,
+      send(),
+    )
+    expect(result.data).toMatchObject({ status: 'confirmed', recap_draft_version: 2, can_confirm: false })
+    expect(result.data.recap?.summary).toEqual([{ text: 'Budget reviewed and approved', span_ids: ['SG_1'] }])
+    expect(result.data.recap?.action_items.map((item) => [item.key, item.text, item.proposed_owner, item.status])).toEqual([
+      ['a1', 'Send the budget to finance', 2, 'confirmed'],
+      ['a2', 'Book the room', null, 'discarded'],
+    ])
+    expect(result.data.recap?.decisions).toEqual(recap.decisions)
+
+    const proposals = await fixture.vault.actionProposal.findMany({ orderBy: { action_proposal_key: 'asc' } })
+    expect(proposals.map((proposal) => [proposal.action_proposal_text, proposal.action_proposal_status])).toEqual([
+      ['Send the budget to finance', 'confirmed'],
+      ['Book the room', 'discarded'],
+    ])
+    const saved = await fixture.vault.recapDraft.findFirst()
+    expect(saved).toMatchObject({ confirmed_by: 1, recap_draft_status: 'confirmed' })
+    const audit = await fixture.vault.audit.findFirst({ where: { audit_action: 'anis.recap.confirm' } })
+    expect(audit?.audit_metadata).toMatchObject({ edited: true, action_items_confirmed: 1 })
+
+    expect((await service_anis_recap.find({ room_uid }, member, database, send())).data).toMatchObject({ status: 'confirmed', recap: result.data.recap })
+  })
+
+  test('discard: nothing is published, every proposal is discarded', async () => {
+    await draft()
+    const result = await service_anis_recap.confirm({ room_uid, decision: 'discard', recap_draft_version: 1 }, host, database, send())
+    expect(result.data).toMatchObject({ status: 'discarded', recap: null })
+    expect((await fixture.vault.actionProposal.findMany()).every((proposal) => proposal.action_proposal_status === 'discarded')).toBe(true)
+    expect((await service_anis_recap.find({ room_uid }, member, database, send())).data.recap).toBeNull()
+  })
+
+  test('only the host, only the reviewed version, only once', async () => {
+    await draft()
+    await expect(service_anis_recap.confirm({ room_uid, decision: 'confirm', recap_draft_version: 1 }, member, database, send())).rejects.toBe(lib_error.forbidden)
+    await expect(service_anis_recap.confirm({ room_uid, decision: 'confirm', recap_draft_version: 0 }, host, database, send())).rejects.toBe(lib_error.recap_changed)
+    await service_anis_recap.confirm({ room_uid, decision: 'confirm', recap_draft_version: 1 }, host, database, send())
+    await expect(service_anis_recap.confirm({ room_uid, decision: 'discard', recap_draft_version: 2 }, host, database, send())).rejects.toBe(lib_error.recap_changed)
+  })
+
+  test('no draft, nothing to confirm', async () => {
+    await expect(service_anis_recap.confirm({ room_uid, decision: 'confirm', recap_draft_version: 1 }, host, database, send())).rejects.toBe(lib_error.not_found)
+  })
+})

@@ -22,6 +22,7 @@ export const lib_error = {
   room_not_open: { status: 409, code: 'room-not-open' },
   room_not_deletable: { status: 409, code: 'room-not-deletable' },
   room_closed: { status: 410, code: 'room-closed' },
+  recap_changed: { status: 409, code: 'recap-changed' },
   validation_error: { status: 422, code: 'validation-error' },
   room_locked: { status: 423, code: 'room-locked' },
   too_many_requests: { status: 429, code: 'too-many-requests' },
@@ -32,6 +33,7 @@ export const lib_error = {
   vault_unavailable: { status: 503, code: 'vault-unavailable' },
   llm_not_configured: { status: 503, code: 'llm-not-configured' },
   agents_unavailable: { status: 503, code: 'agents-unavailable' },
+  tenant_missing: { status: 500, code: 'tenant-missing' },
 }
 
 export type lib_error_value = (typeof lib_error)[keyof typeof lib_error]

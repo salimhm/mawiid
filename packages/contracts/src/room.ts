@@ -172,4 +172,29 @@ export type type_room_event_anis_answer = {
   status: 'answered' | 'failed'
 } & type_anis_answer
 
-export type type_room_event_anis = type_room_event_anis_alert | type_room_event_anis_items | type_room_event_anis_answer
+// Scribe's recap draft (guideline §6.1). Every line cites span_ids (transcript_segment_id).
+// Contributors come from the roster joined with who spoke, never from a guess by voice.
+// There is no sentiment field.
+export type type_anis_recap = {
+  meeting_id: string
+  tenant_id: string
+  summary: { text: string; span_ids: string[] }[]
+  decisions: { text: string; span_ids: string[]; status: 'proposed' }[]
+  action_items: { key: string; text: string; proposed_owner: number | null; due: string | null; status: 'proposed' | 'confirmed' | 'discarded'; span_ids: string[] }[]
+  uncovered_goals: { goal_id: string; title: string }[]
+  contributors: { speaker_label: string; roster_user_id: number }[]
+}
+
+// To the host: a recap draft is ready to review (ids and counts only; the recap comes over HTTP).
+export type type_room_event_anis_recap = {
+  type: 'anis.recap'
+  room_uid: string
+  status: 'draft' | 'confirmed' | 'discarded'
+  recap_draft_version: number
+}
+
+export type type_room_event_anis =
+  | type_room_event_anis_alert
+  | type_room_event_anis_items
+  | type_room_event_anis_answer
+  | type_room_event_anis_recap
