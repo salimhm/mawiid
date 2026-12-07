@@ -6,6 +6,7 @@ import type { lib_dto_payload } from '@lib/dto.lib'
 import { lib_error } from '@lib/error.lib'
 import type { type_anis_recap } from '@contracts/room'
 import { service_room, type room_vault } from '@module/main/participants/room.service'
+import { ai_audit_append } from '@ai/audit.ai'
 import { service_vault_migration } from '@module/main/vault/vault-migration.service'
 import type { dto_anis } from '@module/tenant/anis/anis.dto'
 
@@ -138,18 +139,16 @@ export const service_anis_recap = {
       }
       if (!confirming)
         await transaction.actionProposal.updateMany({ where: { recap_draft_id: draft.recap_draft_id }, data: { action_proposal_status: 'discarded', updated_at: now } })
-      await transaction.audit.create({
-        data: {
-          room_id: room.room_id,
-          user_id: payload.user_id,
-          audit_action: confirming ? 'anis.recap.confirm' : 'anis.recap.discard',
-          audit_target: `room_${room.room_uid}`,
-          audit_metadata: {
-            room_uid: room.room_uid,
-            recap_draft_version: body.recap_draft_version + 1,
-            edited: Boolean(body.summary || body.decisions || body.action_items),
-            action_items_confirmed: kept.size,
-          },
+      await ai_audit_append(transaction, {
+        room_id: room.room_id,
+        room_uid: room.room_uid,
+        user_id: payload.user_id,
+        agent: 'anis',
+        action: confirming ? 'anis.recap.confirm' : 'anis.recap.discard',
+        metadata: {
+          recap_draft_version: body.recap_draft_version + 1,
+          edited: Boolean(body.summary || body.decisions || body.action_items),
+          action_items_confirmed: kept.size,
         },
       })
       return await transaction.recapDraft.findFirst({ where: { recap_draft_id: draft.recap_draft_id } })

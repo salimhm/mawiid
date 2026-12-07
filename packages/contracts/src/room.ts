@@ -158,6 +158,8 @@ export type type_room_event_anis_items = {
 // Anis Voice's answer, to the asker only. Every claim cites a span_id (transcript_segment_id)
 // or a goal_id (agenda item key) that the Citation Check found in this meeting.
 export type type_anis_answer = {
+  question_id: string
+  // May be empty when the list (covered, uncovered) is the answer (architecture §5.1).
   answer: string
   span_ids: string[]
   covered: { goal_id: string; span_ids: string[] }[]

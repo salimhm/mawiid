@@ -21,7 +21,7 @@ const outcome = (uid: string) => ({
   anis_question_uid: uid,
   user_id: 2,
   status: 'answered' as const,
-  answer: { answer: 'Yes.', span_ids: ['SG_1'], covered: [], uncovered: [], not_sure: [] },
+  answer: { question_id: uid, answer: 'Yes.', span_ids: ['SG_1'], covered: [], uncovered: [], not_sure: [] },
 })
 
 let redis: ReturnType<typeof create_test_redis>
@@ -93,6 +93,7 @@ describe('anis_voice_event', () => {
       room_uid,
       anis_question_uid: 'q1',
       status: 'answered',
+      question_id: 'q1',
       answer: 'Yes.',
       span_ids: ['SG_1'],
       covered: [],

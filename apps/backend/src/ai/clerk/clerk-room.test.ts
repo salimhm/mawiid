@@ -6,6 +6,7 @@ import { create_test_redis, create_test_vault } from '@db/test-vault.db'
 import { lib_error } from '@lib/error.lib'
 import { service_room_route } from '@module/main/participants/room-route.service'
 import { clerk_room } from '@ai/clerk/clerk-room.ai'
+import { ai_audit_verify } from '@ai/audit.ai'
 
 const route_find = spyOn(service_room_route, 'find')
 afterAll(() => route_find.mockRestore())
@@ -118,6 +119,10 @@ describe('clerk_room.run', () => {
     expect(hiring).toMatchObject({ state: 'touched', hits: 1, span_ids: [s3], covered_at: null })
     expect(roadmap).toMatchObject({ state: 'open', hits: 0, span_ids: [] })
 
+    const coverage = await fixture.vault.audit.findMany({ where: { audit_action: 'anis.coverage' } })
+    expect(coverage).toHaveLength(1)
+    expect(coverage[0]!.audit_metadata).toMatchObject({ changed_items: 2, states: { p1: 'covered', p2: 'touched', p3: 'open' } })
+
     // Nothing new: nothing written, and covered_at keeps the first time.
     expect(await run(200)).toMatchObject({ ran: true, changed_items: 0 })
     expect((await items())[0]!.covered_at?.getTime()).toBe(at(130).getTime())
@@ -143,6 +148,12 @@ describe('clerk_room.run', () => {
 
     const saved = await fixture.vault.anisAlert.findMany()
     expect(saved).toHaveLength(1)
+    expect(saved[0]).toMatchObject({ tenant_id: 'test-tenant', agent: 'anis' })
+    // Both Clerk writes append audit, on the room's chain (architecture §9.1).
+    const audits = await fixture.vault.audit.findMany({ orderBy: { audit_id: 'asc' } })
+    expect(audits.map((audit) => audit.audit_action)).toEqual(['anis.alert'])
+    expect(audits[0]!.audit_metadata).toMatchObject({ tenant_id: 'test-tenant', agent: 'anis', kind: 'closing', item_keys: ['p1'] })
+    expect(await ai_audit_verify(fixture.vault, room.room_id)).toEqual({ ok: true, rows: 1 })
     expect(first.ran && first.alerts[0]!.anis_alert_id).toBe(saved[0]!.anis_alert_id)
     expect(saved[0]).toMatchObject({ anis_alert_kind: 'closing', anis_alert_title: '5 minutes left', anis_alert_item_keys: ['p1'], recipient_user_id: 1 })
   })

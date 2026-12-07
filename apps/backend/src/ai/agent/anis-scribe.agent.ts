@@ -1,11 +1,9 @@
 import { Agent } from '@voltagent/core'
 import { Output, type LanguageModel } from 'ai'
 import { ai_model } from '@ai/registry.ai'
-import { ai_profile } from '@ai/profile.ai'
+import { ai_profile_settings } from '@ai/profile.ai'
 import { prompt_agent_anis_scribe } from '@agent/anis-scribe.prompt.agent'
 import { schema_agent_anis_scribe, type type_agent_anis_scribe } from '@agent/anis-scribe.schema.agent'
-
-const profile = ai_profile.anis_scribe
 
 export type scribe_chunk_input = {
   goals: { goal_id: string; title: string }[]
@@ -24,6 +22,7 @@ export async function agent_anis_scribe(
   input: scribe_chunk_input,
   options: { model?: LanguageModel; timeout_ms?: number } = {},
 ): Promise<agent_anis_scribe_result> {
+  const profile = ai_profile_settings('anis_scribe')
   const agent = new Agent({
     name: 'Anis Scribe',
     instructions: prompt_agent_anis_scribe,

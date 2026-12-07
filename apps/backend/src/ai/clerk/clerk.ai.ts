@@ -190,17 +190,31 @@ const quoted = (items: clerk_item_analysis[]) => items.map((item) => `“${item.
 //   halfway: half the planned time is gone and a critical point has not come up at all.
 //   closing: five minutes left (a fifth of a short meeting) and points are still open.
 //   overtime: the planned time is over and critical points are still open.
+// "Still open, time left" fires this long before the planned end: 5 minutes, or a fifth of a
+// short meeting (guideline §6.1). A tenant setting: ANIS_CLOSING_MINUTES, ANIS_CLOSING_FRACTION.
+export type clerk_closing = { minutes: number; fraction: number }
+
+export function clerk_closing_settings(env: Record<string, string | undefined> = process.env): clerk_closing {
+  const minutes = Number(env.ANIS_CLOSING_MINUTES)
+  const fraction = Number(env.ANIS_CLOSING_FRACTION)
+  return {
+    minutes: env.ANIS_CLOSING_MINUTES && Number.isFinite(minutes) && minutes > 0 && minutes <= 120 ? minutes : 5,
+    fraction: env.ANIS_CLOSING_FRACTION && Number.isFinite(fraction) && fraction > 0 && fraction < 1 ? fraction : 0.2,
+  }
+}
+
 export function clerk_due_alerts(
   brief: clerk_brief,
   analysis: clerk_analysis,
   elapsed: number | null,
   fired: Partial<Record<clerk_alert_kind, boolean>> = {},
+  closing: clerk_closing = clerk_closing_settings(),
 ): clerk_alert[] {
   const planned = (brief.minutes || 0) * 60
   if (!planned || !analysis.items.length || elapsed == null) return []
   const due: clerk_alert[] = []
   const untouched_critical = analysis.items.filter((item) => item.critical && item.state === 'open')
-  const closing_at = planned - Math.min(300, planned * 0.2)
+  const closing_at = planned - Math.min(closing.minutes * 60, planned * closing.fraction)
   const minutes_left = Math.max(0, Math.round((planned - elapsed) / 60))
 
   if (!fired.halfway && elapsed >= planned / 2 && elapsed < closing_at && untouched_critical.length)

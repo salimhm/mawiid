@@ -1,6 +1,8 @@
 import type { type_anis_answer } from '@contracts/room'
 import type { type_agent_anis_voice } from '@agent/anis-voice.schema.agent'
 
+type citation_answer = Omit<type_anis_answer, 'question_id'>
+
 // The Citation Check (guideline §5.3 layer 5, red line 7). Runs on every model answer before
 // it is saved or sent: a span_id must be a phrase of this meeting, a goal_id a point of its
 // brief. Unbacked claims are dropped, and moved to not_sure with the reason, never kept.
@@ -15,7 +17,7 @@ export function ai_citation_check(output: type_agent_anis_voice, scope: citation
     return kept
   }
 
-  const covered: type_anis_answer['covered'] = []
+  const covered: citation_answer['covered'] = []
   for (const entry of output.covered) {
     const title = scope.goals.get(entry.goal_id)
     const span_ids = real_spans(entry.span_ids)
@@ -31,7 +33,7 @@ export function ai_citation_check(output: type_agent_anis_voice, scope: citation
   }
 
   const covered_ids = new Set(covered.map((entry) => entry.goal_id))
-  const uncovered: type_anis_answer['uncovered'] = []
+  const uncovered: citation_answer['uncovered'] = []
   for (const entry of output.uncovered) {
     const title = scope.goals.get(entry.goal_id)
     // A point cannot be both: the cited spans win.
@@ -50,13 +52,13 @@ export function ai_citation_check(output: type_agent_anis_voice, scope: citation
       covered,
       uncovered,
       not_sure: not_sure.slice(0, 8),
-    } satisfies type_anis_answer,
+    } satisfies citation_answer,
     dropped,
   }
 }
 
 // When the model cannot answer (timeout, error, invalid shape): not_sure with the reason.
-export function ai_answer_not_sure(reason: string): type_anis_answer {
+export function ai_answer_not_sure(reason: string): citation_answer {
   return {
     answer: '',
     span_ids: [],

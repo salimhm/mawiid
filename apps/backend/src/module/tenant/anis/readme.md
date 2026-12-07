@@ -108,6 +108,21 @@ with Voice and goes last (`src/ai/slots.ai.ts`, guideline §5.5).
 The meeting-ended page shows it (`AnisServerRecap`): the host ticks the action items to keep and
 confirms or discards; others see the confirmed recap. The browser recap stays below it.
 
+## Architecture constraints held in code
+
+- Every Anis record carries `tenant_id` (`MAWIID_TENANT_ID`; required outside `ENV=dev`) and
+  `agent`: `room_brief`, `anis_alert`, `anis_question`, `ai_usage`, `recap_draft`,
+  `action_proposal`, and every audit row's metadata (architecture §3, §8).
+- Every Anis audit row (brief, tool calls, answers, alerts, coverage, recap draft and confirm) is
+  appended to the room's hash chain (`src/ai/audit.ai.ts`); `ai_audit_verify` finds an edited or
+  removed row. A unique index on the link stops the chain forking (guideline §8.2, challenge 14).
+- Both Clerk writes append audit (architecture §9.1).
+- An answer may be empty when the list is the answer; it carries `question_id` (architecture §5.1).
+- Temperature, token limit, timeout and the closing-alert threshold are deployment settings
+  (`AI_<PROFILE>_*`, `ANIS_CLOSING_*`; architecture §10).
+- The agents service refuses to start with `VOLTAGENT_*` keys set (no external agent telemetry,
+  architecture §7.1) or without a tenant id.
+
 ## Not yet
 
 - Manual marks ("done", "not yet") stay in the browser; the server Clerk does not see them.

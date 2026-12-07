@@ -2,12 +2,11 @@ import { Agent } from '@voltagent/core'
 import { Output, type LanguageModel } from 'ai'
 import { ai_broker } from '@ai/broker.ai'
 import { ai_model } from '@ai/registry.ai'
-import { ai_profile } from '@ai/profile.ai'
+import { ai_profile_settings } from '@ai/profile.ai'
 import { ai_tool_context_map, type ai_tool_context } from '@tool/utils.tool'
 import { prompt_agent_anis_voice } from '@agent/anis-voice.prompt.agent'
 import { schema_agent_anis_voice, type type_agent_anis_voice } from '@agent/anis-voice.schema.agent'
 
-const profile = ai_profile.anis_voice
 // A few tool rounds, then the schema-forced answer (guideline §11.2, challenge 6).
 const anis_voice_max_steps = 6
 
@@ -23,6 +22,7 @@ export async function agent_anis_voice(
   context: Omit<ai_tool_context, 'profile'>,
   options: { model?: LanguageModel; timeout_ms?: number } = {},
 ): Promise<agent_anis_voice_result> {
+  const profile = ai_profile_settings('anis_voice')
   const agent = new Agent({
     name: 'Anis',
     instructions: prompt_agent_anis_voice,

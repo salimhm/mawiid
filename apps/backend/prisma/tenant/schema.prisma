@@ -143,15 +143,21 @@ model Translation {
 }
 
 model Audit {
-  audit_id       Int       @id @default(autoincrement())
-  room_id        Int?
-  user_id        Int?
-  audit_action   String
-  audit_target   String
-  audit_metadata Json
-  created_at     DateTime  @default(now())
-  deleted_at     DateTime?
+  audit_id        Int       @id @default(autoincrement())
+  room_id         Int?
+  user_id         Int?
+  audit_action    String
+  audit_target    String
+  audit_metadata  Json
+  created_at      DateTime  @default(now())
+  deleted_at      DateTime?
+  // Hash chain for agent audit rows (guideline §8.2): each row hashes its content with the
+  // previous chained row of the same room. Two rows cannot share a previous hash, so the chain
+  // cannot fork.
+  audit_prev_hash String?
+  audit_hash      String?
 
+  @@unique([room_id, audit_prev_hash], map: "audit_chain_idx", where: raw("audit_prev_hash IS NOT NULL"))
   @@index([room_id], map: "audit_room_id_idx")
   @@index([audit_action], map: "audit_action_idx")
   @@index([created_at], map: "audit_created_at_idx")
@@ -163,6 +169,7 @@ model Audit {
 model RoomBrief {
   room_brief_id      Int       @id @default(autoincrement())
   room_id            Int       @unique(map: "room_brief_room_id_idx")
+  tenant_id          String    @default("")
   user_id            Int
   room_brief_goal    String
   room_brief_minutes Int
@@ -203,6 +210,8 @@ model RoomAgendaItem {
 model AnisAlert {
   anis_alert_id           Int      @id @default(autoincrement())
   room_id                 Int
+  tenant_id               String   @default("")
+  agent                   String   @default("anis")
   anis_alert_kind         String
   anis_alert_severity     String
   anis_alert_title        String
@@ -223,6 +232,8 @@ model AnisQuestion {
   anis_question_id     Int       @id @default(autoincrement())
   anis_question_uid    String    @unique(map: "anis_question_uid_idx")
   room_id              Int
+  tenant_id            String    @default("")
+  agent                String    @default("anis")
   user_id              Int
   anis_question_text   String
   anis_question_status String    @default("pending")
@@ -239,6 +250,7 @@ model AnisQuestion {
 model AiUsage {
   ai_usage_id         Int      @id @default(autoincrement())
   room_id             Int
+  tenant_id           String   @default("")
   user_id             Int?
   ai_usage_agent      String
   ai_usage_profile    String
@@ -259,6 +271,8 @@ model AiUsage {
 model RecapDraft {
   recap_draft_id      Int              @id @default(autoincrement())
   room_id             Int              @unique(map: "recap_draft_room_id_idx")
+  tenant_id           String           @default("")
+  agent               String           @default("anis")
   recap_draft_version Int              @default(1)
   recap_draft_status  String           @default("draft")
   recap_draft_body    Json
@@ -277,6 +291,8 @@ model RecapDraft {
 model ActionProposal {
   action_proposal_id            Int        @id @default(autoincrement())
   room_id                       Int
+  tenant_id                     String     @default("")
+  agent                         String     @default("anis")
   recap_draft_id                Int
   action_proposal_key           String
   action_proposal_text          String

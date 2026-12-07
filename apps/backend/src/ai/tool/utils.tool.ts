@@ -1,6 +1,7 @@
 import type { ToolExecuteOptions } from '@voltagent/core'
 import { ai_broker } from '@ai/broker.ai'
 import { ai_profile, type type_ai_profile } from '@ai/profile.ai'
+import { ai_audit_append } from '@ai/audit.ai'
 import type { anis_meeting_scope } from '@module/tenant/anis/anis-meeting.service'
 
 // What a tool knows about its call. It comes from the platform (the agent run), never from the
@@ -25,14 +26,13 @@ export async function lib_tool_check_context(options: ToolExecuteOptions | undef
   const allowed = ai_broker.allowed(context.profile, tool)
   const { room } = context.scope
   try {
-    await context.scope.vault.audit.create({
-      data: {
-        room_id: room.room_id,
-        user_id: context.user_id,
-        audit_action: allowed ? 'ai.tool.call' : 'ai.tool.denied',
-        audit_target: `room_${room.room_uid}`,
-        audit_metadata: { room_uid: room.room_uid, agent: ai_profile[context.profile]?.agent ?? null, profile: context.profile, tool, allowed },
-      },
+    await ai_audit_append(context.scope.vault, {
+      room_id: room.room_id,
+      room_uid: room.room_uid,
+      user_id: context.user_id,
+      agent: ai_profile[context.profile]?.agent ?? 'router',
+      action: allowed ? 'ai.tool.call' : 'ai.tool.denied',
+      metadata: { profile: context.profile, tool, allowed },
     })
   } catch (error) {
     console.error('Could not audit a tool call', room.room_uid, tool, error)

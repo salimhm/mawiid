@@ -8,6 +8,8 @@ import { service_vault_migration } from '@module/main/vault/vault-migration.serv
 import { service_anis_meeting } from '@module/tenant/anis/anis-meeting.service'
 import { ai_model_id } from '@ai/registry.ai'
 import { ai_answer_not_sure, ai_citation_check } from '@ai/citation.ai'
+import { ai_audit_append } from '@ai/audit.ai'
+import { lib_tenant_id } from '@lib/tenant.lib'
 import { agent_anis_voice } from '@agent/anis-voice.agent'
 import { ai_profile } from '@ai/profile.ai'
 import type { ai_slots } from '@ai/slots.ai'
@@ -59,23 +61,27 @@ export async function anis_voice_answer(
     let dropped = 0
     if (result.success) {
       const checked = ai_citation_check(result.data, await service_anis_meeting.citable(scope))
-      answer = checked.answer
+      answer = { question_id: anis_question_uid, ...checked.answer }
       dropped = checked.dropped
     } else {
-      answer = ai_answer_not_sure(not_sure_reason[result.reason])
+      answer = { question_id: anis_question_uid, ...ai_answer_not_sure(not_sure_reason[result.reason]) }
       console.error('Anis Voice failed', room_uid, anis_question_uid, result.reason, String(result.error).slice(0, 200))
     }
-    const status = result.success && answer.answer ? 'answered' : 'failed'
+    // The answer may be empty when the list is the answer (architecture §5.1).
+    const has_answer = Boolean(answer.answer || answer.covered.length || answer.uncovered.length)
+    const status = result.success && has_answer ? 'answered' : 'failed'
     const outcome = result.success ? (status === 'answered' ? 'answered' : 'empty') : result.reason
+    const tenant_id = lib_tenant_id()
 
-    await vault.$transaction([
-      vault.anisQuestion.update({
+    await vault.$transaction(async (transaction) => {
+      await transaction.anisQuestion.update({
         where: { anis_question_id: question.anis_question_id },
         data: { anis_question_status: status, anis_question_answer: answer, answered_at: new Date() },
-      }),
+      })
       // Counts and timing only, never the prompt body (red line 11).
-      vault.aiUsage.create({
+      await transaction.aiUsage.create({
         data: {
+          tenant_id,
           room_id: room.room_id,
           user_id: question.user_id,
           ai_usage_agent: 'anis',
@@ -86,17 +92,16 @@ export async function anis_voice_answer(
           ai_usage_latency_ms: latency_ms,
           ai_usage_outcome: outcome,
         },
-      }),
-      vault.audit.create({
-        data: {
-          room_id: room.room_id,
-          user_id: question.user_id,
-          audit_action: 'anis.answer',
-          audit_target: `room_${room_uid}`,
-          audit_metadata: { room_uid, anis_question_uid, outcome, dropped, span_ids: answer.span_ids.length },
-        },
-      }),
-    ])
+      })
+      await ai_audit_append(transaction, {
+        room_id: room.room_id,
+        room_uid,
+        user_id: question.user_id,
+        agent: 'anis',
+        action: 'anis.answer',
+        metadata: { anis_question_uid, outcome, dropped, span_ids: answer.span_ids.length },
+      })
+    })
     return { room_uid, anis_question_uid, user_id: question.user_id, status, answer }
   })
 }

@@ -43,6 +43,7 @@ const dto_anis_brief_item_body = t.Object({
 })
 
 export const dto_schema_anis_answer = t.Object({
+  question_id: t.Optional(t.String()),
   answer: t.String(),
   span_ids: t.Array(t.String()),
   covered: t.Array(t.Object({ goal_id: t.String(), span_ids: t.Array(t.String()) })),

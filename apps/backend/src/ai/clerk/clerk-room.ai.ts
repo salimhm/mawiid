@@ -2,6 +2,8 @@ import type { RedisClient } from 'bun'
 import type { create_database_client } from '@db/client.db'
 import type { Room } from '@db/generated/tenant/client.ts'
 import { lib_error } from '@lib/error.lib'
+import { lib_tenant_id } from '@lib/tenant.lib'
+import { ai_audit_append } from '@ai/audit.ai'
 import { service_room_route } from '@module/main/participants/room-route.service'
 import type { room_vault } from '@module/main/participants/room.service'
 import { service_vault_migration } from '@module/main/vault/vault-migration.service'
@@ -151,6 +153,22 @@ export const clerk_room = {
       changed_items++
     }
 
+    // Both Clerk writes append audit (architecture §9.1): coverage when a point moved, and each
+    // alert. Keys and counts only.
+    const tenant_id = lib_tenant_id()
+    if (changed_items > 0)
+      await ai_audit_append(vault, {
+        room_id: room.room_id,
+        room_uid,
+        user_id: null,
+        agent: 'anis',
+        action: 'anis.coverage',
+        metadata: {
+          changed_items,
+          states: Object.fromEntries(analysis.items.map((item) => [item.key, item.state])),
+        },
+      })
+
     const fired_rows = await vault.anisAlert.findMany({ where: { room_id: room.room_id }, select: { anis_alert_kind: true } })
     const fired = Object.fromEntries(fired_rows.map((row) => [row.anis_alert_kind, true])) as Partial<Record<clerk_alert_kind, boolean>>
     const due = clerk_due_alerts(brief, analysis, elapsed, fired)
@@ -162,6 +180,7 @@ export const clerk_room = {
         try {
           const saved = await vault.anisAlert.create({
             data: {
+              tenant_id,
               room_id: room.room_id,
               anis_alert_kind: alert.kind,
               anis_alert_severity: alert.severity,
@@ -171,6 +190,14 @@ export const clerk_room = {
               anis_alert_minutes_left: alert.minutes_left,
               recipient_user_id,
             },
+          })
+          await ai_audit_append(vault, {
+            room_id: room.room_id,
+            room_uid,
+            user_id: recipient_user_id,
+            agent: 'anis',
+            action: 'anis.alert',
+            metadata: { anis_alert_id: saved.anis_alert_id, kind: alert.kind, severity: alert.severity, item_keys: alert.item_keys, minutes_left: alert.minutes_left },
           })
           alerts.push({ ...alert, recipient_user_id, anis_alert_id: saved.anis_alert_id, created_at: saved.created_at })
         } catch (error) {

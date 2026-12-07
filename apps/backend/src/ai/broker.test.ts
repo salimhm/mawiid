@@ -2,7 +2,8 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import type { Tool } from '@voltagent/core'
 import { lib_error } from '@lib/error.lib'
 import { ai_broker } from '@ai/broker.ai'
-import { ai_profile, ai_tool_name, type type_ai_profile } from '@ai/profile.ai'
+import { ai_profile, ai_profile_settings, ai_tool_name, type type_ai_profile } from '@ai/profile.ai'
+import { clerk_closing_settings } from '@ai/clerk/clerk.ai'
 
 const fake_tool = (name: string) => ({ name }) as unknown as Tool<any, any>
 const all_tools = Object.fromEntries(ai_tool_name.map((name) => [name, fake_tool(name)]))
@@ -83,5 +84,26 @@ describe('ai_model', () => {
     const model = ai_model() as unknown as { modelId: string; provider: string }
     expect(model.modelId).toBe('qwen3-30b-a3b')
     expect(model.provider).toContain('local')
+  })
+})
+
+describe('deployment settings (architecture §10)', () => {
+  const saved = { ...process.env }
+  afterEach(() => {
+    process.env = { ...saved }
+  })
+
+  test('profile defaults, overridable per install, bad values ignored', () => {
+    expect(ai_profile_settings('anis_voice')).toEqual({ temperature: 0.2, max_tokens: 600, timeout_ms: 15_000 })
+    process.env.AI_ANIS_VOICE_TEMPERATURE = '0.05'
+    process.env.AI_ANIS_VOICE_TIMEOUT_MS = '9000'
+    process.env.AI_ANIS_VOICE_MAX_TOKENS = 'lots'
+    expect(ai_profile_settings('anis_voice')).toEqual({ temperature: 0.05, max_tokens: 600, timeout_ms: 9000 })
+  })
+
+  test('the closing alert threshold is a tenant setting', () => {
+    expect(clerk_closing_settings({})).toEqual({ minutes: 5, fraction: 0.2 })
+    expect(clerk_closing_settings({ ANIS_CLOSING_MINUTES: '7', ANIS_CLOSING_FRACTION: '0.25' })).toEqual({ minutes: 7, fraction: 0.25 })
+    expect(clerk_closing_settings({ ANIS_CLOSING_MINUTES: '-1', ANIS_CLOSING_FRACTION: '2' })).toEqual({ minutes: 5, fraction: 0.2 })
   })
 })

@@ -123,7 +123,8 @@ describe('meeting tools', () => {
     const result = (await run('meeting_get_clock', {})) as { planned_minutes: number }
     expect(result.planned_minutes).toBe(30)
     const audit = await fixture.vault.audit.findFirst({ where: { audit_action: 'ai.tool.call' } })
-    expect(audit?.audit_metadata).toEqual({ room_uid, agent: 'anis', profile: 'anis_voice', tool: 'meeting_get_clock', allowed: true })
+    expect(audit?.audit_metadata).toEqual({ room_uid, tenant_id: 'test-tenant', agent: 'anis', profile: 'anis_voice', tool: 'meeting_get_clock', allowed: true })
+    expect(audit?.audit_hash).toMatch(/^[0-9a-f]{64}$/)
     expect(audit?.user_id).toBe(2)
   })
 

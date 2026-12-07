@@ -61,9 +61,11 @@ beforeAll(() => {
   process.env.MAWIID_TENANT_ID = 'acme'
 })
 
+const saved_tenant = process.env.MAWIID_TENANT_ID
 afterAll(() => {
   server.stop(true)
   route_find.mockRestore()
+  process.env.MAWIID_TENANT_ID = saved_tenant
 })
 
 const route_find = spyOn(service_room_route, 'find')
@@ -129,7 +131,7 @@ describe('anis_scribe_draft', () => {
     expect(chunks_seen[1]!.spans[0]!.text).toBe('Le budget est clair')
 
     const draft = await fixture.vault.recapDraft.findFirst()
-    expect(draft?.recap_draft_status).toBe('draft')
+    expect(draft).toMatchObject({ recap_draft_status: 'draft', tenant_id: 'acme', agent: 'anis' })
     const recap = draft!.recap_draft_body as type_anis_recap
     expect(recap.meeting_id).toBe(room_uid)
     expect(recap.tenant_id).toBe('acme')
@@ -152,6 +154,7 @@ describe('anis_scribe_draft', () => {
     expect(JSON.stringify(recap)).not.toMatch(/sentiment|mood/)
 
     const proposals = await fixture.vault.actionProposal.findMany({ orderBy: { action_proposal_key: 'asc' } })
+    expect(proposals.every((proposal) => proposal.tenant_id === 'acme' && proposal.agent === 'anis')).toBe(true)
     expect(proposals.map((proposal) => [proposal.action_proposal_key, proposal.action_proposal_owner_user_id, proposal.action_proposal_status])).toEqual([
       ['a1', 2, 'proposed'],
       ['a2', null, 'proposed'],

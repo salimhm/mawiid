@@ -79,7 +79,7 @@ describe.skipIf(!url)('Anis Voice on a real Redis', () => {
         anis_question_uid: asked.data.anis_question_uid,
         user_id: 2,
         status: 'answered',
-        answer: { answer: 'Four minutes left.', span_ids: [], covered: [], uncovered: [], not_sure: [] },
+        answer: { question_id: asked.data.anis_question_uid, answer: 'Four minutes left.', span_ids: [], covered: [], uncovered: [], not_sure: [] },
       },
     ])
     const found = await service_anis.ask_find({ room_uid, anis_question_uid: asked.data.anis_question_uid }, { user_id: 2 }, database, redis)

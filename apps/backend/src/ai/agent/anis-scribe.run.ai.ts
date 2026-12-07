@@ -11,6 +11,7 @@ import { ai_model_id } from '@ai/registry.ai'
 import { clerk_normalize, clerk_wake_query } from '@ai/clerk/clerk.ai'
 import { clerk_room } from '@ai/clerk/clerk-room.ai'
 import { agent_anis_scribe, type scribe_chunk_input } from '@agent/anis-scribe.agent'
+import { ai_audit_append } from '@ai/audit.ai'
 import { ai_profile } from '@ai/profile.ai'
 import type { ai_slots } from '@ai/slots.ai'
 
@@ -119,7 +120,7 @@ export async function anis_scribe_draft(
       if (!result.success) {
         console.error('Anis Scribe failed on a chunk', room_uid, index, result.reason, String(result.error).slice(0, 200))
         await vault.aiUsage.create({
-          data: { room_id: room.room_id, ai_usage_agent: 'anis', ai_usage_profile: 'anis_scribe', ai_usage_model: options.model_id ?? ai_model_id(), ai_usage_latency_ms: Date.now() - begin, ai_usage_outcome: result.reason },
+          data: { tenant_id, room_id: room.room_id, ai_usage_agent: 'anis', ai_usage_profile: 'anis_scribe', ai_usage_model: options.model_id ?? ai_model_id(), ai_usage_latency_ms: Date.now() - begin, ai_usage_outcome: result.reason },
         })
         return { status: 'failed' as const, reason: result.reason }
       }
@@ -167,10 +168,11 @@ export async function anis_scribe_draft(
 
     const model_id = options.model_id ?? ai_model_id()
     const draft = await vault.$transaction(async (transaction) => {
-      const saved = await transaction.recapDraft.create({ data: { room_id: room.room_id, recap_draft_body: body } })
+      const saved = await transaction.recapDraft.create({ data: { tenant_id, room_id: room.room_id, recap_draft_body: body } })
       for (const item of body.action_items)
         await transaction.actionProposal.create({
           data: {
+            tenant_id,
             room_id: room.room_id,
             recap_draft_id: saved.recap_draft_id,
             action_proposal_key: item.key,
@@ -183,6 +185,7 @@ export async function anis_scribe_draft(
       for (const entry of usage)
         await transaction.aiUsage.create({
           data: {
+            tenant_id,
             room_id: room.room_id,
             ai_usage_agent: 'anis',
             ai_usage_profile: 'anis_scribe',
@@ -194,21 +197,18 @@ export async function anis_scribe_draft(
           },
         })
       // Counts only: the recap is meeting content.
-      await transaction.audit.create({
-        data: {
-          room_id: room.room_id,
-          user_id: null,
-          audit_action: 'anis.recap.draft',
-          audit_target: `room_${room_uid}`,
-          audit_metadata: {
-            room_uid,
-            tenant_id,
-            chunks: chunks.size,
-            dropped,
-            summary: body.summary.length,
-            decisions: body.decisions.length,
-            action_items: body.action_items.length,
-          },
+      await ai_audit_append(transaction, {
+        room_id: room.room_id,
+        room_uid,
+        user_id: null,
+        agent: 'anis',
+        action: 'anis.recap.draft',
+        metadata: {
+          chunks: chunks.size,
+          dropped,
+          summary: body.summary.length,
+          decisions: body.decisions.length,
+          action_items: body.action_items.length,
         },
       })
       return saved

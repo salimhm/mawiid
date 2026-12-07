@@ -104,6 +104,7 @@ describe('Anis Voice through the local OpenAI-compatible server', () => {
       user_id: 2,
       status: 'answered',
       answer: {
+        question_id: uid,
         answer: 'Yes, the budget was reviewed: costs are fine.',
         span_ids: ['SG_1'],
         covered: [{ goal_id: 'p1', span_ids: ['SG_1'] }],
@@ -124,12 +125,23 @@ describe('Anis Voice through the local OpenAI-compatible server', () => {
     const usage = await fixture.vault.aiUsage.findFirst()
     expect(usage).toMatchObject({ ai_usage_agent: 'anis', ai_usage_profile: 'anis_voice', ai_usage_model: 'qwen3-30b-a3b', ai_usage_outcome: 'answered', user_id: 2 })
     expect(usage!.ai_usage_tokens_in).toBeGreaterThan(0)
+    expect(usage!.tenant_id).toBe('test-tenant')
     // Red line 11: neither the usage row nor the audit holds the question or the answer.
     const audits = await fixture.vault.audit.findMany()
     expect(audits.map((audit) => audit.audit_action).sort()).toEqual(['ai.tool.call', 'anis.answer'])
     const anis_audit = audits.find((audit) => audit.audit_action === 'anis.answer')!
     expect(anis_audit.audit_metadata).toMatchObject({ outcome: 'answered', dropped: 1 })
     expect(JSON.stringify([usage, audits])).not.toContain('budget')
+  })
+
+  test('an answer that is only the list counts as an answer (architecture §5.1)', async () => {
+    const uid = await question('What is still open?')
+    final_answer = { answer: '', span_ids: [], covered: [], uncovered: [{ goal_id: 'p1', title: 'x', evidence: 'no covering span' }], not_sure: [] }
+
+    const outcome = await anis_voice_answer(room_uid, uid, database, send())
+
+    expect(outcome?.status).toBe('answered')
+    expect(outcome?.answer).toMatchObject({ question_id: uid, answer: '', uncovered: [{ goal_id: 'p1', title: 'Budget review', evidence: 'no covering span' }] })
   })
 
   test('answers a question once', async () => {
@@ -152,6 +164,7 @@ describe('Anis Voice when the model fails', () => {
 
     expect(outcome?.status).toBe('failed')
     expect(outcome?.answer).toEqual({
+      question_id: uid,
       answer: '',
       span_ids: [],
       covered: [],

@@ -1,6 +1,7 @@
 import '@lib/env.lib'
 import { hostname } from 'node:os'
 import { create_database_client } from '@db/client.db'
+import { lib_tenant_id } from '@lib/tenant.lib'
 import { lib_agents_alive_key, lib_agents_alive_ttl_seconds } from '@lib/room-stream.lib'
 import { create_redis_client } from '@storage/redis.storage'
 import { create_clerk_loop } from '@ai/clerk/clerk-loop.ai'
@@ -36,7 +37,23 @@ async function every(ms: number, stopping: () => boolean, name: string, work: ()
   }
 }
 
+// Refuses to start in a shape that breaks a red line, before touching any meeting.
+function agents_preflight() {
+  // External agent telemetry is off (architecture §7.1): VoltAgent's cloud client only starts
+  // with these keys, so they must not be set for this process.
+  const cloud = ['VOLTAGENT_PUBLIC_KEY', 'VOLTAGENT_SECRET_KEY'].filter((name) => process.env[name])
+  if (cloud.length) throw new Error(`Unset ${cloud.join(' and ')}: agent telemetry must stay inside the install (red line 2)`)
+  // Every AI record carries tenant_id (architecture §8); missing outside dev is a hard stop.
+  lib_tenant_id()
+}
+
 if (import.meta.main) {
+  try {
+    agents_preflight()
+  } catch (error) {
+    console.error('agents service not started:', error instanceof Error ? error.message : (error as { code?: string })?.code ?? error)
+    process.exit(1)
+  }
   const database = create_database_client()
   const redis = create_redis_client()
   const consumer = `${hostname()}-${process.pid}`

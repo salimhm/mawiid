@@ -2,6 +2,8 @@
 process.env.LIVEKIT_URL ||= 'http://localhost:7880'
 process.env.LIVEKIT_API_KEY ||= 'test-key'
 process.env.LIVEKIT_API_SECRET ||= 'test-secret-test-secret-test-secret'
+// Every AI record carries tenant_id (architecture §8).
+process.env.MAWIID_TENANT_ID ||= 'test-tenant'
 
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'

@@ -4,9 +4,10 @@ import type { create_database_client } from '@db/client.db'
 import type { AnisAlert, AnisQuestion, RoomAgendaItem, RoomBrief } from '@db/generated/tenant/client.ts'
 import type { lib_dto_payload } from '@lib/dto.lib'
 import { lib_error } from '@lib/error.lib'
+import { lib_tenant_id } from '@lib/tenant.lib'
+import { ai_audit_append } from '@ai/audit.ai'
 import { lib_agents_alive_key, lib_room_stream_activate, lib_room_stream_append } from '@lib/room-stream.lib'
 import { room_stream_event, type type_anis_answer } from '@contracts/room'
-import { service_audit } from '@module/main/participants/audit.service'
 import { service_room, type room_vault } from '@module/main/participants/room.service'
 import { service_vault_migration } from '@module/main/vault/vault-migration.service'
 import { dto_anis } from '@module/tenant/anis/anis.dto'
@@ -46,6 +47,7 @@ export const service_anis = {
     const question = await service_vault_migration.run(room.room_uid, database, () =>
       vault.anisQuestion.create({
         data: {
+          tenant_id: lib_tenant_id(),
           anis_question_uid: crypto.randomUUID(),
           room_id: room.room_id,
           user_id: payload.user_id,
@@ -155,6 +157,7 @@ export const service_anis = {
       vault.$transaction(async (transaction) => {
         const now = new Date()
         const brief_data = {
+          tenant_id: lib_tenant_id(),
           user_id: payload.user_id,
           room_brief_goal: (body.room_brief_goal ?? '').trim(),
           room_brief_minutes: body.room_brief_minutes,
@@ -190,17 +193,13 @@ export const service_anis = {
           data: { deleted_at: now },
         })
         // Counts only: the brief is the host's text, not something to copy into the audit.
-        await transaction.audit.create({
-          data: service_audit.data(
-            {
-              room_id: room.room_id,
-              room_uid: room.room_uid,
-              target_user_id: null,
-              action: 'anis.brief.update',
-              metadata: { room_brief_version: brief.room_brief_version, items: body.items.length },
-            },
-            payload,
-          ),
+        await ai_audit_append(transaction, {
+          room_id: room.room_id,
+          room_uid: room.room_uid,
+          user_id: payload.user_id,
+          agent: 'anis',
+          action: 'anis.brief.update',
+          metadata: { room_brief_version: brief.room_brief_version, items: body.items.length },
         })
         return brief
       })
