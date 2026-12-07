@@ -11,9 +11,11 @@ import {
   dueNudges,
   loadBrief,
   loadMemory,
+  nudgeFromServer,
   saveBrief,
   saveMemory,
   wakeQuery,
+  withServerStates,
 } from '../lib/anis'
 
 const TRANSCRIPT_MAX = 2000
@@ -27,6 +29,13 @@ const HEARING_MS = 4000
 // The host's edits reach the server after a short pause in typing.
 const BRIEF_SAVE_MS = 800
 
+// Point states from GET /anis/brief (room_agenda_item_*) or an anis.items event (key, state, hits).
+const statesFromServer = (items) =>
+  Object.fromEntries((items || []).map((item) => [item.room_agenda_item_key ?? item.key, {
+    state: item.room_agenda_item_state ?? item.state,
+    hits: item.room_agenda_item_hits ?? item.hits ?? 0,
+  }]))
+
 let feedCounter = 0
 const feedId = () => `f${Date.now().toString(36)}${(feedCounter++).toString(36)}`
 
@@ -37,7 +46,8 @@ const feedId = () => `f${Date.now().toString(36)}${(feedCounter++).toString(36)}
 //   listening: whether captions are switched on, so phrases reach this page at all
 //   isHost:    the host's brief is saved on the server (PUT /anis/brief) for the server Clerk;
 //              other people's briefs stay on their device
-export function useAnis({ roomCode, captions, timer, listening, initialBrief, isHost = false }) {
+//   subscribeAnis: room.subscribeAnis, the server Clerk's alerts and point states for the host
+export function useAnis({ roomCode, captions, timer, listening, initialBrief, isHost = false, subscribeAnis }) {
   const [brief, setBriefState] = useState(() => {
     const saved = roomCode ? loadBrief(roomCode) : null
     if (saved)
@@ -92,6 +102,7 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
   // otherwise the brief written here is sent up. Then every edit is saved after a pause.
   // A failed save keeps the brief on this device; the next edit tries again.
   const [briefSynced, setBriefSynced] = useState(false)
+  const [serverStates, setServerStates] = useState({})
   const lastSentRef = useRef(null)
   useEffect(() => {
     if (!isHost || !roomCode)
@@ -103,6 +114,10 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
         if (cancelled)
           return
         const server = briefFromServer(data)
+        setServerStates(statesFromServer(data?.items))
+        // Alerts already sent count as fired here too, so this page does not repeat them.
+        for (const alert of data?.alerts || [])
+          firedRef.current = { ...firedRef.current, [alert.kind]: true }
         if (server && (server.items.length || server.goal)) {
           lastSentRef.current = JSON.stringify(briefToServer(roomCode, server))
           setBriefState(server)
@@ -138,7 +153,10 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
     return () => clearTimeout(save)
   }, [isHost, roomCode, brief, briefSynced])
 
-  const analysis = useMemo(() => analyze(brief, transcript, manual, getElapsed()), [brief, transcript, manual, getElapsed])
+  const analysis = useMemo(
+    () => withServerStates(analyze(brief, transcript, manual, getElapsed()), serverStates, manual),
+    [brief, transcript, manual, getElapsed, serverStates],
+  )
   const analysisRef = useRef(analysis)
   analysisRef.current = analysis
   const transcriptRef = useRef(transcript)
@@ -254,6 +272,28 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
     const interval = setInterval(check, NUDGE_CHECK_MS)
     return () => clearInterval(interval)
   }, [getElapsed, pushFeed, brief.minutes, brief.items.length])
+
+  // The server Clerk (host only): point states it saw in the saved transcript, and its time
+  // alerts. Each kind of alert shows once, whichever of this page or the server is first.
+  useEffect(() => {
+    if (!isHost || !subscribeAnis)
+      return
+    return subscribeAnis((event) => {
+      if (event.type === 'anis.items') {
+        setServerStates(statesFromServer(event.items))
+        return
+      }
+      if (event.type !== 'anis.alert' || firedRef.current[event.kind])
+        return
+      firedRef.current = { ...firedRef.current, [event.kind]: true }
+      const entry = { ...nudgeFromServer(event), id: feedId(), kind: 'nudge', nudge: event.kind, at: getElapsed() }
+      pushFeed([entry])
+      if (!panelVisibleRef.current) {
+        setNudge(entry)
+        setUnseen(true)
+      }
+    })
+  }, [isHost, subscribeAnis, getElapsed, pushFeed])
 
   useEffect(() => {
     if (!nudge)

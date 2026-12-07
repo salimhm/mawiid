@@ -13,6 +13,7 @@ import {
   type clerk_alert_kind,
   type clerk_brief,
   type clerk_segment,
+  type clerk_state,
 } from '@ai/clerk/clerk.ai'
 
 // One writer per room (guideline §11.2, challenge 14): a short Redis lock around each run.
@@ -21,9 +22,16 @@ const clerk_lock_release = "if redis.call('GET', KEYS[1]) == ARGV[1] then return
 // Span ids kept per point: enough to cite, bounded for long meetings.
 const clerk_span_ids_max = 50
 
+export type clerk_saved_alert = clerk_alert & { anis_alert_id: number; recipient_user_id: number; created_at: Date }
 export type clerk_run_result =
   | { ran: false; reason: 'locked' | 'no_room' | 'no_brief' }
-  | { ran: true; changed_items: number; alerts: (clerk_alert & { recipient_user_id: number })[] }
+  | {
+      ran: true
+      host_user_id: number
+      changed_items: number
+      items: { key: string; state: clerk_state; hits: number }[]
+      alerts: clerk_saved_alert[]
+    }
 
 function clerk_same_ids(a: unknown, b: string[]) {
   return Array.isArray(a) && a.length === b.length && a.every((value, index) => String(value) === b[index])
@@ -146,12 +154,13 @@ export const clerk_room = {
     const fired_rows = await vault.anisAlert.findMany({ where: { room_id: room.room_id }, select: { anis_alert_kind: true } })
     const fired = Object.fromEntries(fired_rows.map((row) => [row.anis_alert_kind, true])) as Partial<Record<clerk_alert_kind, boolean>>
     const due = clerk_due_alerts(brief, analysis, elapsed, fired)
-    const alerts: (clerk_alert & { recipient_user_id: number })[] = []
+    const host_user_id = await clerk_host(vault, room)
+    const alerts: clerk_saved_alert[] = []
     if (due.length) {
-      const recipient_user_id = await clerk_host(vault, room)
+      const recipient_user_id = host_user_id
       for (const alert of due) {
         try {
-          await vault.anisAlert.create({
+          const saved = await vault.anisAlert.create({
             data: {
               room_id: room.room_id,
               anis_alert_kind: alert.kind,
@@ -163,7 +172,7 @@ export const clerk_room = {
               recipient_user_id,
             },
           })
-          alerts.push({ ...alert, recipient_user_id })
+          alerts.push({ ...alert, recipient_user_id, anis_alert_id: saved.anis_alert_id, created_at: saved.created_at })
         } catch (error) {
           // Already fired (unique room and kind): another run saved it first.
           if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') continue
@@ -171,6 +180,12 @@ export const clerk_room = {
         }
       }
     }
-    return { ran: true, changed_items, alerts }
+    return {
+      ran: true,
+      host_user_id,
+      changed_items,
+      items: analysis.items.map((item) => ({ key: item.key, state: item.state, hits: item.hits })),
+      alerts,
+    }
   },
 }

@@ -31,10 +31,25 @@ their device. The browser analysis remains the instant preview.
 
 Run it: `bun run dev:agents` (local), or the `agents` service in `infra/compose/docker-compose.yml`.
 
+## Delivery (`mawiid.anis.v1`, `src/ai/clerk/clerk-deliver.ai.ts`)
+
+After each run the agents service sends, to the host's identity only:
+
+| Event | When | Carries |
+|---|---|---|
+| `anis.alert` | A new alert was saved | id, kind, severity, title, text, item keys, minutes left |
+| `anis.items` | A point's state changed | `{ key, state, hits }` per point, no titles |
+
+Flat events with a `type`, like the other LiveKit topics (types in `packages/contracts/src/room.ts`).
+The browser accepts them only from the server (no participant). A lost packet loses nothing:
+`GET /anis/brief` returns the states and, to the host, the saved alerts.
+
+In the panel (`useAnis`, host only): a point shows the further of the browser's and the server's
+state (a manual mark wins), so points covered while the host's captions were off still show.
+Each alert kind shows once, whichever of the page or the server is first.
+
 ## Not yet
 
-- Delivery: alerts are saved, not sent. `mawiid.anis.v1` to the host is the next step, and the
-  panel should then show server alerts and states.
 - Manual marks ("done", "not yet") stay in the browser; the server Clerk does not see them.
 - Anis Voice, Scribe, and the six `meeting_*` model tools.
 

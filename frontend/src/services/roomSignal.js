@@ -10,6 +10,8 @@ export const ROOM_TOPIC = {
     moderation: 'mawiid.moderation.v1',
     typing: 'mawiid.typing.v1',
     reaction: 'mawiid.reaction.v1',
+    // Anis's Clerk, from the agents service, to the host only.
+    anis: 'mawiid.anis.v1',
 }
 
 const LIMIT = {
@@ -18,6 +20,7 @@ const LIMIT = {
     reactionIntervalMs: 250,
     reactionMaxLength: 16,
     payloadMaxBytes: 1024,
+    anisMaxBytes: 4096,
     // Chat text is up to 3,000 characters; LiveKit's reliable limit is 15 KiB.
     messageMaxBytes: 15 * 1024,
 }
@@ -69,7 +72,28 @@ const isMessage = (value) =>
     && typeof value.message_text === 'string'
     && typeof value.created_at === 'string'
 
-export function createRoomSignal(room, { onMessage, onTyping, onReaction, onModeration } = {}) {
+const ANIS_KINDS = ['halfway', 'closing', 'overtime']
+const ANIS_STATES = ['open', 'touched', 'covered']
+
+const isAnisAlert = (value) =>
+    isRecord(value)
+    && value.type === 'anis.alert'
+    && typeof value.room_uid === 'string'
+    && Number.isInteger(value.anis_alert_id)
+    && ANIS_KINDS.includes(value.kind)
+    && (value.severity === 'warn' || value.severity === 'alert')
+    && typeof value.title === 'string'
+    && typeof value.text === 'string'
+    && Array.isArray(value.item_keys)
+
+const isAnisItems = (value) =>
+    isRecord(value)
+    && value.type === 'anis.items'
+    && typeof value.room_uid === 'string'
+    && Array.isArray(value.items)
+    && value.items.every((item) => isRecord(item) && typeof item.key === 'string' && ANIS_STATES.includes(item.state))
+
+export function createRoomSignal(room, { onMessage, onTyping, onReaction, onModeration, onAnis } = {}) {
     const typingTimers = new Map()
     let typingActive = false
     let typingSentAt = 0
@@ -95,6 +119,14 @@ export function createRoomSignal(room, { onMessage, onTyping, onReaction, onMode
             const event = parse(payload, LIMIT.messageMaxBytes)
             if (isMessage(event))
                 onMessage?.(event)
+            return
+        }
+        if (topic === ROOM_TOPIC.anis) {
+            if (participant)
+                return
+            const event = parse(payload, LIMIT.anisMaxBytes)
+            if (isAnisAlert(event) || isAnisItems(event))
+                onAnis?.(event)
             return
         }
         if (topic === ROOM_TOPIC.moderation) {

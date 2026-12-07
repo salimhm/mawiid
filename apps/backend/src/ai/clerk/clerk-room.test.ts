@@ -101,7 +101,17 @@ describe('clerk_room.run', () => {
 
     const result = await run(130)
 
-    expect(result).toMatchObject({ ran: true, changed_items: 2, alerts: [] })
+    expect(result).toMatchObject({
+      ran: true,
+      host_user_id: 1,
+      changed_items: 2,
+      alerts: [],
+      items: [
+        { key: 'p1', state: 'covered', hits: 2 },
+        { key: 'p2', state: 'touched', hits: 1 },
+        { key: 'p3', state: 'open', hits: 0 },
+      ],
+    })
     const [budget, hiring, roadmap] = await items()
     expect(budget).toMatchObject({ key: 'p1', state: 'covered', hits: 2, span_ids: [s1, s2] })
     expect(budget!.covered_at?.getTime()).toBe(at(130).getTime())
@@ -133,6 +143,7 @@ describe('clerk_room.run', () => {
 
     const saved = await fixture.vault.anisAlert.findMany()
     expect(saved).toHaveLength(1)
+    expect(first.ran && first.alerts[0]!.anis_alert_id).toBe(saved[0]!.anis_alert_id)
     expect(saved[0]).toMatchObject({ anis_alert_kind: 'closing', anis_alert_title: '5 minutes left', anis_alert_item_keys: ['p1'], recipient_user_id: 1 })
   })
 

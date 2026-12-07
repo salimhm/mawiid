@@ -14,6 +14,17 @@ export const dto_schema_anis_agenda_item = t.Object({
   room_agenda_item_covered_at: t.Nullable(t.Date()),
 })
 
+export const dto_schema_anis_alert = t.Object({
+  anis_alert_id: t.Integer(),
+  kind: t.String({ description: '`halfway`, `closing` or `overtime`. Each fires once per meeting.' }),
+  severity: t.String({ description: '`warn` or `alert`.' }),
+  title: t.String(),
+  text: t.String(),
+  item_keys: t.Array(t.String()),
+  minutes_left: t.Nullable(t.Integer()),
+  created_at: t.Date(),
+})
+
 export const dto_schema_anis_brief = t.Object({
   room_uid: t.String({ format: 'uuid' }),
   room_brief_goal: t.String(),
@@ -21,6 +32,7 @@ export const dto_schema_anis_brief = t.Object({
   room_brief_version: t.Integer(),
   updated_at: t.Date(),
   items: t.Array(dto_schema_anis_agenda_item),
+  alerts: t.Array(dto_schema_anis_alert, { description: "The Clerk's alerts so far. Host only: empty for other members." }),
 })
 
 const dto_anis_brief_item_body = t.Object({

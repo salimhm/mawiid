@@ -159,6 +159,44 @@ export function analyze(brief, transcript, manual = {}, now = 0) {
   return { items, current, covered, open, criticalOpen, progress: items.length ? covered.length / items.length : 0 }
 }
 
+const STATE_RANK = { open: 0, touched: 1, covered: 2 }
+
+// The server Clerk follows the whole saved transcript, so it can know a point was covered
+// while this page heard nothing (captions off, joined late). A point shows the further of
+// the two states; a manual mark here still wins. serverStates = { [itemId]: { state, hits } }
+export function withServerStates(analysis, serverStates, manual = {}) {
+  if (!serverStates || !Object.keys(serverStates).length)
+    return analysis
+  const items = analysis.items.map((item) => {
+    const server = serverStates[item.id]
+    if (!server || manual[item.id] || (STATE_RANK[server.state] ?? 0) <= (STATE_RANK[item.state] ?? 0))
+      return item
+    return { ...item, state: server.state, hits: Math.max(item.hits, server.hits || 0), fromServer: true }
+  })
+  const covered = items.filter((item) => item.state === 'covered')
+  const open = items.filter((item) => item.state !== 'covered')
+  return {
+    ...analysis,
+    items,
+    covered,
+    open,
+    criticalOpen: open.filter((item) => item.critical),
+    progress: items.length ? covered.length / items.length : 0,
+  }
+}
+
+// A server Clerk alert (mawiid.anis.v1, or GET /anis/brief) in the shape of a local nudge.
+export function nudgeFromServer(alert) {
+  return {
+    kind: alert.kind,
+    tone: alert.severity === 'alert' ? 'alert' : 'warn',
+    title: alert.title,
+    text: alert.text,
+    items: alert.item_keys || [],
+    fromServer: true,
+  }
+}
+
 export function formatClock(seconds) {
   const s = Math.max(0, Math.floor(seconds || 0))
   const pad = (n) => String(n).padStart(2, '0')

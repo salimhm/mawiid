@@ -53,6 +53,7 @@ export default function MeetRoomPage() {
         listening: Boolean(room.localUser.translationEnabled),
         initialBrief: location.state?.anisBrief,
         isHost: room.localUser.role === 'host',
+        subscribeAnis: room.subscribeAnis,
     })
     const [leaveCheck, setLeaveCheck] = useState(false)
 

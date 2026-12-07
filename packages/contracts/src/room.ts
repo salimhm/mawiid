@@ -7,6 +7,8 @@ export const room_topic = {
   translation: 'mawiid.translation.v1',
   // {"level": 0..3, "reduced": bool}: the AI worker reduced captions to keep up with the load.
   caption_status: 'mawiid.captions.status.v1',
+  // Anis (AI agents guideline §8.5): sent by the agents service, to the host only.
+  anis: 'mawiid.anis.v1',
 } as const
 
 export const room_attribute = {
@@ -120,3 +122,29 @@ export type type_room_stream_room_closed = {
   room_closed_at: string
   transcript_sealed_at: string
 }
+
+// mawiid.anis.v1. Flat events with a type, like the other LiveKit topics; clients trust them
+// only when the server sent them (no participant).
+export type type_anis_state = 'open' | 'touched' | 'covered'
+
+export type type_room_event_anis_alert = {
+  type: 'anis.alert'
+  room_uid: string
+  anis_alert_id: number
+  kind: 'halfway' | 'closing' | 'overtime'
+  severity: 'warn' | 'alert'
+  title: string
+  text: string
+  item_keys: string[]
+  minutes_left: number | null
+  created_at: string
+}
+
+// The Clerk's view of each point after a change. Keys and counts only: titles are the host's.
+export type type_room_event_anis_items = {
+  type: 'anis.items'
+  room_uid: string
+  items: { key: string; state: type_anis_state; hits: number }[]
+}
+
+export type type_room_event_anis = type_room_event_anis_alert | type_room_event_anis_items

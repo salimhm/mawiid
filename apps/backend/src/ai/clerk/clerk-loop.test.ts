@@ -23,7 +23,7 @@ let loop: ReturnType<typeof create_clerk_loop>
 beforeEach(async () => {
   ;[ensure_group, read, ack, run].forEach((spy) => spy.mockClear())
   read.mockResolvedValue([])
-  run.mockResolvedValue({ ran: true, changed_items: 0, alerts: [] })
+  run.mockResolvedValue({ ran: true, host_user_id: 1, changed_items: 0, items: [], alerts: [] })
   redis = create_test_redis()
   await redis.redis.send('SADD', [lib_room_stream_active_key, room_uid])
   loop = create_clerk_loop(database, redis.redis as unknown as RedisClient, { consumer: 'test' })
@@ -110,7 +110,7 @@ describe('create_clerk_loop', () => {
     await redis.redis.send('SADD', [lib_room_stream_active_key, other])
     run.mockImplementation(async (uid) => {
       if (uid === room_uid) throw new Error('vault down')
-      return { ran: true, changed_items: 0, alerts: [] }
+      return { ran: true, host_user_id: 1, changed_items: 0, items: [], alerts: [] }
     })
     const error = spyOn(console, 'error').mockImplementation(() => undefined)
 

@@ -162,6 +162,12 @@ export function useRoom(roomUid, {
 } = {}) {
     const roomRef = useRef(null)
     const signalRef = useRef(null)
+    // Anis events (mawiid.anis.v1) go to whoever subscribed: useAnis on the host's page.
+    const anisListeners = useRef(new Set())
+    const subscribeAnis = useCallback((listener) => {
+        anisListeners.current.add(listener)
+        return () => anisListeners.current.delete(listener)
+    }, [])
     const streamCache = useRef(new Map())
     // The caption language just picked, until the worker sees it: translations still on their
     // way in the previous language are dropped instead of mixed in.
@@ -388,6 +394,10 @@ export function useRoom(roomUid, {
                 })
             },
             onReaction: (participant, event) => showReaction(participant.name || participant.identity, event),
+            onAnis: (event) => {
+                if (event.room_uid === roomUid)
+                    anisListeners.current.forEach((listener) => listener(event))
+            },
         })
         signalRef.current = signal
         const captionFeed = createRoomCaptions(room, {
@@ -898,6 +908,7 @@ export function useRoom(roomUid, {
         isStaff: STAFF_ROLES.includes(localUser.role),
         roomCode: roomUid,
         timer,
+        subscribeAnis,
         sendTyping,
         sendReaction,
         moderation,
