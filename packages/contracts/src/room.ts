@@ -100,6 +100,7 @@ export type type_room_event_message = {
 export const room_stream_event = {
   transcript_segment: 'transcript.segment',
   room_closed: 'room.closed',
+  anis_question: 'anis.question',
 } as const
 
 export type type_room_stream_type = (typeof room_stream_event)[keyof typeof room_stream_event]
@@ -116,6 +117,13 @@ export type type_room_stream_transcript_segment = {
 
 // The transcript is sealed at transcript_sealed_at (closed_at + grace period): the backend
 // accepts the worker's last batches until then and refuses later ones.
+// A question for Anis Voice. The text is in the vault (anis_question), not in Redis.
+export type type_room_stream_anis_question = {
+  room_uid: string
+  anis_question_uid: string
+  user_id: number
+}
+
 export type type_room_stream_room_closed = {
   room_uid: string
   room_close_reason: string
@@ -147,4 +155,21 @@ export type type_room_event_anis_items = {
   items: { key: string; state: type_anis_state; hits: number }[]
 }
 
-export type type_room_event_anis = type_room_event_anis_alert | type_room_event_anis_items
+// Anis Voice's answer, to the asker only. Every claim cites a span_id (transcript_segment_id)
+// or a goal_id (agenda item key) that the Citation Check found in this meeting.
+export type type_anis_answer = {
+  answer: string
+  span_ids: string[]
+  covered: { goal_id: string; span_ids: string[] }[]
+  uncovered: { goal_id: string; title: string; evidence: 'no covering span' }[]
+  not_sure: { point: string; reason: string }[]
+}
+
+export type type_room_event_anis_answer = {
+  type: 'anis.answer'
+  room_uid: string
+  anis_question_uid: string
+  status: 'answered' | 'failed'
+} & type_anis_answer
+
+export type type_room_event_anis = type_room_event_anis_alert | type_room_event_anis_items | type_room_event_anis_answer

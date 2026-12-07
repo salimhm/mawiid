@@ -57,6 +57,8 @@ model Room {
   room_brief               RoomBrief?
   room_agenda_items        RoomAgendaItem[]
   anis_alerts              AnisAlert[]
+  anis_questions           AnisQuestion[]
+  ai_usages                AiUsage[]
 
   @@unique([room_uid], map: "room_uid_idx")
   @@index([room_status], map: "room_status_idx")
@@ -211,4 +213,41 @@ model AnisAlert {
 
   @@unique([room_id, anis_alert_kind], map: "anis_alert_room_id_kind_idx")
   @@map("anis_alert")
+}
+
+// A live question to Anis Voice (guideline §6.1). The text stays in the vault: the room stream
+// carries the id only.
+model AnisQuestion {
+  anis_question_id     Int       @id @default(autoincrement())
+  anis_question_uid    String    @unique(map: "anis_question_uid_idx")
+  room_id              Int
+  user_id              Int
+  anis_question_text   String
+  anis_question_status String    @default("pending")
+  anis_question_answer Json?
+  created_at           DateTime  @default(now())
+  answered_at          DateTime?
+  room                 Room      @relation(fields: [room_id], references: [room_id])
+
+  @@index([room_id, user_id], map: "anis_question_room_id_user_id_idx")
+  @@map("anis_question")
+}
+
+// One model call (guideline §8.3, red line 11): counts and timings, never the prompt body.
+model AiUsage {
+  ai_usage_id         Int      @id @default(autoincrement())
+  room_id             Int
+  user_id             Int?
+  ai_usage_agent      String
+  ai_usage_profile    String
+  ai_usage_model      String
+  ai_usage_tokens_in  Int      @default(0)
+  ai_usage_tokens_out Int      @default(0)
+  ai_usage_latency_ms Int
+  ai_usage_outcome    String
+  created_at          DateTime @default(now())
+  room                Room     @relation(fields: [room_id], references: [room_id])
+
+  @@index([room_id], map: "ai_usage_room_id_idx")
+  @@map("ai_usage")
 }

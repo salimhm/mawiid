@@ -5,6 +5,7 @@ import {
   EMPTY_BRIEF,
   analyze,
   answer,
+  answerFromServer,
   briefFromServer,
   briefToServer,
   cleanBrief,
@@ -28,6 +29,9 @@ const NUDGE_SHOW_MS = 20000
 const HEARING_MS = 4000
 // The host's edits reach the server after a short pause in typing.
 const BRIEF_SAVE_MS = 800
+// Anis Voice answers within 15 s; past this, the page reads the answer once more, then answers
+// from what it heard.
+const SERVER_ANSWER_MS = 20000
 
 // Point states from GET /anis/brief (room_agenda_item_*) or an anis.items event (key, state, hits).
 const statesFromServer = (items) =>
@@ -168,33 +172,82 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
     setFeed((prev) => [...prev, ...entries].slice(-FEED_MAX))
   }, [])
 
-  // source: 'typed' or 'voice'. The answer comes a moment later, like a reply.
+  // The answer from what this page heard (no server, or the server did not answer in time).
+  const answerLocally = useCallback((text) => {
+    const reply = answer(text, {
+      brief: briefRef.current,
+      analysis: analysisRef.current,
+      transcript: transcriptRef.current,
+      elapsed: getElapsed(),
+    })
+    pushFeed([{
+      id: feedId(),
+      kind: 'answer',
+      text: reply.text,
+      itemIds: reply.items?.map((item) => item.id) || [],
+      quotes: reply.quotes || [],
+      action: reply.action || null,
+      at: getElapsed(),
+    }])
+    setUnseen(true)
+  }, [getElapsed, pushFeed])
+
+  // Questions waiting for Anis Voice: anis_question_uid -> { text, timer }.
+  const pendingRef = useRef(new Map())
+  const showServerAnswer = useCallback((result) => {
+    const pending = pendingRef.current.get(result.anis_question_uid)
+    if (!pending)
+      return
+    clearTimeout(pending.timer)
+    pendingRef.current.delete(result.anis_question_uid)
+    setThinking((n) => Math.max(0, n - 1))
+    pushFeed([{ id: feedId(), kind: 'answer', ...answerFromServer(result, transcriptRef.current), at: getElapsed() }])
+    setUnseen(true)
+  }, [getElapsed, pushFeed])
+  useEffect(() => () => pendingRef.current.forEach((pending) => clearTimeout(pending.timer)), [])
+
+  // source: 'typed' or 'voice'. Anis Voice answers from the whole saved meeting; when it is
+  // not running (503) or does not answer in time, the page answers from what it heard.
   const ask = useCallback((question, source = 'typed') => {
     const text = String(question || '').trim()
     if (!text)
       return
     pushFeed([{ id: feedId(), kind: 'question', text, source, at: getElapsed() }])
     setThinking((n) => n + 1)
-    setTimeout(() => {
+    const fallback = () => {
       setThinking((n) => Math.max(0, n - 1))
-      const reply = answer(text, {
-        brief: briefRef.current,
-        analysis: analysisRef.current,
-        transcript: transcriptRef.current,
-        elapsed: getElapsed(),
+      answerLocally(text)
+    }
+    if (!roomCode) {
+      setTimeout(fallback, 650)
+      return
+    }
+    api.askAnis(roomCode, text)
+      .then((asked) => {
+        const uid = asked.anis_question_uid
+        const timer = setTimeout(async () => {
+          if (!pendingRef.current.has(uid))
+            return
+          try {
+            const latest = await api.getAnisAnswer(roomCode, uid)
+            if (latest.status !== 'pending' && latest.answer) {
+              showServerAnswer({ anis_question_uid: uid, ...latest.answer })
+              return
+            }
+          } catch {
+            // Fall through to the page's own answer.
+          }
+          if (pendingRef.current.delete(uid))
+            fallback()
+        }, SERVER_ANSWER_MS)
+        pendingRef.current.set(uid, { text, timer })
       })
-      pushFeed([{
-        id: feedId(),
-        kind: 'answer',
-        text: reply.text,
-        itemIds: reply.items?.map((item) => item.id) || [],
-        quotes: reply.quotes || [],
-        action: reply.action || null,
-        at: getElapsed(),
-      }])
-      setUnseen(true)
-    }, 650)
-  }, [getElapsed, pushFeed])
+      .catch((error) => {
+        if (error?.code !== 'agents-unavailable')
+          logger.warn('Anis', `Question not sent: ${error?.code || error}`)
+        setTimeout(fallback, 650)
+      })
+  }, [getElapsed, pushFeed, roomCode, answerLocally, showServerAnswer])
 
   // New phrases from the captions. A translation that arrives later replaces the phrase.
   useEffect(() => {
@@ -273,12 +326,19 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
     return () => clearInterval(interval)
   }, [getElapsed, pushFeed, brief.minutes, brief.items.length])
 
-  // The server Clerk (host only): point states it saw in the saved transcript, and its time
-  // alerts. Each kind of alert shows once, whichever of this page or the server is first.
+  // mawiid.anis.v1. Anyone: answers to their own questions. Host: the server Clerk's point
+  // states (from the saved transcript) and time alerts; each kind of alert shows once,
+  // whichever of this page or the server is first.
   useEffect(() => {
-    if (!isHost || !subscribeAnis)
+    if (!subscribeAnis)
       return
     return subscribeAnis((event) => {
+      if (event.type === 'anis.answer') {
+        showServerAnswer(event)
+        return
+      }
+      if (!isHost)
+        return
       if (event.type === 'anis.items') {
         setServerStates(statesFromServer(event.items))
         return
@@ -293,7 +353,7 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
         setUnseen(true)
       }
     })
-  }, [isHost, subscribeAnis, getElapsed, pushFeed])
+  }, [isHost, subscribeAnis, getElapsed, pushFeed, showServerAnswer])
 
   useEffect(() => {
     if (!nudge)

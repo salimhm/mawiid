@@ -20,7 +20,8 @@ const LIMIT = {
     reactionIntervalMs: 250,
     reactionMaxLength: 16,
     payloadMaxBytes: 1024,
-    anisMaxBytes: 4096,
+    // An answer with its citations; LiveKit's reliable limit is 15 KiB.
+    anisMaxBytes: 15 * 1024,
     // Chat text is up to 3,000 characters; LiveKit's reliable limit is 15 KiB.
     messageMaxBytes: 15 * 1024,
 }
@@ -93,6 +94,16 @@ const isAnisItems = (value) =>
     && Array.isArray(value.items)
     && value.items.every((item) => isRecord(item) && typeof item.key === 'string' && ANIS_STATES.includes(item.state))
 
+const isAnisAnswer = (value) =>
+    isRecord(value)
+    && value.type === 'anis.answer'
+    && typeof value.room_uid === 'string'
+    && typeof value.anis_question_uid === 'string'
+    && (value.status === 'answered' || value.status === 'failed')
+    && typeof value.answer === 'string'
+    && Array.isArray(value.span_ids)
+    && Array.isArray(value.not_sure)
+
 export function createRoomSignal(room, { onMessage, onTyping, onReaction, onModeration, onAnis } = {}) {
     const typingTimers = new Map()
     let typingActive = false
@@ -125,7 +136,7 @@ export function createRoomSignal(room, { onMessage, onTyping, onReaction, onMode
             if (participant)
                 return
             const event = parse(payload, LIMIT.anisMaxBytes)
-            if (isAnisAlert(event) || isAnisItems(event))
+            if (isAnisAlert(event) || isAnisItems(event) || isAnisAnswer(event))
                 onAnis?.(event)
             return
         }

@@ -16,6 +16,24 @@ export const controller_anis = new Elysia({ prefix: '/anis' })
     },
     dto_anis.brief_find,
   )
+  .post(
+    '/ask',
+    async (context) => {
+      const { payload, body, database, redis } = context
+
+      return await service_anis.ask(body, payload, database, redis)
+    },
+    dto_anis.ask,
+  )
+  .get(
+    '/ask',
+    async (context) => {
+      const { payload, query, database, redis } = context
+
+      return await service_anis.ask_find(query, payload, database, redis)
+    },
+    dto_anis.ask_find,
+  )
   .put(
     '/brief',
     async (context) => {

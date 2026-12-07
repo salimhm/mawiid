@@ -291,6 +291,11 @@ export const api = {
   getAnisBrief: (room_uid) =>
     apiFetch(`/anis/brief?${new URLSearchParams({ room_uid })}`),
   saveAnisBrief: (body) => apiFetch('/anis/brief', { method: 'PUT', body }),
+  // Anis Voice: the answer comes on mawiid.anis.v1 (anis.answer), or from getAnisAnswer.
+  askAnis: (room_uid, question) =>
+    apiFetch('/anis/ask', { method: 'POST', body: { room_uid, question } }),
+  getAnisAnswer: (room_uid, anis_question_uid) =>
+    apiFetch(`/anis/ask?${new URLSearchParams({ room_uid, anis_question_uid })}`),
   sendMessage: (room_uid, message_client_id, message_text) =>
     apiFetch('/message', {
       method: 'POST',

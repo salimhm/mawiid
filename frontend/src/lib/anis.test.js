@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { analyze, briefFromServer, briefToServer, nudgeFromServer, withServerStates } from './anis'
+import { analyze, answerFromServer, briefFromServer, briefToServer, nudgeFromServer, withServerStates } from './anis'
 import { createRoomSignal, ROOM_TOPIC } from '../services/roomSignal'
 
 const brief = {
@@ -92,5 +92,40 @@ describe('mawiid.anis.v1 in createRoomSignal', () => {
     onData(encode({ type: 'anis.items', room_uid: 'r', items: [{ key: 'p1', state: 'done' }] }), undefined, 0, ROOM_TOPIC.anis)
 
     expect(received).toEqual(['anis.alert', 'anis.items'])
+  })
+})
+
+describe('answerFromServer', () => {
+  it('quotes the cited phrases this page heard, and links the points', () => {
+    const entry = answerFromServer(
+      { answer: 'Yes, costs are fine.', span_ids: ['s1', 'gone'], covered: [{ goal_id: 'p1', span_ids: ['s1'] }], uncovered: [{ goal_id: 'p2' }], not_sure: [] },
+      heard,
+    )
+    expect(entry).toEqual({
+      text: 'Yes, costs are fine.',
+      itemIds: ['p1', 'p2'],
+      quotes: [{ id: 's1', speaker: 'A', at: 10, text: 'The budget review first' }],
+      notSure: [],
+      fromServer: true,
+    })
+  })
+
+  it('no answer: the reason, never a guess', () => {
+    const entry = answerFromServer({ answer: '', span_ids: [], covered: [], uncovered: [], not_sure: [{ point: 'the question', reason: 'Anis took too long.' }] })
+    expect(entry.text).toBe('Anis took too long.')
+    expect(entry.notSure).toEqual([])
+  })
+
+  it('accepts the answer event on the topic', () => {
+    const room = { handlers: {}, on(event, handler) { this.handlers[event] = handler }, off() {}, localParticipant: { publishData: async () => {} } }
+    const received = []
+    createRoomSignal(room, { onAnis: (event) => received.push(event.type) })
+    room.handlers.dataReceived(
+      new TextEncoder().encode(JSON.stringify({ type: 'anis.answer', room_uid: 'r', anis_question_uid: 'q', status: 'answered', answer: 'Yes', span_ids: [], covered: [], uncovered: [], not_sure: [] })),
+      undefined,
+      0,
+      ROOM_TOPIC.anis,
+    )
+    expect(received).toEqual(['anis.answer'])
   })
 })

@@ -13,8 +13,7 @@ function ai_env() {
   return { base_url, model, api_key: process.env.LOCAL_LLM_API_KEY };
 }
 
-function ai_registry_create() {
-  const env = ai_env();
+function ai_registry_create(env: ReturnType<typeof ai_env>) {
   return createProviderRegistry({
     local: createOpenAICompatible({
       name: 'local',
@@ -25,12 +24,15 @@ function ai_registry_create() {
   });
 }
 
-// Built on first use, so the HTTP backend can import this module without LOCAL_LLM_* set.
-let ai_registry: ReturnType<typeof ai_registry_create> | null = null;
+// Built on first use, so the HTTP backend can import this module without LOCAL_LLM_* set,
+// and built again if the address or key changes.
+let ai_registry: { key: string; registry: ReturnType<typeof ai_registry_create> } | null = null;
 
 export function ai_model() {
-  ai_registry ??= ai_registry_create();
-  return ai_registry.languageModel(`local:${ai_env().model}`);
+  const env = ai_env();
+  const key = `${env.base_url}\n${env.api_key ?? ''}`;
+  if (ai_registry?.key !== key) ai_registry = { key, registry: ai_registry_create(env) };
+  return ai_registry.registry.languageModel(`local:${env.model}`);
 }
 
 export function ai_model_id() {

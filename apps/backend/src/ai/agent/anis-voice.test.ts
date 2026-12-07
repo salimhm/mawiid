@@ -1,0 +1,176 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test'
+import type { RedisClient } from 'bun'
+import type { create_database_client } from '@db/client.db'
+import type { Room } from '@db/generated/tenant/client.ts'
+import { create_test_redis, create_test_vault } from '@db/test-vault.db'
+import { MockLanguageModelV3 } from 'ai/test'
+import { service_room_route } from '@module/main/participants/room-route.service'
+import { anis_voice_answer } from '@agent/anis-voice.run.ai'
+
+// A stand-in for vLLM's OpenAI-compatible API: first a tool call, then the answer as JSON.
+type fake_request = { model: string; messages: { role: string }[]; tools?: { function: { name: string } }[]; response_format?: { type: string } }
+const requests: fake_request[] = []
+let final_answer: Record<string, unknown> = {}
+const fake_key = 'test-key'
+let server: ReturnType<typeof Bun.serve>
+
+beforeAll(() => {
+  server = Bun.serve({
+    port: 0,
+    async fetch(request) {
+      if (request.headers.get('authorization') !== `Bearer ${fake_key}`) return new Response('no', { status: 401 })
+      const body = (await request.json()) as fake_request
+      requests.push(body)
+      const has_tool_result = body.messages.some((message) => message.role === 'tool')
+      const message = has_tool_result
+        ? { role: 'assistant', content: JSON.stringify(final_answer) }
+        : {
+            role: 'assistant',
+            content: null,
+            tool_calls: [{ id: 'call_1', type: 'function', function: { name: 'meeting_search_transcript', arguments: '{"query":"budget"}' } }],
+          }
+      return Response.json({
+        id: 'x',
+        object: 'chat.completion',
+        created: 0,
+        model: body.model,
+        choices: [{ index: 0, message, finish_reason: has_tool_result ? 'stop' : 'tool_calls' }],
+        usage: { prompt_tokens: 120, completion_tokens: 30, total_tokens: 150 },
+      })
+    },
+  })
+  process.env.LOCAL_LLM_BASE_URL = `http://127.0.0.1:${server.port}/v1`
+  process.env.LOCAL_LLM_API_KEY = fake_key
+  process.env.LOCAL_LLM_MODEL = 'qwen3-30b-a3b'
+})
+
+afterAll(() => {
+  server.stop(true)
+  route_find.mockRestore()
+})
+
+const route_find = spyOn(service_room_route, 'find')
+const room_uid = '00000000-0000-4000-8000-000000000007'
+const database = { main_db: { user: { findMany: mock(async () => []) } } } as unknown as ReturnType<typeof create_database_client>
+let fixture: Awaited<ReturnType<typeof create_test_vault>>
+let room: Room
+let redis: ReturnType<typeof create_test_redis>
+
+async function question(text = 'Did we cover the budget?') {
+  const uid = crypto.randomUUID()
+  await fixture.vault.anisQuestion.create({ data: { anis_question_uid: uid, room_id: room.room_id, user_id: 2, anis_question_text: text } })
+  return uid
+}
+
+beforeEach(async () => {
+  requests.length = 0
+  fixture = await create_test_vault()
+  redis = create_test_redis()
+  room = await fixture.vault.room.create({
+    data: { room_uid, room_title: 'Plan', room_type: 'group', room_status: 'live', room_visibility: 'private', room_max_participants: 10, user_id: 1, room_started_at: new Date() },
+  })
+  await fixture.vault.roomBrief.create({ data: { room_id: room.room_id, user_id: 1, room_brief_goal: '', room_brief_minutes: 30 } })
+  await fixture.vault.roomAgendaItem.create({
+    data: { room_id: room.room_id, room_agenda_item_key: 'p1', room_agenda_item_title: 'Budget review', room_agenda_item_position: 0, room_agenda_item_covered_span_ids: [] },
+  })
+  await fixture.vault.transcript.create({
+    data: { room_id: room.room_id, user_id: 1, transcript_segment_id: 'SG_1', transcript_language: 'en-US', transcript_text: 'The budget review is done, costs are fine.', transcript_started_ms: 0, transcript_ended_ms: 900 },
+  })
+  route_find.mockResolvedValue(fixture.vault as never)
+  final_answer = {
+    answer: 'Yes, the budget was reviewed: costs are fine.',
+    span_ids: ['SG_1', 'SG_999'],
+    covered: [{ goal_id: 'p1', span_ids: ['SG_1'] }],
+    uncovered: [],
+    not_sure: [],
+  }
+})
+
+afterEach(async () => {
+  await fixture.close()
+})
+
+const send = () => redis.redis as unknown as RedisClient
+
+describe('Anis Voice through the local OpenAI-compatible server', () => {
+  test('calls its tools, answers in the schema, and the Citation Check drops the invented span', async () => {
+    const uid = await question()
+
+    const outcome = await anis_voice_answer(room_uid, uid, database, send())
+
+    expect(outcome).toEqual({
+      room_uid,
+      anis_question_uid: uid,
+      user_id: 2,
+      status: 'answered',
+      answer: {
+        answer: 'Yes, the budget was reviewed: costs are fine.',
+        span_ids: ['SG_1'],
+        covered: [{ goal_id: 'p1', span_ids: ['SG_1'] }],
+        uncovered: [],
+        not_sure: [],
+      },
+    })
+
+    // The model saw the anis_voice tools only, and the final answer was schema-forced.
+    expect(requests[0]!.model).toBe('qwen3-30b-a3b')
+    expect(requests[0]!.tools!.map((tool) => tool.function.name).sort()).toEqual(
+      ['meeting_get_agenda', 'meeting_get_briefing', 'meeting_get_clock', 'meeting_get_goals', 'meeting_get_roster', 'meeting_search_transcript'].sort(),
+    )
+    expect(requests.every((request) => request.response_format?.type === 'json_schema')).toBe(true)
+
+    const saved = await fixture.vault.anisQuestion.findFirst({ where: { anis_question_uid: uid } })
+    expect(saved?.anis_question_status).toBe('answered')
+    const usage = await fixture.vault.aiUsage.findFirst()
+    expect(usage).toMatchObject({ ai_usage_agent: 'anis', ai_usage_profile: 'anis_voice', ai_usage_model: 'qwen3-30b-a3b', ai_usage_outcome: 'answered', user_id: 2 })
+    expect(usage!.ai_usage_tokens_in).toBeGreaterThan(0)
+    // Red line 11: neither the usage row nor the audit holds the question or the answer.
+    const audits = await fixture.vault.audit.findMany()
+    expect(audits.map((audit) => audit.audit_action).sort()).toEqual(['ai.tool.call', 'anis.answer'])
+    const anis_audit = audits.find((audit) => audit.audit_action === 'anis.answer')!
+    expect(anis_audit.audit_metadata).toMatchObject({ outcome: 'answered', dropped: 1 })
+    expect(JSON.stringify([usage, audits])).not.toContain('budget')
+  })
+
+  test('answers a question once', async () => {
+    const uid = await question()
+    await anis_voice_answer(room_uid, uid, database, send())
+    expect(await anis_voice_answer(room_uid, uid, database, send())).toBeNull()
+    expect(await anis_voice_answer(room_uid, crypto.randomUUID(), database, send())).toBeNull()
+  })
+})
+
+describe('Anis Voice when the model fails', () => {
+  test('a timeout gives not_sure with the reason, never a guess', async () => {
+    const uid = await question()
+    const slow = new MockLanguageModelV3({
+      doGenerate: async (options: { abortSignal?: AbortSignal }) =>
+        await new Promise((_resolve, reject) => options.abortSignal?.addEventListener('abort', () => reject(options.abortSignal!.reason))),
+    } as never)
+
+    const outcome = await anis_voice_answer(room_uid, uid, database, send(), { model: slow, model_id: 'test', timeout_ms: 50 })
+
+    expect(outcome?.status).toBe('failed')
+    expect(outcome?.answer).toEqual({
+      answer: '',
+      span_ids: [],
+      covered: [],
+      uncovered: [],
+      not_sure: [{ point: 'the question', reason: 'Anis took too long to answer. Ask again in a moment.' }],
+    })
+    expect((await fixture.vault.aiUsage.findFirst())?.ai_usage_outcome).toBe('timeout')
+  })
+
+  test('an answer outside the schema is not used', async () => {
+    const uid = await question()
+    final_answer = { answer: 'Yes', certification: true }
+
+    const outcome = await anis_voice_answer(room_uid, uid, database, send())
+
+    expect(outcome?.status).toBe('failed')
+    expect(outcome?.answer.not_sure).toEqual([{ point: 'the question', reason: 'Anis could not give an answer in the expected form.' }])
+    expect((await fixture.vault.aiUsage.findFirst())?.ai_usage_outcome).toBe('invalid')
+    // One retry, then not_sure: two rounds of tool call and answer.
+    expect(requests.length).toBeLessThanOrEqual(4)
+  })
+})

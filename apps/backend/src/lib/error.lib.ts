@@ -31,6 +31,7 @@ export const lib_error = {
   livekit_unavailable: { status: 503, code: 'livekit-unavailable' },
   vault_unavailable: { status: 503, code: 'vault-unavailable' },
   llm_not_configured: { status: 503, code: 'llm-not-configured' },
+  agents_unavailable: { status: 503, code: 'agents-unavailable' },
 }
 
 export type lib_error_value = (typeof lib_error)[keyof typeof lib_error]

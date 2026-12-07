@@ -4,7 +4,7 @@ import type { create_database_client } from '@db/client.db'
 import type { Room, RoomMember } from '@db/generated/tenant/client.ts'
 import { create_test_redis, create_test_vault } from '@db/test-vault.db'
 import { lib_error } from '@lib/error.lib'
-import { lib_room_stream_active_key } from '@lib/room-stream.lib'
+import { lib_agents_alive_key, lib_room_stream_active_key } from '@lib/room-stream.lib'
 import { service_room } from '@module/main/participants/room.service'
 import { service_anis } from '@module/tenant/anis/anis.service'
 
@@ -160,5 +160,53 @@ describe('service_anis.brief_find', () => {
     await service_anis.brief_update({ room_uid, room_brief_minutes: 30, items: [item('p1', 'Budget')] }, host, database, send)
     const found = await service_anis.brief_find({ room_uid }, member_payload, database, send)
     expect(found.data?.items.map((entry) => entry.room_agenda_item_title)).toEqual(['Budget'])
+  })
+})
+
+describe('service_anis.ask', () => {
+  const send = () => redis.redis as unknown as RedisClient
+  const alive = () => redis.redis.send('SET', [lib_agents_alive_key, 'agents-1'])
+
+  test('saves the question and queues its id on the room stream, not its text', async () => {
+    await alive()
+    const result = await service_anis.ask({ room_uid, question: '  Did we cover the budget? ' }, member_payload, database, send())
+
+    expect(result.data).toMatchObject({ status: 'pending', answer: null })
+    const saved = await fixture.vault.anisQuestion.findFirst({ where: { anis_question_uid: result.data.anis_question_uid } })
+    expect(saved).toMatchObject({ user_id: 2, anis_question_text: 'Did we cover the budget?', anis_question_status: 'pending' })
+    const xadd = redis.calls.find(([command]) => command === 'XADD')!
+    expect(xadd[1][0]).toBe(`room:${room_uid}:events`)
+    expect(xadd[1][6]).toBe('anis.question')
+    expect(JSON.parse(xadd[1][8]!)).toEqual({ room_uid, anis_question_uid: result.data.anis_question_uid, user_id: 2 })
+    expect(xadd[1].join(' ')).not.toContain('budget')
+  })
+
+  test('503 at once when Anis Voice is not running', async () => {
+    await expect(service_anis.ask({ room_uid, question: 'Time left?' }, member_payload, database, send())).rejects.toBe(lib_error.agents_unavailable)
+  })
+
+  test('one question every few seconds per person', async () => {
+    await alive()
+    await service_anis.ask({ room_uid, question: 'Time left?' }, member_payload, database, send())
+    await expect(service_anis.ask({ room_uid, question: 'And now?' }, member_payload, database, send())).rejects.toBe(lib_error.too_many_requests)
+    await service_anis.ask({ room_uid, question: 'Time left?' }, host, database, send())
+  })
+
+  test('refused once the room is closed', async () => {
+    await alive()
+    await fixture.vault.room.update({ where: { room_id: room.room_id }, data: { room_status: 'closed', room_closed_at: new Date() } })
+    await expect(service_anis.ask({ room_uid, question: 'Time left?' }, member_payload, database, send())).rejects.toBe(lib_error.room_closed)
+  })
+
+  test('only the asker reads the answer', async () => {
+    await alive()
+    const asked = await service_anis.ask({ room_uid, question: 'Time left?' }, member_payload, database, send())
+    const uid = asked.data.anis_question_uid
+    const answer = { answer: 'Four minutes.', span_ids: [], covered: [], uncovered: [], not_sure: [] }
+    await fixture.vault.anisQuestion.updateMany({ where: { anis_question_uid: uid }, data: { anis_question_status: 'answered', anis_question_answer: answer, answered_at: new Date() } })
+
+    const found = await service_anis.ask_find({ room_uid, anis_question_uid: uid }, member_payload, database, send())
+    expect(found.data).toMatchObject({ status: 'answered', answer })
+    await expect(service_anis.ask_find({ room_uid, anis_question_uid: uid }, host, database, send())).rejects.toBe(lib_error.not_found)
   })
 })

@@ -1,10 +1,11 @@
 import type { RedisClient } from 'bun'
 import type { Static } from 'elysia'
 import type { create_database_client } from '@db/client.db'
-import type { AnisAlert, RoomAgendaItem, RoomBrief } from '@db/generated/tenant/client.ts'
+import type { AnisAlert, AnisQuestion, RoomAgendaItem, RoomBrief } from '@db/generated/tenant/client.ts'
 import type { lib_dto_payload } from '@lib/dto.lib'
 import { lib_error } from '@lib/error.lib'
-import { lib_room_stream_activate } from '@lib/room-stream.lib'
+import { lib_agents_alive_key, lib_room_stream_activate, lib_room_stream_append } from '@lib/room-stream.lib'
+import { room_stream_event, type type_anis_answer } from '@contracts/room'
 import { service_audit } from '@module/main/participants/audit.service'
 import { service_room, type room_vault } from '@module/main/participants/room.service'
 import { service_vault_migration } from '@module/main/vault/vault-migration.service'
@@ -16,7 +17,67 @@ function anis_span_ids(value: unknown): string[] {
   return Array.isArray(value) ? value.map(String) : []
 }
 
+// One question at a time per person: the model is shared by every meeting (guideline §5.5).
+const anis_ask_interval_ms = 3000
+
 export const service_anis = {
+  question_view(question: AnisQuestion) {
+    return {
+      anis_question_uid: question.anis_question_uid,
+      status: question.anis_question_status,
+      answer: (question.anis_question_answer as type_anis_answer | null) ?? null,
+      created_at: question.created_at,
+      answered_at: question.answered_at,
+    }
+  },
+
+  async ask(
+    body: Static<typeof dto_anis.ask.body>,
+    payload: lib_dto_payload,
+    database: ReturnType<typeof create_database_client>,
+    redis: RedisClient,
+  ): Promise<Static<(typeof dto_anis.ask.response)[200]>> {
+    const { vault, room } = await service_room.authorize(body.room_uid, payload, database, redis)
+    if (room.room_status === 'closed') throw lib_error.room_closed
+    if (!(await redis.exists(lib_agents_alive_key))) throw lib_error.agents_unavailable
+    const fresh = await redis.send('SET', [`anis:ask:${room.room_uid}:${payload.user_id}`, '1', 'PX', String(anis_ask_interval_ms), 'NX'])
+    if (!fresh) throw lib_error.too_many_requests
+
+    const question = await service_vault_migration.run(room.room_uid, database, () =>
+      vault.anisQuestion.create({
+        data: {
+          anis_question_uid: crypto.randomUUID(),
+          room_id: room.room_id,
+          user_id: payload.user_id,
+          anis_question_text: body.question.trim(),
+        },
+      }),
+    )
+    // Ids only on the stream: the question text stays in the vault.
+    await lib_room_stream_append(redis, room.room_uid, [
+      {
+        type: room_stream_event.anis_question,
+        data: { room_uid: room.room_uid, anis_question_uid: question.anis_question_uid, user_id: payload.user_id },
+      },
+    ])
+    return { data: service_anis.question_view(question) }
+  },
+
+  async ask_find(
+    query: Static<typeof dto_anis.ask_find.query>,
+    payload: lib_dto_payload,
+    database: ReturnType<typeof create_database_client>,
+    redis: RedisClient,
+  ): Promise<Static<(typeof dto_anis.ask_find.response)[200]>> {
+    const { vault, room } = await service_room.authorize(query.room_uid, payload, database, redis)
+    const question = await service_vault_migration.run(room.room_uid, database, () =>
+      vault.anisQuestion.findFirst({ where: { anis_question_uid: query.anis_question_uid, room_id: room.room_id } }),
+    )
+    // Answers go to the asker only.
+    if (!question || question.user_id !== payload.user_id) throw lib_error.not_found
+    return { data: service_anis.question_view(question) }
+  },
+
   view(room_uid: string, brief: RoomBrief, items: RoomAgendaItem[], alerts: AnisAlert[] = []): NonNullable<anis_brief_view> {
     return {
       room_uid,

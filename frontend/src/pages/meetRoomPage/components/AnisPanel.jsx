@@ -172,6 +172,11 @@ function FeedEntry({ entry, itemsById, onEditBrief }) {
           </ul>
         )}
         {entry.quotes?.map((quote, index) => <Quote key={quote.id || index} quote={quote} />)}
+        {entry.notSure?.length > 0 && (
+          <ul className='flex flex-col gap-0.5 font-inter text-[11px] leading-snug text-white/45'>
+            {entry.notSure.map((reason, index) => <li key={index}>Not sure: {reason}</li>)}
+          </ul>
+        )}
         {entry.action === 'brief' && (
           <button type='button' onClick={onEditBrief} className='self-start h-8 px-3.5 rounded-full bg-white text-black font-montserrat text-[11px] font-semibold cursor-pointer hover:bg-white/90'>
             Write the agenda

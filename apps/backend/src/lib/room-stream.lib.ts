@@ -1,6 +1,7 @@
 import type { RedisClient } from 'bun';
 import {
   room_stream_event,
+  type type_room_stream_anis_question,
   type type_room_stream_room_closed,
   type type_room_stream_transcript_segment,
 } from '@contracts/room';
@@ -23,7 +24,8 @@ export async function lib_room_stream_activate(redis: RedisClient, room_uid: str
 
 type room_stream_entry =
   | { type: typeof room_stream_event.transcript_segment; data: type_room_stream_transcript_segment }
-  | { type: typeof room_stream_event.room_closed; data: type_room_stream_room_closed };
+  | { type: typeof room_stream_event.room_closed; data: type_room_stream_room_closed }
+  | { type: typeof room_stream_event.anis_question; data: type_room_stream_anis_question };
 
 // Appends events in order. Errors are thrown, so the caller can fail the request and the
 // sender retries (the transcript save is idempotent; consumers dedupe).
@@ -56,3 +58,8 @@ export function lib_room_transcript_sealed_at(room_closed_at: Date) {
   const grace_ms = Number(process.env.ROOM_TRANSCRIPT_GRACE_MS) || 15_000;
   return new Date(room_closed_at.getTime() + grace_ms);
 }
+
+// Set by the agents service while Anis Voice runs. Long enough to cover one batch of model
+// calls (3 × 15 s); without it, POST /anis/ask answers 503 at once instead of a silent wait.
+export const lib_agents_alive_key = 'agents:voice:alive';
+export const lib_agents_alive_ttl_seconds = 60;

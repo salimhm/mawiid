@@ -197,6 +197,25 @@ export function nudgeFromServer(alert) {
   }
 }
 
+// Anis Voice's answer (anis.answer, or GET /anis/ask) as a feed entry. Cited phrases this page
+// heard become quotes; points it names become item links. Without an answer, the reasons.
+export function answerFromServer(result, transcript = []) {
+  const heard = new Map(transcript.map((segment) => [segment.id, segment]))
+  const quotes = (result.span_ids || [])
+    .map((id) => heard.get(id))
+    .filter(Boolean)
+    .slice(-3)
+    .map((segment) => ({ id: segment.id, speaker: segment.speaker, at: segment.at, text: quoteOf(segment.text, []) }))
+  const notSure = (result.not_sure || []).map((entry) => entry.reason).filter(Boolean)
+  return {
+    text: result.answer || notSure[0] || "I'm not sure, and I won't guess.",
+    itemIds: [...(result.covered || []), ...(result.uncovered || [])].map((entry) => entry.goal_id),
+    quotes,
+    notSure: result.answer ? notSure : notSure.slice(1),
+    fromServer: true,
+  }
+}
+
 export function formatClock(seconds) {
   const s = Math.max(0, Math.floor(seconds || 0))
   const pad = (n) => String(n).padStart(2, '0')

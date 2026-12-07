@@ -42,7 +42,47 @@ const dto_anis_brief_item_body = t.Object({
   room_agenda_item_critical: t.Optional(t.Boolean()),
 })
 
+export const dto_schema_anis_answer = t.Object({
+  answer: t.String(),
+  span_ids: t.Array(t.String()),
+  covered: t.Array(t.Object({ goal_id: t.String(), span_ids: t.Array(t.String()) })),
+  uncovered: t.Array(t.Object({ goal_id: t.String(), title: t.String(), evidence: t.String() })),
+  not_sure: t.Array(t.Object({ point: t.String(), reason: t.String() })),
+})
+
+export const dto_schema_anis_question = t.Object({
+  anis_question_uid: t.String(),
+  status: t.String({ description: '`pending`, `answered` or `failed` (not_sure, with the reason).' }),
+  answer: t.Nullable(dto_schema_anis_answer),
+  created_at: t.Date(),
+  answered_at: t.Nullable(t.Date()),
+})
+
 export const dto_anis = {
+  ask: {
+    detail: {
+      tags: ['Anis'],
+      summary: 'Ask Anis a question about the meeting (room members)',
+      description:
+        'Saves the question and queues it for Anis Voice in the agents service. The answer comes to the asker only on `mawiid.anis.v1` (`anis.answer`), and from `GET /anis/ask`. 503 `agents-unavailable` when Anis Voice is not running: the panel then answers from what it heard.',
+    },
+    body: t.Object({
+      room_uid: t.String({ format: 'uuid' }),
+      question: t.String({ minLength: 2, maxLength: 500 }),
+    }),
+    response: { 200: t.Object({ data: dto_schema_anis_question }) },
+  },
+
+  ask_find: {
+    detail: {
+      tags: ['Anis'],
+      summary: 'Read the answer to one of your questions',
+      description: 'Only the person who asked can read it.',
+    },
+    query: t.Object({ room_uid: t.String({ format: 'uuid' }), anis_question_uid: t.String({ format: 'uuid' }) }),
+    response: { 200: t.Object({ data: dto_schema_anis_question }) },
+  },
+
   brief_update: {
     detail: {
       tags: ['Anis'],

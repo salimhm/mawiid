@@ -63,5 +63,10 @@ export function create_test_redis() {
         return 'OK'
     }
   }
-  return { redis: { send, del: async (key: string) => Number(strings.delete(key)) }, strings, sets, calls }
+  return {
+    redis: { send, del: async (key: string) => Number(strings.delete(key)), exists: async (key: string) => strings.has(key) },
+    strings,
+    sets,
+    calls,
+  }
 }
