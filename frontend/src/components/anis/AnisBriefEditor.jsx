@@ -1,17 +1,17 @@
 import { useRef, useState } from 'react'
 import { BiFlag, BiSolidFlag, BiX, BiPlus } from 'react-icons/bi'
-import { ATLAS_DURATIONS, ATLAS_MAX_ITEMS, newItemId } from '../../lib/atlas'
+import { ANIS_DURATIONS, ANIS_MAX_ITEMS, newItemId } from '../../lib/anis'
 
 const FIELD = 'w-full h-10 rounded-[12px] bg-white/[0.06] border border-transparent px-3 font-inter text-[13px] text-white placeholder:text-white/35 outline-none focus:border-white/25 focus:bg-white/[0.08] transition-colors'
 const LABEL = 'font-montserrat text-[11px] font-semibold uppercase tracking-[0.08em] text-white/45'
 
-// The brief Atlas works from: what the meeting is for, how long it should take and the
-// points to get through. Points flagged critical are the ones Atlas warns about.
-export default function AtlasBriefEditor({ value, onChange, autoFocus = false }) {
+// The brief Anis works from: what the meeting is for, how long it should take and the
+// points to get through. Points flagged critical are the ones Anis warns about.
+export default function AnisBriefEditor({ value, onChange, autoFocus = false }) {
   const [draft, setDraft] = useState('')
   const addRef = useRef(null)
   const items = value.items || []
-  const full = items.length >= ATLAS_MAX_ITEMS
+  const full = items.length >= ANIS_MAX_ITEMS
 
   const update = (patch) => onChange({ ...value, ...patch })
   const updateItem = (id, patch) => update({ items: items.map((item) => (item.id === id ? { ...item, ...patch } : item)) })
@@ -40,9 +40,9 @@ export default function AtlasBriefEditor({ value, onChange, autoFocus = false })
       </label>
 
       <div className='flex flex-col gap-2'>
-        <span className={LABEL} id='atlas-length-label'>Length</span>
-        <div role='radiogroup' aria-labelledby='atlas-length-label' className='grid grid-cols-5 gap-1 p-1 rounded-full bg-white/[0.06]'>
-          {ATLAS_DURATIONS.map((minutes) => (
+        <span className={LABEL} id='anis-length-label'>Length</span>
+        <div role='radiogroup' aria-labelledby='anis-length-label' className='grid grid-cols-5 gap-1 p-1 rounded-full bg-white/[0.06]'>
+          {ANIS_DURATIONS.map((minutes) => (
             <button
               key={minutes}
               type='button'
@@ -81,7 +81,7 @@ export default function AtlasBriefEditor({ value, onChange, autoFocus = false })
                   type='button'
                   aria-pressed={item.critical}
                   aria-label={`Critical: ${item.title}`}
-                  title={item.critical ? 'Critical: Atlas will warn you' : 'Mark as critical'}
+                  title={item.critical ? 'Critical: Anis will warn you' : 'Mark as critical'}
                   onClick={() => updateItem(item.id, { critical: !item.critical })}
                   className={`shrink-0 w-9 h-9 grid place-items-center rounded-full transition-colors cursor-pointer ${item.critical ? 'text-primary-red_accent bg-primary-red_accent/10' : 'text-white/35 hover:text-white hover:bg-white/[0.08]'}`}
                 >

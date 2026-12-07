@@ -7,9 +7,9 @@ import * as icons from '../../assets/icons'
 import ControlsButtons from '../../components/controlButtons'
 import DeviceSelect from './components/DeviceSelect'
 import { useMediaDevices } from './hooks/useMediaDevices'
-import AtlasMark from '../../components/atlas/AtlasMark'
-import AtlasBriefDialog from '../../components/atlas/AtlasBriefDialog'
-import { EMPTY_BRIEF, cleanBrief, loadBrief, saveBrief } from '../../lib/atlas'
+import AnisMark from '../../components/anis/AnisMark'
+import AnisBriefDialog from '../../components/anis/AnisBriefDialog'
+import { EMPTY_BRIEF, cleanBrief, loadBrief, saveBrief } from '../../lib/anis'
 
 export default function WelcomingPage() {
     const location = useLocation()
@@ -18,8 +18,8 @@ export default function WelcomingPage() {
     const [creating, setCreating] = useState(false)
     const { user } = useAuth()
     const isCreator = useMemo(() => location.state?.isCreator === true, [location.state])
-    // The brief for Atlas, the meeting copilot. A known meeting may already have one.
-    const [atlasBrief, setAtlasBrief] = useState(() => (!isCreator && location.state?.roomCode && loadBrief(location.state.roomCode)) || EMPTY_BRIEF)
+    // The brief for Anis, the meeting copilot. A known meeting may already have one.
+    const [anisBrief, setAnisBrief] = useState(() => (!isCreator && location.state?.roomCode && loadBrief(location.state.roomCode)) || EMPTY_BRIEF)
     const [briefOpen, setBriefOpen] = useState(false)
 
     const {
@@ -67,7 +67,7 @@ export default function WelcomingPage() {
                             : errorMessage(err),
                     }
                 )
-                navigate(`/meet/${room.room_uid}`, { state: { mediaState: meetingMediaState, atlasBrief } })
+                navigate(`/meet/${room.room_uid}`, { state: { mediaState: meetingMediaState, anisBrief } })
             } catch (err) {
                 setActionError(err instanceof ApiError && err.code === 'forbidden'
                     ? 'Your account is not allowed to create a mawiid. Join an existing one with its code.'
@@ -85,9 +85,9 @@ export default function WelcomingPage() {
             return
         }
 
-        if (atlasBrief.items.length)
-            saveBrief(joinedRoomCode, atlasBrief)
-        navigate(`/meet/${joinedRoomCode}`, { state: { mediaState: meetingMediaState, atlasBrief } })
+        if (anisBrief.items.length)
+            saveBrief(joinedRoomCode, anisBrief)
+        navigate(`/meet/${joinedRoomCode}`, { state: { mediaState: meetingMediaState, anisBrief } })
     }
 
     return (
@@ -126,29 +126,29 @@ export default function WelcomingPage() {
                         onClick={() => setBriefOpen(true)}
                         className='mt-4 w-full sm:w-[250px] flex items-center gap-3 rounded-[20px] border border-white/15 hover:border-white/30 hover:bg-white/[0.04] px-4 py-3 text-left transition-colors cursor-pointer'
                     >
-                        <AtlasMark size={30} />
+                        <AnisMark size={30} />
                         <span className='flex-1 min-w-0'>
                             <span className='block font-montserrat text-[13px] font-semibold text-white'>
-                                {atlasBrief.items.length ? 'Atlas is briefed' : 'Brief Atlas'}
+                                {anisBrief.items.length ? 'Anis is briefed' : 'Brief Anis'}
                             </span>
                             <span className='block font-inter text-[11px] text-white/45 truncate'>
-                                {atlasBrief.items.length
-                                    ? `${atlasBrief.items.length} point${atlasBrief.items.length > 1 ? 's' : ''} · ${atlasBrief.minutes} min${atlasBrief.items.some((item) => item.critical) ? ` · ${atlasBrief.items.filter((item) => item.critical).length} critical` : ''}`
+                                {anisBrief.items.length
+                                    ? `${anisBrief.items.length} point${anisBrief.items.length > 1 ? 's' : ''} · ${anisBrief.minutes} min${anisBrief.items.some((item) => item.critical) ? ` · ${anisBrief.items.filter((item) => item.critical).length} critical` : ''}`
                                     : 'Optional · your live meeting copilot'}
                             </span>
                         </span>
-                        <span className='font-montserrat text-[11px] font-semibold text-white/50'>{atlasBrief.items.length ? 'Edit' : 'Add'}</span>
+                        <span className='font-montserrat text-[11px] font-semibold text-white/50'>{anisBrief.items.length ? 'Edit' : 'Add'}</span>
                     </button>
                     {mediaError && <p className='mt-4 text-red-400 text-sm'>{mediaError}</p>}
                     {actionError && <p className='mt-2 text-red-400 text-sm'>{actionError}</p>}
                 </div>
             </div>
             {briefOpen && (
-                <AtlasBriefDialog
-                    value={atlasBrief}
+                <AnisBriefDialog
+                    value={anisBrief}
                     onClose={() => setBriefOpen(false)}
                     onSave={(brief) => {
-                        setAtlasBrief(cleanBrief(brief))
+                        setAnisBrief(cleanBrief(brief))
                         setBriefOpen(false)
                     }}
                 />

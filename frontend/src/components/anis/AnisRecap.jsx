@@ -1,15 +1,15 @@
 import { useState } from 'react'
 import { BiCheck, BiSolidFlag } from 'react-icons/bi'
-import AtlasMark from './AtlasMark'
-import { analyze, formatClock, loadBrief, loadMemory, recapText } from '../../lib/atlas'
+import AnisMark from './AnisMark'
+import { analyze, formatClock, loadBrief, loadMemory, recapText } from '../../lib/anis'
 import { copyText } from '../../lib/utils'
 import { notify } from '../../services/notifications'
 
 const STATE_TEXT = { covered: 'Covered', touched: 'Only mentioned', open: 'Missed' }
 
-// What Atlas made of the meeting: each point of the brief, covered or missed, with the
+// What Anis made of the meeting: each point of the brief, covered or missed, with the
 // last thing said about it. Shown only when there was a brief.
-export default function AtlasRecap({ roomCode }) {
+export default function AnisRecap({ roomCode }) {
   const [data] = useState(() => {
     if (!roomCode)
       return null
@@ -37,11 +37,11 @@ export default function AtlasRecap({ roomCode }) {
   }
 
   return (
-    <section aria-labelledby='atlas-recap-title' className='w-full mt-10 rounded-[20px] border border-white/10 bg-white/[0.02] p-4 sm:p-5 text-left'>
+    <section aria-labelledby='anis-recap-title' className='w-full mt-10 rounded-[20px] border border-white/10 bg-white/[0.02] p-4 sm:p-5 text-left'>
       <div className='flex items-center gap-3'>
-        <AtlasMark size={32} />
+        <AnisMark size={32} />
         <div className='flex-1 min-w-0'>
-          <h2 id='atlas-recap-title' className='font-montserrat text-[14px] font-semibold text-white'>Atlas recap</h2>
+          <h2 id='anis-recap-title' className='font-montserrat text-[14px] font-semibold text-white'>Anis recap</h2>
           <p className='font-inter text-[12px] text-white/45'>
             {analysis.covered.length} of {analysis.items.length} points covered
             {elapsed ? ` · ${formatClock(elapsed)}${brief.minutes ? ` of ${brief.minutes} min` : ''}` : ''}

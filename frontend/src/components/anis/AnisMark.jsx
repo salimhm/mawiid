@@ -1,4 +1,4 @@
-// Atlas's face: the five bars of the Mawiid wave in a circle. They move while Atlas hears
+// Anis's face: the five bars of the Mawiid wave in a circle. They move while Anis hears
 // the meeting, rest when it is quiet, and fade when it cannot listen.
 const BARS = [
   { h: 8.9, lift: 0 },
@@ -9,15 +9,15 @@ const BARS = [
 ]
 const BOTTOM = 16.45
 
-export default function AtlasMark({ size = 24, live = false, muted = false, alert = false, className = '' }) {
+export default function AnisMark({ size = 24, live = false, muted = false, alert = false, className = '' }) {
   return (
     <span className={`relative inline-flex shrink-0 ${className}`} style={{ width: size, height: size }} aria-hidden='true'>
-      <svg viewBox='0 0 24 24' width={size} height={size} className={live ? 'atlas-live' : ''}>
+      <svg viewBox='0 0 24 24' width={size} height={size} className={live ? 'anis-live' : ''}>
         <circle cx='12' cy='12' r='12' className={muted ? 'fill-secondary-light_gray' : 'fill-primary-blue_accent'} />
         {BARS.map((bar, index) => (
           <rect
             key={index}
-            className='atlas-bar'
+            className='anis-bar'
             style={{ animationDelay: `${index * 0.12}s` }}
             x={12 - 2 * 3.2 + index * 3.2 - 0.9}
             y={BOTTOM - bar.lift - bar.h}

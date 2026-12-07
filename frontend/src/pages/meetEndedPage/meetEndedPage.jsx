@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { api, ApiError, errorMessage } from '../../services/api'
 import { notify } from '../../services/notifications'
 import dark_logo from '../../assets/logo/mawiid_logo_dark_header.png'
-import AtlasRecap from '../../components/atlas/AtlasRecap'
+import AnisRecap from '../../components/anis/AnisRecap'
 
 const RATING_LABELS = {
   1: 'Poor',
@@ -268,7 +268,7 @@ export default function MeetEndedPage() {
             </button>
           </div>
 
-          <AtlasRecap roomCode={roomCode} />
+          <AnisRecap roomCode={roomCode} />
         </div>
       </main>
     </div>

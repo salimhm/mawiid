@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { BiCheck, BiSolidFlag, BiMicrophone, BiChevronDown, BiPencil, BiUpArrowAlt } from 'react-icons/bi'
-import AtlasMark from '../../../components/atlas/AtlasMark'
-import AtlasBriefEditor from '../../../components/atlas/AtlasBriefEditor'
-import { formatClock } from '../../../lib/atlas'
+import AnisMark from '../../../components/anis/AnisMark'
+import AnisBriefEditor from '../../../components/anis/AnisBriefEditor'
+import { formatClock } from '../../../lib/anis'
 
 const SUGGESTIONS = [
   'Did I forget anything important?',
@@ -70,7 +70,7 @@ function AgendaRow({ item, isCurrent, open, onToggle, onMark }) {
       </button>
 
       {open && (
-        <div className='atlas-in flex flex-col gap-2.5 pl-[42px] pr-3 pb-3'>
+        <div className='anis-in flex flex-col gap-2.5 pl-[42px] pr-3 pb-3'>
           {item.quotes.length > 0
             ? item.quotes.map((quote) => <Quote key={quote.id} quote={quote} />)
             : <p className='font-inter text-[12px] text-white/40'>Nothing heard about this yet.</p>}
@@ -136,7 +136,7 @@ function ProgressRing({ done, total }) {
 function FeedEntry({ entry, itemsById, onEditBrief }) {
   if (entry.kind === 'question')
     return (
-      <div className='atlas-in flex justify-end'>
+      <div className='anis-in flex justify-end'>
         <p className='max-w-[85%] rounded-[18px] rounded-br-md bg-primary-blue_accent px-3.5 py-2 font-inter text-[13px] leading-snug text-white'>
           {entry.source === 'voice' && <BiMicrophone className='inline w-3.5 h-3.5 -mt-0.5 mr-1 opacity-70' aria-label='Asked by voice' />}
           {entry.text}
@@ -146,7 +146,7 @@ function FeedEntry({ entry, itemsById, onEditBrief }) {
 
   if (entry.kind === 'nudge')
     return (
-      <div className={`atlas-in rounded-[16px] border px-3.5 py-3 ${entry.tone === 'alert' ? 'border-primary-red_accent/40 bg-primary-red_accent/[0.08]' : 'border-amber-400/30 bg-amber-400/[0.06]'}`}>
+      <div className={`anis-in rounded-[16px] border px-3.5 py-3 ${entry.tone === 'alert' ? 'border-primary-red_accent/40 bg-primary-red_accent/[0.08]' : 'border-amber-400/30 bg-amber-400/[0.06]'}`}>
         <p className={`font-montserrat text-[12px] font-semibold ${entry.tone === 'alert' ? 'text-[#ff6b6e]' : 'text-amber-300'}`}>
           {entry.title} <span className='font-inter font-normal text-white/35'>· {formatClock(entry.at)}</span>
         </p>
@@ -156,8 +156,8 @@ function FeedEntry({ entry, itemsById, onEditBrief }) {
 
   const items = (entry.itemIds || []).map((id) => itemsById.get(id)).filter(Boolean)
   return (
-    <div className='atlas-in flex gap-2.5'>
-      <AtlasMark size={22} className='mt-0.5' />
+    <div className='anis-in flex gap-2.5'>
+      <AnisMark size={22} className='mt-0.5' />
       <div className='flex-1 min-w-0 flex flex-col gap-2'>
         <p className='font-inter text-[13px] leading-relaxed text-white/90 select-text'>{entry.text}</p>
         {items.length > 0 && (
@@ -182,17 +182,17 @@ function FeedEntry({ entry, itemsById, onEditBrief }) {
   )
 }
 
-export default function AtlasPanel({ atlas, visible, inputRef, onEnableListening })
+export default function AnisPanel({ anis, visible, inputRef, onEnableListening })
 {
-  const { brief, analysis } = atlas
+  const { brief, analysis } = anis
   const [editing, setEditing] = useState(false)
   const [openItem, setOpenItem] = useState(null)
   const [question, setQuestion] = useState('')
-  const [elapsed, setElapsed] = useState(() => atlas.getElapsed())
+  const [elapsed, setElapsed] = useState(() => anis.getElapsed())
   const feedEndRef = useRef(null)
   const hasAgenda = analysis.items.length > 0
   const itemsById = new Map(analysis.items.map((item) => [item.id, item]))
-  const { getElapsed, markSeen } = atlas
+  const { getElapsed, markSeen } = anis
 
   // The clock only ticks while the panel is on screen.
   useEffect(() => {
@@ -206,9 +206,9 @@ export default function AtlasPanel({ atlas, visible, inputRef, onEnableListening
   useEffect(() => {
     if (visible)
       markSeen()
-  }, [visible, markSeen, atlas.feed.length])
+  }, [visible, markSeen, anis.feed.length])
 
-  const { setPanelVisible } = atlas
+  const { setPanelVisible } = anis
   useEffect(() => {
     setPanelVisible(visible)
     return () => setPanelVisible(false)
@@ -217,22 +217,22 @@ export default function AtlasPanel({ atlas, visible, inputRef, onEnableListening
   useEffect(() => {
     if (visible)
       feedEndRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' })
-  }, [visible, atlas.feed.length, atlas.thinking])
+  }, [visible, anis.feed.length, anis.thinking])
 
   const send = (text) => {
     const value = (text ?? question).trim()
     if (!value)
       return
-    atlas.ask(value)
+    anis.ask(value)
     setQuestion('')
   }
 
-  const status = !atlas.listening
+  const status = !anis.listening
     ? 'Not listening'
-    : atlas.hearing
+    : anis.hearing
       ? 'Listening…'
-      : atlas.transcriptCount
-        ? `Listening · ${atlas.transcriptCount} phrase${atlas.transcriptCount > 1 ? 's' : ''} heard`
+      : anis.transcriptCount
+        ? `Listening · ${anis.transcriptCount} phrase${anis.transcriptCount > 1 ? 's' : ''} heard`
         : 'Listening · waiting for someone to speak'
 
   if (editing)
@@ -240,9 +240,9 @@ export default function AtlasPanel({ atlas, visible, inputRef, onEnableListening
       <div className='h-full flex flex-col'>
         <div className='meet-scrollbar flex-1 min-h-0 overflow-y-auto px-4 pt-1 pb-4'>
           <p className='font-inter text-[12px] leading-relaxed text-white/50 mb-4'>
-            Atlas follows these points live and warns you about the critical ones before time runs out. Only you see this brief.
+            Anis follows these points live and warns you about the critical ones before time runs out. Only you see this brief.
           </p>
-          <AtlasBriefEditor value={brief} onChange={atlas.setBrief} autoFocus={!hasAgenda} />
+          <AnisBriefEditor value={brief} onChange={anis.setBrief} autoFocus={!hasAgenda} />
         </div>
         <div className='shrink-0 p-3 border-t border-white/[0.08]'>
           <button
@@ -259,19 +259,19 @@ export default function AtlasPanel({ atlas, visible, inputRef, onEnableListening
   return (
     <div className='h-full flex flex-col'>
       <div className='shrink-0 flex items-center gap-3 px-4 pb-3'>
-        <AtlasMark size={36} live={atlas.listening && atlas.hearing} muted={!atlas.listening} />
+        <AnisMark size={36} live={anis.listening && anis.hearing} muted={!anis.listening} />
         <div className='flex-1 min-w-0'>
-          <p className='font-montserrat text-[14px] font-semibold text-white'>Atlas</p>
+          <p className='font-montserrat text-[14px] font-semibold text-white'>Anis</p>
           <p className='font-inter text-[11px] text-white/45 truncate' aria-live='polite'>{status}</p>
         </div>
         {hasAgenda && <ProgressRing done={analysis.covered.length} total={analysis.items.length} />}
       </div>
 
       <div className='meet-scrollbar flex-1 min-h-0 overflow-y-auto px-3 pb-3 flex flex-col gap-4'>
-        {!atlas.listening && (
+        {!anis.listening && (
           <div className='mx-1 rounded-[16px] bg-white/[0.05] p-3.5 flex flex-col gap-2.5'>
             <p className='font-inter text-[12px] leading-relaxed text-white/70'>
-              Atlas follows the meeting through live captions. Turn them on and it starts listening; nothing is sent anywhere new.
+              Anis follows the meeting through live captions. Turn them on and it starts listening; nothing is sent anywhere new.
             </p>
             <button
               type='button'
@@ -301,7 +301,7 @@ export default function AtlasPanel({ atlas, visible, inputRef, onEnableListening
                   isCurrent={analysis.current?.id === item.id}
                   open={openItem === item.id}
                   onToggle={() => setOpenItem(openItem === item.id ? null : item.id)}
-                  onMark={(value) => atlas.markItem(item.id, value)}
+                  onMark={(value) => anis.markItem(item.id, value)}
                 />
               ))}
             </ul>
@@ -315,7 +315,7 @@ export default function AtlasPanel({ atlas, visible, inputRef, onEnableListening
           </section>
         ) : (
           <section className='mx-1 rounded-[18px] border border-dashed border-white/15 px-4 py-5 flex flex-col items-center text-center gap-2'>
-            <p className='font-montserrat text-[14px] font-semibold text-white'>Brief Atlas</p>
+            <p className='font-montserrat text-[14px] font-semibold text-white'>Brief Anis</p>
             <p className='font-inter text-[12px] leading-relaxed text-white/50 max-w-[260px]'>
               Tell it what this meeting must cover. It checks every point against what is said, and warns you before you miss one.
             </p>
@@ -329,20 +329,20 @@ export default function AtlasPanel({ atlas, visible, inputRef, onEnableListening
           </section>
         )}
 
-        {(atlas.feed.length > 0 || atlas.thinking) && (
-          <section className='flex flex-col gap-3 px-1' aria-label='Conversation with Atlas' aria-live='polite'>
+        {(anis.feed.length > 0 || anis.thinking) && (
+          <section className='flex flex-col gap-3 px-1' aria-label='Conversation with Anis' aria-live='polite'>
             <div className='flex items-center gap-3 font-inter text-[10px] font-semibold uppercase tracking-wider text-white/30'>
               <span className='h-px flex-1 bg-white/[0.08]' />Conversation<span className='h-px flex-1 bg-white/[0.08]' />
             </div>
-            {atlas.feed.map((entry) => (
+            {anis.feed.map((entry) => (
               <FeedEntry key={entry.id} entry={entry} itemsById={itemsById} onEditBrief={() => setEditing(true)} />
             ))}
-            {atlas.thinking && (
+            {anis.thinking && (
               <div className='flex items-center gap-2.5'>
-                <AtlasMark size={22} live />
-                <span className='flex gap-1' aria-label='Atlas is thinking'>
+                <AnisMark size={22} live />
+                <span className='flex gap-1' aria-label='Anis is thinking'>
                   {[0, 1, 2].map((dot) => (
-                    <span key={dot} className='atlas-dot w-1.5 h-1.5 rounded-full bg-white/70' style={{ animationDelay: `${dot * 0.15}s` }} />
+                    <span key={dot} className='anis-dot w-1.5 h-1.5 rounded-full bg-white/70' style={{ animationDelay: `${dot * 0.15}s` }} />
                   ))}
                 </span>
               </div>
@@ -377,8 +377,8 @@ export default function AtlasPanel({ atlas, visible, inputRef, onEnableListening
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             maxLength={300}
-            placeholder='Ask Atlas, or say “Hey Atlas…”'
-            aria-label='Ask Atlas'
+            placeholder='Ask Anis, or say “Hey Anis…”'
+            aria-label='Ask Anis'
             className='flex-1 min-w-0 h-11 rounded-full bg-white/[0.06] border border-transparent px-4 font-inter text-[13px] text-white placeholder:text-white/35 outline-none focus:border-white/20 focus:bg-white/[0.08] transition-colors'
           />
           <button

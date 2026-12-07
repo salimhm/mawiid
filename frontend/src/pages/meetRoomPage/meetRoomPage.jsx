@@ -3,11 +3,11 @@ import MeetMain from './components/MeetMain'
 import MeetControls from './components/MeetControls'
 import MeetCaptions from './components/MeetCaptions'
 import MeetTimer from './components/MeetTimer'
-import { AtlasNudge, AtlasLeaveCheck } from './components/AtlasNudge'
+import { AnisNudge, AnisLeaveCheck } from './components/AnisNudge'
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useRoom } from '../../hooks/useRoom'
-import { useAtlas } from '../../hooks/useAtlas'
+import { useAnis } from '../../hooks/useAnis'
 import { createColorAllocator } from '../../lib/participantColor'
 
 // The layout someone picked (grid or speaker), kept for their next meetings.
@@ -46,12 +46,12 @@ export default function MeetRoomPage() {
         speakerDeviceId: initialMediaState?.selectedDevices?.speaker || '',
     })
 
-    const atlas = useAtlas({
+    const anis = useAnis({
         roomCode: urlRoomCode,
         captions: room.captions,
         timer: room.timer,
         listening: Boolean(room.localUser.translationEnabled),
-        initialBrief: location.state?.atlasBrief,
+        initialBrief: location.state?.anisBrief,
     })
     const [leaveCheck, setLeaveCheck] = useState(false)
 
@@ -95,7 +95,7 @@ export default function MeetRoomPage() {
 
     const handleLeave = () => {
         setLeaveCheck(false)
-        atlas.flush()
+        anis.flush()
         room.leave()
         navigate('/meet-ended', {
             state: {
@@ -108,9 +108,9 @@ export default function MeetRoomPage() {
 
     const overlayMessage = room.status === 'error' ? room.error : STATUS_MESSAGES[room.status]
 
-    // Atlas asks before you leave with a critical point still open.
+    // Anis asks before you leave with a critical point still open.
     const requestLeave = () => {
-        if (room.status === 'connected' && atlas.analysis.criticalOpen.length)
+        if (room.status === 'connected' && anis.analysis.criticalOpen.length)
             setLeaveCheck(true)
         else
             handleLeave()
@@ -138,7 +138,7 @@ export default function MeetRoomPage() {
                 onLoadOlderMessages={room.loadOlderMessages}
                 colorOf={colorOf}
                 roomCode={room.roomCode}
-                atlas={atlas}
+                anis={anis}
                 onEnableListening={room.localUser.translationEnabled ? undefined : room.toggleTranslation}
             />
             <MeetTimer timer={room.timer} />
@@ -189,15 +189,15 @@ export default function MeetRoomPage() {
                 </div>
             )}
 
-            {(room.knocks.length > 0 || atlas.nudge) && (
+            {(room.knocks.length > 0 || anis.nudge) && (
                 <div className='fixed top-16 left-1/2 -translate-x-1/2 z-[60] flex flex-col gap-2 w-[calc(100vw-32px)] max-w-sm pointer-events-none [&>*]:pointer-events-auto'>
-                    <AtlasNudge
-                        nudge={atlas.nudge}
+                    <AnisNudge
+                        nudge={anis.nudge}
                         onOpen={() => {
-                            atlas.dismissNudge()
-                            atlas.requestOpen()
+                            anis.dismissNudge()
+                            anis.requestOpen()
                         }}
-                        onDismiss={atlas.dismissNudge}
+                        onDismiss={anis.dismissNudge}
                     />
                     {room.knocks.map(({ userId, userName }) => (
                         <div key={userId} className='flex items-center justify-between gap-3 rounded-2xl border border-white/20 bg-black/80 backdrop-blur-xl px-4 py-3 text-white'>
@@ -212,7 +212,7 @@ export default function MeetRoomPage() {
             )}
 
             {leaveCheck && (
-                <AtlasLeaveCheck items={atlas.analysis.criticalOpen} onStay={() => setLeaveCheck(false)} onLeave={handleLeave} />
+                <AnisLeaveCheck items={anis.analysis.criticalOpen} onStay={() => setLeaveCheck(false)} onLeave={handleLeave} />
             )}
 
             {room.reactions.length > 0 && (

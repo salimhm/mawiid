@@ -1,4 +1,4 @@
-// Atlas: the meeting copilot. Everything here runs in the browser on the live captions
+// Anis: the meeting copilot. Everything here runs in the browser on the live captions
 // this person receives (already in their caption language), compared with the brief they
 // wrote: a goal, a planned length and agenda points. No server is involved.
 //
@@ -6,8 +6,8 @@
 //   segment    = { id, speaker, speakerId, text, at }   (at: meeting second it was heard)
 //   item state = 'open' (not heard yet), 'touched' (mentioned), 'covered' (discussed)
 
-export const ATLAS_DURATIONS = [15, 30, 45, 60, 90]
-export const ATLAS_MAX_ITEMS = 12
+export const ANIS_DURATIONS = [15, 30, 45, 60, 90]
+export const ANIS_MAX_ITEMS = 12
 export const EMPTY_BRIEF = { goal: '', minutes: 30, items: [] }
 
 // A point counts as discussed after this many phrases about it, or after two phrases by
@@ -87,13 +87,14 @@ function mentions(item, phraseWords) {
   return matchCount(hintWords(item), phraseWords) > 0 || (title.length > 0 && matchCount(title, phraseWords) >= needed(title))
 }
 
-const NAME = '(?:atlas|atlass|اطلس)'
+// "Anis" and "أنيس" (wakeQuery turns أ into ا first, so انيس covers both spellings).
+const NAME = '(?:anis|aniss|انيس)'
 const CALL = '(?:hey|hi|hello|ok|okay|salut|ya|يا)'
 const CALLED = words(`${CALL}\\s+${NAME}`, 'iu')
 const LEADING = new RegExp(`^${NAME}(?![\\p{L}\\p{N}])`, 'iu')
 
-// "Hey Atlas, did we cover the budget?" → "did we cover the budget?". Not a call → null.
-// The name alone counts only at the start: "the atlas we bought" is not a call.
+// "Hey Anis, did we cover the budget?" → "did we cover the budget?". Not a call → null.
+// The name alone counts only at the start: "a sweet with anis in it" is not a call.
 export function wakeQuery(text) {
   const plain = String(text || '').replace(/[أإآ]/g, 'ا').trim()
   const called = plain.match(CALLED)
@@ -174,7 +175,7 @@ export function missingSummary(analysis) {
   return { critical, others }
 }
 
-// The time checks Atlas makes by itself. Each fires once per meeting.
+// The time checks Anis makes by itself. Each fires once per meeting.
 //   halfway: half the planned time is gone and a critical point has not come up at all.
 //   closing: five minutes left (a fifth of a short meeting) and points are still open.
 //   overtime: the planned time is over and critical points are still open.
@@ -330,7 +331,7 @@ function timeAnswer(brief, analysis, elapsed) {
 // Plain text recap, for the clipboard.
 export function recapText(brief, analysis, elapsed) {
   const mark = { covered: '✓', touched: '~', open: '✗' }
-  const lines = ['Meeting recap by Atlas']
+  const lines = ['Meeting recap by Anis']
   if (brief?.goal)
     lines.push(`Goal: ${brief.goal}`)
   if (elapsed != null)
@@ -347,10 +348,10 @@ export function recapText(brief, analysis, elapsed) {
   return lines.join('\n')
 }
 
-// Storage: the brief stays on this device (localStorage); what Atlas heard lasts for this
+// Storage: the brief stays on this device (localStorage); what Anis heard lasts for this
 // tab only (sessionStorage), so a reload keeps it and closing the tab forgets it.
-const briefKey = (roomCode) => `mawiid.atlas.brief.${roomCode}`
-const memoryKey = (roomCode) => `mawiid.atlas.memory.${roomCode}`
+const briefKey = (roomCode) => `mawiid.anis.brief.${roomCode}`
+const memoryKey = (roomCode) => `mawiid.anis.memory.${roomCode}`
 
 function read(storage, key) {
   try {
@@ -364,7 +365,7 @@ function write(storage, key, value) {
   try {
     storage.setItem(key, JSON.stringify(value))
   } catch {
-    // Storage full or blocked: Atlas keeps working for this page only.
+    // Storage full or blocked: Anis keeps working for this page only.
   }
 }
 
@@ -375,7 +376,7 @@ export function cleanBrief(brief) {
     minutes: Number.isFinite(minutes) && minutes > 0 ? Math.min(600, Math.round(minutes)) : 30,
     items: (Array.isArray(brief?.items) ? brief.items : [])
       .filter((item) => String(item?.title || '').trim())
-      .slice(0, ATLAS_MAX_ITEMS)
+      .slice(0, ANIS_MAX_ITEMS)
       .map((item) => ({
         id: String(item.id || newItemId()),
         title: String(item.title).trim().slice(0, 80),
@@ -385,8 +386,11 @@ export function cleanBrief(brief) {
   }
 }
 
+// Briefs saved before the rename (Atlas → Anis) are still found under their old key.
+const legacyBriefKey = (roomCode) => `mawiid.atlas.brief.${roomCode}`
+
 export const loadBrief = (roomCode) => {
-  const saved = read(localStorage, briefKey(roomCode))
+  const saved = read(localStorage, briefKey(roomCode)) || read(localStorage, legacyBriefKey(roomCode))
   return saved ? cleanBrief(saved) : null
 }
 export const saveBrief = (roomCode, brief) => write(localStorage, briefKey(roomCode), cleanBrief(brief))

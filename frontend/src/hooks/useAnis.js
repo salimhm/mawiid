@@ -10,11 +10,11 @@ import {
   saveBrief,
   saveMemory,
   wakeQuery,
-} from '../lib/atlas'
+} from '../lib/anis'
 
 const TRANSCRIPT_MAX = 2000
 const FEED_MAX = 60
-// After "Hey Atlas" alone, the next phrase from you is the question.
+// After "Hey Anis" alone, the next phrase from you is the question.
 const WAKE_FOLLOW_MS = 8000
 const NUDGE_CHECK_MS = 5000
 const NUDGE_SHOW_MS = 20000
@@ -24,12 +24,12 @@ const HEARING_MS = 4000
 let feedCounter = 0
 const feedId = () => `f${Date.now().toString(36)}${(feedCounter++).toString(36)}`
 
-// Atlas for one meeting: follows the captions this person receives, compares them with
+// Anis for one meeting: follows the captions this person receives, compares them with
 // their brief, nudges them when time runs short and answers their questions.
 //   captions:  room.captions (turns of final segments, in this person's caption language)
 //   timer:     room.timer (meeting clock from the backend; may be null before it starts)
 //   listening: whether captions are switched on, so phrases reach this page at all
-export function useAtlas({ roomCode, captions, timer, listening, initialBrief }) {
+export function useAnis({ roomCode, captions, timer, listening, initialBrief }) {
   const [brief, setBriefState] = useState(() => {
     const saved = roomCode ? loadBrief(roomCode) : null
     if (saved)
@@ -58,10 +58,10 @@ export function useAtlas({ roomCode, captions, timer, listening, initialBrief })
   const startedAtRef = useRef(null)
   const lastElapsedRef = useRef(memory.elapsed)
   const hearingTimer = useRef(null)
-  // While the Atlas tab is on screen, a nudge goes in its conversation only, not in a card.
+  // While the Anis tab is on screen, a nudge goes in its conversation only, not in a card.
   const panelVisibleRef = useRef(false)
 
-  // Meeting seconds: the backend clock when it runs, otherwise time since Atlas started.
+  // Meeting seconds: the backend clock when it runs, otherwise time since Anis started.
   const getElapsed = useCallback(() => {
     const fromTimer = timer?.getSnapshot?.()
     if (typeof fromTimer === 'number')
@@ -138,7 +138,7 @@ export function useAtlas({ roomCode, captions, timer, listening, initialBrief })
           continue
         }
         const entry = { id: segment.id, speaker: segment.speaker || turn.speaker, speakerId: segment.speakerId || turn.speakerId, text, at: getElapsed() }
-        // Only your own voice can call Atlas: others saying its name do not.
+        // Only your own voice can call Anis: others saying its name do not.
         if (entry.speaker === 'You') {
           const query = wakeQuery(text)
           if (query !== null) {
@@ -204,7 +204,7 @@ export function useAtlas({ roomCode, captions, timer, listening, initialBrief })
     return () => clearTimeout(hide)
   }, [nudge])
 
-  // What Atlas heard lasts as long as this tab, so a reload or the recap page still has it.
+  // What Anis heard lasts as long as this tab, so a reload or the recap page still has it.
   const memoryRef = useRef(null)
   memoryRef.current = { transcript, manual, feed, fired: firedRef.current, elapsed: lastElapsedRef.current }
   const flush = useCallback(() => {

@@ -1,21 +1,21 @@
 import { useEffect, useRef } from 'react'
 import { BiX, BiSolidFlag } from 'react-icons/bi'
-import AtlasMark from '../../../components/atlas/AtlasMark'
+import AnisMark from '../../../components/anis/AnisMark'
 
-// Atlas speaking up by itself: a short card at the top of the meeting.
-export function AtlasNudge({ nudge, onOpen, onDismiss }) {
+// Anis speaking up by itself: a short card at the top of the meeting.
+export function AnisNudge({ nudge, onOpen, onDismiss }) {
   if (!nudge)
     return null
   const alert = nudge.tone === 'alert'
   return (
     <div
       role='status'
-      className={`atlas-in pointer-events-auto w-full rounded-[20px] border bg-[#111]/95 backdrop-blur-xl shadow-[0_16px_48px_rgba(0,0,0,0.6)] p-3.5 flex gap-3 ${alert ? 'border-primary-red_accent/40' : 'border-amber-400/30'}`}
+      className={`anis-in pointer-events-auto w-full rounded-[20px] border bg-[#111]/95 backdrop-blur-xl shadow-[0_16px_48px_rgba(0,0,0,0.6)] p-3.5 flex gap-3 ${alert ? 'border-primary-red_accent/40' : 'border-amber-400/30'}`}
     >
-      <AtlasMark size={30} alert={alert} />
+      <AnisMark size={30} alert={alert} />
       <div className='flex-1 min-w-0'>
         <p className={`font-montserrat text-[13px] font-semibold ${alert ? 'text-[#ff6b6e]' : 'text-amber-300'}`}>
-          Atlas · {nudge.title}
+          Anis · {nudge.title}
         </p>
         <p className='mt-0.5 font-inter text-[13px] leading-snug text-white/85'>{nudge.text}</p>
         <button
@@ -38,8 +38,8 @@ export function AtlasNudge({ nudge, onOpen, onDismiss }) {
   )
 }
 
-// Leaving while a critical point is still open: Atlas asks once before you go.
-export function AtlasLeaveCheck({ items, onStay, onLeave }) {
+// Leaving while a critical point is still open: Anis asks once before you go.
+export function AnisLeaveCheck({ items, onStay, onLeave }) {
   const stayRef = useRef(null)
 
   useEffect(() => {
@@ -57,15 +57,15 @@ export function AtlasLeaveCheck({ items, onStay, onLeave }) {
       <div
         role='alertdialog'
         aria-modal='true'
-        aria-labelledby='atlas-leave-title'
-        aria-describedby='atlas-leave-text'
+        aria-labelledby='anis-leave-title'
+        aria-describedby='anis-leave-text'
         onClick={(e) => e.stopPropagation()}
-        className='atlas-in w-full max-w-[380px] rounded-[24px] border border-white/10 bg-[#111] p-6 flex flex-col gap-4 text-white shadow-[0_24px_64px_rgba(0,0,0,0.7)]'
+        className='anis-in w-full max-w-[380px] rounded-[24px] border border-white/10 bg-[#111] p-6 flex flex-col gap-4 text-white shadow-[0_24px_64px_rgba(0,0,0,0.7)]'
       >
-        <AtlasMark size={40} alert />
+        <AnisMark size={40} alert />
         <div>
-          <h2 id='atlas-leave-title' className='font-montserrat text-[18px] font-semibold'>Before you go</h2>
-          <p id='atlas-leave-text' className='mt-1 font-inter text-[13px] leading-relaxed text-white/60'>
+          <h2 id='anis-leave-title' className='font-montserrat text-[18px] font-semibold'>Before you go</h2>
+          <p id='anis-leave-text' className='mt-1 font-inter text-[13px] leading-relaxed text-white/60'>
             {items.length === 1 ? 'This critical point has' : `These ${items.length} critical points have`} not been covered yet.
           </p>
         </div>
