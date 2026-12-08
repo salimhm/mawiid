@@ -78,7 +78,10 @@ class TranscriptUploader:
                 if status >= 400:
                     # Bad token or rejected data: sending it again would fail the same way.
                     log.error("backend refused a transcript batch of room %s (%d), dropped", self.room_uid, status)
-                del self._pending[: len(batch)]
+                # Remove the sent segments themselves, not the first ones in the list: if add()
+                # trimmed a full backlog during the request, the list no longer starts with them.
+                sent = {id(item) for item in batch}
+                self._pending = [item for item in self._pending if id(item) not in sent]
 
 
 def http_post(base_url: str, token: str, session: aiohttp.ClientSession) -> Post:

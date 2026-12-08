@@ -3,7 +3,7 @@ import asyncio
 import aiohttp
 
 from mawiid_ai.agent.pipeline import Segment
-from mawiid_ai.agent.uploader import MAX_BATCH, TranscriptUploader
+from mawiid_ai.agent.uploader import MAX_BATCH, MAX_PENDING, TranscriptUploader
 
 ROOM = "00000000-0000-4000-8000-000000000001"
 
@@ -97,6 +97,26 @@ def test_batches_are_kept_while_the_backend_is_down():
     assert backend.bodies[-1]["segments"][0]["transcript_segment_id"] == "SG_1"
     asyncio.run(uploader.flush())
     assert len(backend.bodies) == 2
+
+
+def test_a_full_backlog_during_a_send_keeps_the_unsent_segments():
+    sent: list[str] = []
+    uploader: TranscriptUploader
+
+    async def backend(path: str, body: dict) -> int:
+        if not sent:  # while the first batch is in flight, the backlog overflows
+            for n in range(1, MAX_PENDING + 1):
+                uploader.add(segment(n), user_id=7)
+        sent.extend(s["transcript_segment_id"] for s in body["segments"])
+        return 200
+
+    uploader = TranscriptUploader(ROOM, backend)
+    uploader.add(segment(0), user_id=7)
+
+    asyncio.run(uploader.flush())
+
+    # SG_0 was sent, then trimmed by the overflow; every newer segment is still sent once.
+    assert sent == [f"SG_{n}" for n in range(MAX_PENDING + 1)]
 
 
 def test_refused_batches_are_dropped():

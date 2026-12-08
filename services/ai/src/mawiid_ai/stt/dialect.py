@@ -12,7 +12,9 @@ import re
 
 # Words that only Darija uses. Left out on purpose: words Standard Arabic also has, even
 # rarely or with another meaning: لي "for me", غير, باش, فين, ديك "rooster", حيث "where",
-# عاود "resumed", بحال "in a state", هادي "calm".
+# عاود "resumed", بحال "in a state", هادي "calm", ماشي "walking", شي "thing", هاد
+# "destroyer", هوما (Gulf and Levantine "they"). One of them alone would switch a Standard
+# Arabic speaker to Darija, and translation would then read ماشي as "not".
 DARIJA_WORDS = frozenset(
     {
         # possession: "of", "my", "your"...
@@ -21,14 +23,14 @@ DARIJA_WORDS = frozenset(
         "دابا", "بزاف", "شوية", "شويا", "ديما", "دغيا", "مزيان", "مزيانة", "والو",
         "كيفاش", "علاش", "شنو", "اشنو", "آشنو", "شحال", "فوقاش", "منين", "واش", "ياك",
         # demonstratives and pronouns
-        "هادشي", "داكشي", "هادو", "هاديك", "هاداك", "داك", "هاد",
-        "نتا", "نتي", "نتوما", "حنا", "هوما",
+        "هادشي", "داكشي", "هادو", "هاديك", "هاداك", "داك",
+        "نتا", "نتي", "نتوما", "حنا",
         # "there is", "going to", "want", "must"
         "كاين", "كاينة", "كاينين", "كاينا", "غادي", "غادية", "غاديين", "غانمشي",
         "بغيت", "بغا", "بغات", "بغينا", "بغيتي", "خاصني", "خاصك", "خاصو", "خاصنا", "خصني",
         # "is" particles, "OK", "enough"
         "راه", "راني", "راك", "راها", "راهم", "راحنا", "واخا", "صافي", "زعما",
-        "ماشي", "حيت", "بلاصة", "بلاصتي", "شي",
+        "حيت", "بلاصة", "بلاصتي",
     }
 )
 # Arabic letters with the diacritics and tatweel removed, so spellings match the list.

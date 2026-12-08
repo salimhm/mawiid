@@ -22,6 +22,14 @@ def test_standard_arabic_has_no_darija_words():
         assert darija_words(text) == [], text
 
 
+def test_words_standard_arabic_also_uses_dont_switch_to_darija():
+    # ماشي "walking" was read as Darija "not", and the translation then said the opposite.
+    variant = ArabicVariant()
+    for text in ["كان الرجل ماشي في الشارع", "هل لديك شي آخر", "هوما راحوا إلى البيت", "هاد الجسور"]:
+        assert darija_words(text) == [], text
+        assert variant.update(text) == "ar-SA", text
+
+
 def test_one_darija_word_moves_to_darija():
     variant = ArabicVariant()
     assert variant.update("السلام عليكم") == "ar-SA"
