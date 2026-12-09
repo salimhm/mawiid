@@ -32,14 +32,21 @@ export type clerk_analysis = {
 }
 
 export type clerk_alert_kind = 'halfway' | 'closing' | 'overtime'
+// The goals an alert is about, as the guideline's alert shape names them (§6.1): goal_id,
+// title and state (never covered: an alert is about what is still open).
+export type clerk_alert_goal = { goal_id: string; title: string; state: 'open' | 'touched' }
 export type clerk_alert = {
   kind: clerk_alert_kind
   severity: 'warn' | 'alert'
   title: string
   text: string
   item_keys: string[]
+  goals: clerk_alert_goal[]
   minutes_left: number
 }
+
+const alert_goals = (items: clerk_item_analysis[]): clerk_alert_goal[] =>
+  items.map((item) => ({ goal_id: item.key, title: item.title, state: item.state === 'touched' ? 'touched' : 'open' }))
 
 // A point counts as discussed after this many phrases about it, or after two phrases by
 // two different people (a back and forth).
@@ -224,6 +231,7 @@ export function clerk_due_alerts(
       title: 'Halfway through',
       text: `${list(quoted(untouched_critical))} ${untouched_critical.length > 1 ? "haven't" : "hasn't"} come up yet.`,
       item_keys: untouched_critical.map((item) => item.key),
+      goals: alert_goals(untouched_critical),
       minutes_left,
     })
 
@@ -239,6 +247,7 @@ export function clerk_due_alerts(
       title: `${minutes_text(left)} left`,
       text: `Still open: ${list(quoted(open))}.${critical.length ? ` Marked critical: ${list(quoted(critical))}.` : ''}`,
       item_keys: open.map((item) => item.key),
+      goals: alert_goals(open),
       minutes_left: left,
     })
   }
@@ -250,6 +259,7 @@ export function clerk_due_alerts(
       title: 'Planned time is over',
       text: `${list(quoted(analysis.critical_open))} ${analysis.critical_open.length > 1 ? 'are' : 'is'} critical and still open.`,
       item_keys: analysis.critical_open.map((item) => item.key),
+      goals: alert_goals(analysis.critical_open),
       minutes_left: 0,
     })
 

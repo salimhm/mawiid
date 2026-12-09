@@ -3,6 +3,7 @@ import {
   room_stream_event,
   type type_room_stream_anis_question,
   type type_room_stream_room_closed,
+  type type_room_stream_room_sealed,
   type type_room_stream_transcript_segment,
 } from '@contracts/room';
 
@@ -25,11 +26,18 @@ export async function lib_room_stream_activate(redis: RedisClient, room_uid: str
 type room_stream_entry =
   | { type: typeof room_stream_event.transcript_segment; data: type_room_stream_transcript_segment }
   | { type: typeof room_stream_event.room_closed; data: type_room_stream_room_closed }
+  | { type: typeof room_stream_event.room_sealed; data: type_room_stream_room_sealed }
   | { type: typeof room_stream_event.anis_question; data: type_room_stream_anis_question };
 
 // Appends events in order. Errors are thrown, so the caller can fail the request and the
-// sender retries (the transcript save is idempotent; consumers dedupe).
-export async function lib_room_stream_append(redis: RedisClient, room_uid: string, entries: room_stream_entry[]) {
+// sender retries (the transcript save is idempotent; consumers dedupe). `activate: false` for
+// an event that must not make the agents service follow the room again (room.sealed).
+export async function lib_room_stream_append(
+  redis: RedisClient,
+  room_uid: string,
+  entries: room_stream_entry[],
+  options: { activate?: boolean } = {},
+) {
   if (entries.length === 0) return [];
   const key = lib_room_stream_key(room_uid);
   const ids: string[] = [];
@@ -48,7 +56,7 @@ export async function lib_room_stream_append(redis: RedisClient, room_uid: strin
     ids.push(String(id));
   }
   await redis.send('EXPIRE', [key, String(room_stream_ttl_seconds)]);
-  await lib_room_stream_activate(redis, room_uid);
+  if (options.activate !== false) await lib_room_stream_activate(redis, room_uid);
   return ids;
 }
 
@@ -63,6 +71,11 @@ export function lib_room_transcript_sealed_at(room_closed_at: Date) {
 // calls (3 × 15 s); without it, POST /anis/ask answers 503 at once instead of a silent wait.
 export const lib_agents_alive_key = 'agents:voice:alive';
 export const lib_agents_alive_ttl_seconds = 60;
+
+// room.sealed goes on the stream once per room, whichever agents process sees the seal first.
+export function lib_room_sealed_marker_key(room_uid: string) {
+  return `room:${room_uid}:sealed`;
+}
 
 // Scribe's queue: room_uid scored by the time its transcript is sealed. A sorted set survives
 // restarts; the agents service takes rooms whose time has come.

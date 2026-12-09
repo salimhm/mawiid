@@ -8,6 +8,8 @@ import type { type_anis_recap } from '@contracts/room'
 import { service_room, type room_vault } from '@module/main/participants/room.service'
 import { ai_audit_append } from '@ai/audit.ai'
 import { service_vault_migration } from '@module/main/vault/vault-migration.service'
+import { lib_livekit_broadcast, lib_livekit_identity } from '@lib/livekit.lib'
+import { room_topic, type type_room_event_anis_recap } from '@contracts/room'
 import type { dto_anis } from '@module/tenant/anis/anis.dto'
 
 type recap_view = Static<(typeof dto_anis.recap_find.response)[200]>['data']
@@ -27,6 +29,20 @@ async function recap_people(
     select: { user_id: true, user_first_name: true, user_last_name: true },
   })
   return Object.fromEntries(users.map((user) => [String(user.user_id), `${user.user_first_name} ${user.user_last_name}`.trim()]))
+}
+
+// "Recap ready" to the members (guideline §6.1, §8.5) once the host has decided: ids and status
+// only, the recap itself comes over HTTP. The room has usually ended, so this often reaches
+// nobody; the end page also checks GET /anis/recap while the host reviews.
+export async function anis_recap_notify_members(vault: room_vault, room: Room, event: type_room_event_anis_recap) {
+  const members = await vault.roomMember.findMany({ where: { room_id: room.room_id, deleted_at: null }, select: { user_id: true } })
+  if (!members.length) return false
+  try {
+    await lib_livekit_broadcast(room.room_uid, room_topic.anis, event, members.map((member) => lib_livekit_identity(member.user_id)))
+    return true
+  } catch {
+    return false
+  }
 }
 
 export const service_anis_recap = {
@@ -211,6 +227,12 @@ export const service_anis_recap = {
         },
       })
       return await transaction.recapDraft.findFirst({ where: { recap_draft_id: draft.recap_draft_id } })
+    })
+    await anis_recap_notify_members(vault, room, {
+      type: 'anis.recap',
+      room_uid: room.room_uid,
+      status: confirming ? 'confirmed' : 'discarded',
+      recap_draft_version: saved!.recap_draft_version,
     })
     const view = service_anis_recap.view(room, saved, member.room_member_role)
     return { data: { ...view, people: await recap_people(database, view.recap) } }

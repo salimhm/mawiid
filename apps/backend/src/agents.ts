@@ -10,12 +10,16 @@ import { ai_model_id } from '@ai/registry.ai'
 import { create_voice_loop } from '@agent/anis-voice-loop.ai'
 import { create_scribe_loop } from '@agent/anis-scribe-loop.ai'
 import { create_ai_slots } from '@ai/slots.ai'
+import { ai_agents_serve, ai_metrics, ai_model_probe } from '@ai/metrics.ai'
+import { ai_error_name } from '@ai/log.ai'
 
 // The agents service (guideline §5.1, §8.6): same image as the backend, its own process.
 //   bun run src/agents.ts
 // Three loops: the Clerk (rules, no model), Anis Voice and Anis Scribe (Qwen3). Voice and
 // Scribe run only when LOCAL_LLM_* is set; the Clerk runs either way (sign-off check 3).
 const agents_poll_ms = Number(process.env.AGENTS_POLL_MS) || 1000
+// How often the local model is asked for its model list (health and mawiid_agents_model_up).
+const agents_model_probe_ms = 30_000
 
 function voice_configured() {
   try {
@@ -30,8 +34,11 @@ async function every(ms: number, stopping: () => boolean, name: string, work: ()
     const started = Date.now()
     try {
       await work()
+      ai_metrics.loop_pass(name, true)
     } catch (error) {
-      console.error(`${name} pass failed`, error)
+      ai_metrics.loop_pass(name, false)
+      // The name only: an error from the vault or the model can carry meeting text (red line 11).
+      console.error(`${name} pass failed`, ai_error_name(error))
     }
     await Bun.sleep(Math.max(100, ms - (Date.now() - started)))
   }
@@ -61,6 +68,7 @@ if (import.meta.main) {
     consumer,
     // Saved in the vault first, then sent to the host on mawiid.anis.v1.
     on_result: async (room_uid, result) => {
+      ai_metrics.clerk_run(result.ran ? 'ran' : result.reason, result.ran ? result.alerts.map((alert) => alert.kind) : [])
       if (!result.ran) return
       for (const alert of result.alerts)
         console.log(`[clerk] ${room_uid} alert ${alert.kind} (${alert.severity}) for user ${alert.recipient_user_id}`)
@@ -79,6 +87,8 @@ if (import.meta.main) {
   }
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
+  const server = ai_agents_serve(redis, { voice: Boolean(voice), slots })
+  console.log(`agents service health on http://${server.hostname}:${server.port}/health and /metrics`)
   console.log(`agents service started (clerk${voice ? ', anis voice, anis scribe' : '; anis voice and scribe off: LOCAL_LLM_* not set'}, poll ${agents_poll_ms} ms)`)
 
   await Promise.all([
@@ -92,7 +102,10 @@ if (import.meta.main) {
       : Promise.resolve(),
     // Last in priority (guideline §5.5): one recap at a time, checked every 5 s.
     scribe ? every(5000, is_stopping, 'Anis Scribe', () => scribe.tick()) : Promise.resolve(),
+    // Is the model reachable through the tunnel? Shown in /health and /metrics.
+    voice ? every(agents_model_probe_ms, is_stopping, 'Model probe', () => ai_model_probe()) : Promise.resolve(),
   ])
+  server.stop(true)
   redis.close()
   await database.close()
   console.log('agents service stopped')

@@ -7,9 +7,15 @@ import { lib_error } from '@lib/error.lib'
 import type { type_anis_recap } from '@contracts/room'
 import { service_room } from '@module/main/participants/room.service'
 import { service_anis_recap } from '@module/tenant/anis/anis-recap.service'
+import * as livekit from '@lib/livekit.lib'
+import { room_topic } from '@contracts/room'
 
 const authorize = spyOn(service_room, 'authorize')
-afterAll(() => authorize.mockRestore())
+const broadcast = spyOn(livekit, 'lib_livekit_broadcast').mockResolvedValue(undefined as never)
+afterAll(() => {
+  authorize.mockRestore()
+  broadcast.mockRestore()
+})
 
 const room_uid = '00000000-0000-4000-8000-000000000010'
 const database = {} as ReturnType<typeof create_database_client>
@@ -193,5 +199,27 @@ describe('service_anis_recap.export', () => {
     const audit = await fixture.vault.audit.findFirst({ where: { audit_action: 'anis.recap.export' } })
     expect(audit).toMatchObject({ user_id: 2 })
     expect(audit?.audit_metadata).toMatchObject({ agent: 'anis', recap_draft_version: 2, format: 'markdown' })
+  })
+})
+
+describe('recap ready notice (guideline §6.1, §8.5)', () => {
+  test('once the host decides, every member hears it on mawiid.anis.v1: ids and status only', async () => {
+    await draft()
+    broadcast.mockClear()
+    await service_anis_recap.confirm({ room_uid, decision: 'confirm', recap_draft_version: 1 }, host, database, send())
+    expect(broadcast).toHaveBeenCalledTimes(1)
+    expect(broadcast).toHaveBeenCalledWith(
+      room_uid,
+      room_topic.anis,
+      { type: 'anis.recap', room_uid, status: 'confirmed', recap_draft_version: 2 },
+      ['user_1', 'user_2'],
+    )
+  })
+
+  test('a LiveKit room that is gone does not fail the confirm', async () => {
+    await draft()
+    broadcast.mockRejectedValueOnce(new Error('room not found'))
+    const result = await service_anis_recap.confirm({ room_uid, decision: 'discard', recap_draft_version: 1 }, host, database, send())
+    expect(result.data.status).toBe('discarded')
   })
 })

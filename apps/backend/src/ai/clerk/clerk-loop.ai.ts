@@ -1,6 +1,6 @@
 import type { RedisClient } from 'bun'
 import type { create_database_client } from '@db/client.db'
-import { lib_room_stream_active_key } from '@lib/room-stream.lib'
+import { lib_room_sealed_marker_key, lib_room_stream_active_key, lib_room_stream_append } from '@lib/room-stream.lib'
 import { room_stream_event } from '@contracts/room'
 import { ai_stream } from '@ai/stream.ai'
 import { clerk_room, type clerk_run_result } from '@ai/clerk/clerk-room.ai'
@@ -32,7 +32,7 @@ export function create_clerk_loop(
     }
     const entries = await ai_stream.read(redis, room_uid, clerk_group, options.consumer)
     for (const entry of entries) {
-      if (entry.type !== room_stream_event.room_closed) continue
+      if (entry.type !== room_stream_event.room_closed && entry.type !== room_stream_event.room_sealed) continue
       const sealed = Date.parse(String(entry.data.transcript_sealed_at ?? ''))
       state.sealed_at_ms = Number.isFinite(sealed) ? sealed : now_ms
     }
@@ -54,6 +54,14 @@ export function create_clerk_loop(
       entries.map((entry) => entry.id),
     )
     if (done) {
+      // The transcript is final and the Clerk has had its last word: room.sealed, once.
+      if (sealed && (await redis.send('SET', [lib_room_sealed_marker_key(room_uid), '1', 'NX', 'EX', String(2 * 24 * 60 * 60)])))
+        await lib_room_stream_append(
+          redis,
+          room_uid,
+          [{ type: room_stream_event.room_sealed, data: { room_uid, transcript_sealed_at: new Date(state.sealed_at_ms!).toISOString() } }],
+          { activate: false },
+        )
       await redis.send('SREM', [lib_room_stream_active_key, room_uid])
       rooms.delete(room_uid)
     }

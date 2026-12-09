@@ -31,7 +31,7 @@ AI_MODELS ?= 1
 # Darija is switched off (services/ai/README.md); convert its model by hand when turning it back on.
 AI_MODEL_FILES := $(AI)/data/models/madlad400-3b-mt-ct2/model.bin
 
-.PHONY: mawiid azure mawiid-status mawiid-logs mawiid-down setup seed-if-missing ai-models ai-models-darija certs help install ai-install infra redis livekit infra-down infra-logs seed backend frontend ai dev stop users \
+.PHONY: agents mawiid azure mawiid-status mawiid-logs mawiid-down setup seed-if-missing ai-models ai-models-darija certs help install ai-install infra redis livekit infra-down infra-logs seed backend frontend ai dev stop users \
         tokens typecheck build test-unit test-ai check smoke test_bot loadtest report test clean
 
 help: ## Show this help
@@ -193,6 +193,37 @@ backend: ## Run the local backend with the public LiveKit configuration
 		SMTP_FROM="$$SMTP_FROM" \
 		GOOGLE_APP_PASSWORD="$$GOOGLE_APP_PASSWORD" \
 		bun run postman:dev
+
+agents: ## Run the agents service (Anis Clerk, Voice, Scribe) on the same database and Redis as `make backend`
+	@shell_llm_url="$$LOCAL_LLM_BASE_URL"; shell_llm_key="$$LOCAL_LLM_API_KEY"; shell_llm_model="$$LOCAL_LLM_MODEL"; \
+		set -a; . $(BACKEND)/postman/.env.postman; set +a; \
+		postman_jwt_secret="$$JWT_SECRET_KEY"; \
+		postman_turso_url="$$TURSODB_URL"; \
+		postman_turso_token="$$TURSODB_TOKEN"; \
+		postman_turso_db="$$TURSODB_DB"; \
+		postman_turso_org="$$TURSODB_ORG"; \
+		postman_turso_group_name="$$TURSODB_GROUP_NAME"; \
+		postman_turso_group_token="$$TURSODB_GROUP_TOKEN"; \
+		postman_redis_url="$$REDIS_URL"; \
+		. ./.env; \
+		cd $(BACKEND) && \
+		ENV=dev \
+		JWT_SECRET_KEY="$$postman_jwt_secret" \
+		LOCAL_LLM_BASE_URL="$${shell_llm_url:-$$LOCAL_LLM_BASE_URL}" \
+		LOCAL_LLM_API_KEY="$${shell_llm_key:-$$LOCAL_LLM_API_KEY}" \
+		LOCAL_LLM_MODEL="$${shell_llm_model:-$$LOCAL_LLM_MODEL}" \
+		MAWIID_TENANT_ID="$${MAWIID_TENANT_ID:-dev}" \
+		TURSODB_URL="$$postman_turso_url" \
+		TURSODB_TOKEN="$$postman_turso_token" \
+		TURSODB_DB="$$postman_turso_db" \
+		TURSODB_ORG="$$postman_turso_org" \
+		TURSODB_GROUP_NAME="$$postman_turso_group_name" \
+		TURSODB_GROUP_TOKEN="$$postman_turso_group_token" \
+		REDIS_URL="$$postman_redis_url" \
+		LIVEKIT_URL="$$LIVEKIT_URL" \
+		LIVEKIT_API_KEY="$$LIVEKIT_API_KEY" \
+		LIVEKIT_API_SECRET="$$LIVEKIT_API_SECRET" \
+		bun run --watch src/agents.ts
 
 # Same LiveKit server as `make backend`, and the backend's internal token from postman/.env.postman.
 # Model settings (MAWIID_STT_*, MAWIID_MT_*) come from .env. The first run downloads Whisper.

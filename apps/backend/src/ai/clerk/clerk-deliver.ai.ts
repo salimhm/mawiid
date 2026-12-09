@@ -22,6 +22,7 @@ export const clerk_deliver = {
           title: alert.title,
           text: alert.text,
           item_keys: alert.item_keys,
+          goals: alert.goals,
           minutes_left: alert.minutes_left,
           created_at: alert.created_at.toISOString(),
         },

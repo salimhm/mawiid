@@ -90,6 +90,28 @@ describe('create_clerk_loop', () => {
     expect(loop.rooms.has(room_uid)).toBe(false)
   })
 
+  test('emits room.sealed once after the final run, without following the room again', async () => {
+    const sealed_at = 20_000
+    read.mockResolvedValueOnce([{ id: '3-0', type: 'room.closed', data: { transcript_sealed_at: new Date(sealed_at).toISOString() } }])
+    await loop.tick(5_000)
+    expect(redis.calls.filter(([command]) => command === 'XADD')).toHaveLength(0)
+
+    await loop.tick(sealed_at)
+    const added = redis.calls.filter(([command]) => command === 'XADD')
+    expect(added).toHaveLength(1)
+    expect(added[0]![1]).toContain('room.sealed')
+    expect(JSON.parse(added[0]![1].at(-1)!)).toEqual({ room_uid, transcript_sealed_at: new Date(sealed_at).toISOString() })
+    expect(redis.sets.get(lib_room_stream_active_key)?.has(room_uid)).toBe(false)
+
+    // Another process (or a restart) that sees the seal again does not emit it twice.
+    await redis.redis.send('SADD', [lib_room_stream_active_key, room_uid])
+    const again = create_clerk_loop(database, redis.redis as unknown as RedisClient, { consumer: 'other' })
+    read.mockResolvedValueOnce([{ id: '5-0', type: 'room.sealed', data: { transcript_sealed_at: new Date(sealed_at).toISOString() } }])
+    await again.tick(sealed_at + 1000)
+    expect(redis.calls.filter(([command]) => command === 'XADD')).toHaveLength(1)
+    expect(redis.sets.get(lib_room_stream_active_key)?.has(room_uid)).toBe(false)
+  })
+
   test('keeps a sealed room until its final run is not blocked by another', async () => {
     read.mockResolvedValueOnce([{ id: '4-0', type: 'room.closed', data: { transcript_sealed_at: new Date(0).toISOString() } }])
     run.mockResolvedValueOnce({ ran: false, reason: 'locked' })

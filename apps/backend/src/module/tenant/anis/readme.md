@@ -28,7 +28,8 @@ their device. The browser analysis remains the instant preview.
 - `clerk-loop.ai.ts`: follows the rooms in `room_streams:active` (any room with a stream or a
   brief) with the `anis` consumer group on `room:{uid}:events`. Runs on new phrases, otherwise
   every 30 s; after `room.closed` it runs once more when the transcript is sealed, then stops
-  following the room.
+  following the room. It then puts `room.sealed` on the room stream, once per room (a Redis
+  marker), without making the room active again (guideline §8.1).
 
 Run it: `bun run dev:agents` (local), or the `agents` service in `infra/compose/docker-compose.yml`.
 
@@ -38,7 +39,7 @@ After each run the agents service sends, to the host's identity only:
 
 | Event | When | Carries |
 |---|---|---|
-| `anis.alert` | A new alert was saved | id, kind, severity, title, text, item keys, minutes left |
+| `anis.alert` | A new alert was saved | id, kind, severity, title, text, item keys, `goals` (`goal_id`, `title`, `state`: open or touched, the guideline's alert shape), minutes left |
 | `anis.items` | A point's state changed | `{ key, state, hits }` per point, no titles |
 
 Flat events with a `type`, like the other LiveKit topics (types in `packages/contracts/src/room.ts`).
@@ -113,7 +114,26 @@ with Voice and goes last (`src/ai/slots.ai.ts`, guideline §5.5).
 
 The meeting-ended page shows it (`AnisServerRecap`): the host ticks the action items to keep and
 confirms or discards; others see the confirmed recap, and anyone can export it as Markdown once
-confirmed. The browser recap stays below it.
+confirmed. "Recap ready" (`anis.recap`, ids and status only) goes to the host when the draft is
+ready and to every member when the host confirms or discards it; as the room has usually ended,
+the end page also keeps checking for members while the host reviews. The browser recap stays below it.
+
+## Health and metrics (`src/ai/metrics.ai.ts`)
+
+The agents service serves `GET /health` and `GET /metrics` on `AGENTS_HEALTH_PORT` (3200),
+bound to `AGENTS_HEALTH_HOST` (127.0.0.1). Health is `ok`, `degraded` (the model does not answer:
+the Clerk still works) or `unhealthy` (503: Redis down or the Clerk loop stalled for 60 s); the
+compose healthcheck calls it. The model is probed every 30 s (`GET {LOCAL_LLM_BASE_URL}/models`,
+across the tunnel). Metrics: loop passes and failures, Clerk runs and alerts by kind, Voice
+answers by outcome and their time (histogram, target 8 s), Scribe runs by status, model up, model
+calls in flight and queued. Labels are outcomes and kinds only, never a room or meeting text.
+
+## Timeouts: different from the guideline's defaults, on purpose
+
+Guideline §5.2 lists 15 s for `anis_voice` and 120 s per chunk for `anis_scribe`. The defaults here
+are 8 s for the whole answer and 40 s for the whole draft, so that the acceptance targets hold:
+a live answer within 8 s (§6.1) and, from the sprint plan, a recap within 60 s of the end. Both
+are settings (`AI_ANIS_VOICE_TIMEOUT_MS`, `AI_ANIS_SCRIBE_TIMEOUT_MS`).
 
 ## Architecture constraints held in code
 

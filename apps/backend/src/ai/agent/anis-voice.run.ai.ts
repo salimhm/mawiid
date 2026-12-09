@@ -10,6 +10,7 @@ import { ai_model_id } from '@ai/registry.ai'
 import { ai_answer_not_sure, ai_citation_check } from '@ai/citation.ai'
 import { ai_audit_append } from '@ai/audit.ai'
 import { ai_error_name } from '@ai/log.ai'
+import { ai_metrics } from '@ai/metrics.ai'
 import { lib_tenant_id } from '@lib/tenant.lib'
 import { agent_anis_voice } from '@agent/anis-voice.agent'
 import { ai_profile, ai_profile_settings } from '@ai/profile.ai'
@@ -113,6 +114,7 @@ export async function anis_voice_answer(
         metadata: { anis_question_uid, outcome, dropped, span_ids: answer.span_ids.length },
       })
     })
+    ai_metrics.voice_answer(outcome, latency_ms)
     return { room_uid, anis_question_uid, user_id: question.user_id, status, answer }
   })
 }

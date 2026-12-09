@@ -34,7 +34,10 @@ export default function AnisServerRecap({ roomCode }) {
           return
         setData(next)
         setKeep((prev) => Object.fromEntries((next.recap?.action_items || []).map((item) => [item.key, prev[item.key] ?? item.status !== 'discarded'])))
-        if (next.status === 'pending' && ++polls < POLL_MAX)
+        // Members keep checking while the host reviews the draft: the recap is theirs to read
+        // as soon as it is confirmed.
+        const waiting = next.status === 'pending' || (next.status === 'draft' && !next.can_confirm)
+        if (waiting && ++polls < POLL_MAX)
           timer = setTimeout(load, POLL_MS)
       } catch {
         // No recap to show (not signed in, not a member, or the backend is away).
