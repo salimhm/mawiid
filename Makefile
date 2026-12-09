@@ -195,6 +195,7 @@ backend: ## Run the local backend with the public LiveKit configuration
 		bun run postman:dev
 
 agents: ## Run the agents service (Anis Clerk, Voice, Scribe) on the same database and Redis as `make backend`
+	@pkill -f '[b]un run --watch src/agents.ts' && echo "Stopped the agents service already running." && sleep 1 || true
 	@shell_llm_url="$$LOCAL_LLM_BASE_URL"; shell_llm_key="$$LOCAL_LLM_API_KEY"; shell_llm_model="$$LOCAL_LLM_MODEL"; \
 		set -a; . $(BACKEND)/postman/.env.postman; set +a; \
 		postman_jwt_secret="$$JWT_SECRET_KEY"; \
@@ -248,23 +249,25 @@ certs: ## Create the self-signed development HTTPS certificate if needed
 frontend: certs ## Build and run the frontend on https://:3100, or FRONTEND_PORT; http redirects to https
 	cd $(FRONTEND) && bun run build && PORT=$(FRONTEND_PORT) TLS_CERT_FILE=$(DEV_TLS_DIR)/cert.pem TLS_KEY_FILE=$(DEV_TLS_DIR)/key.pem BACKEND_URL=$(BACKEND_URL) bun run start
 
-dev: stop setup infra seed-if-missing ## Set up and run everything: Redis, LiveKit, backend, frontend, AI worker (Ctrl+C stops the servers)
+dev: stop setup infra seed-if-missing ## Set up and run everything: Redis, LiveKit, backend, agents, frontend, AI worker (Ctrl+C stops the servers)
 	@echo "Mawiid   https://localhost:$(FRONTEND_PORT) and https://$$(hostname -I | cut -d' ' -f1):$(FRONTEND_PORT)"
 	@trap 'kill 0' INT TERM EXIT; \
 		$(MAKE) --no-print-directory backend & \
+		$(MAKE) --no-print-directory agents & \
 		$(MAKE) --no-print-directory frontend & \
 		{ [ "$(AI_MODELS)" != 1 ] || $(MAKE) --no-print-directory ai-models; MAWIID_STAGE_TIMINGS=$${MAWIID_STAGE_TIMINGS:-$(REPORT)} $(MAKE) --no-print-directory ai; } & \
 		{ [ "$(REPORT)" != 1 ] || $(PYTHON) scripts/test_report.py --profile $(REPORT_PROFILE) --quiet; } & \
 		wait
 
 # The [x] keeps each pattern from matching this shell's own command line.
-stop: ## Stop the backend, frontend and AI worker
+stop: ## Stop the backend, agents service, frontend and AI worker
 	@pkill -f '[b]un run --env-file=postman/.env.postman --watch src/app.ts' || true
+	@pkill -f '[b]un run --watch src/agents.ts' || true
 	@pkill -f '[b]un --hot src/index.ts' || true
 	@pkill -f '[b]un src/index.ts' || true
 	@pkill -f '[m]awiid_ai.agent' || true
-	@for i in $$(seq 1 28); do pgrep -f '[b]un .*src/(app|index).ts|[m]awiid_ai.agent' >/dev/null || exit 0; sleep 0.25; done; \
-		pkill -9 -f '[b]un .*src/(app|index).ts|[m]awiid_ai.agent' || true
+	@for i in $$(seq 1 28); do pgrep -f '[b]un .*src/(app|index|agents).ts|[m]awiid_ai.agent' >/dev/null || exit 0; sleep 0.25; done; \
+		pkill -9 -f '[b]un .*src/(app|index|agents).ts|[m]awiid_ai.agent' || true
 
 tokens: ## Print login links for the seeded users and the room code
 	@cd $(BACKEND) && bun -e " \
