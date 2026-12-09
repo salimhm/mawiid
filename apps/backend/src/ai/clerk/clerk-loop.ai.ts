@@ -36,12 +36,18 @@ export function create_clerk_loop(
       const sealed = Date.parse(String(entry.data.transcript_sealed_at ?? ''))
       state.sealed_at_ms = Number.isFinite(sealed) ? sealed : now_ms
     }
-    const sealed = state.sealed_at_ms !== null && now_ms >= state.sealed_at_ms
+    let sealed = state.sealed_at_ms !== null && now_ms >= state.sealed_at_ms
     let done = false
     if (entries.length > 0 || sealed || state.last_run_ms === null || now_ms - state.last_run_ms >= clerk_tick_ms) {
       const result = await clerk_room.run(room_uid, database, redis, new Date(now_ms))
       const finished = result.ran || result.reason !== 'locked'
       if (finished) state.last_run_ms = now_ms
+      // The vault knows the room closed even when this process never read room.closed (a
+      // restart after it was acknowledged): learn the seal time from the run.
+      if (state.sealed_at_ms === null && 'transcript_sealed_at' in result && result.transcript_sealed_at)
+        state.sealed_at_ms = result.transcript_sealed_at.getTime()
+      // This run happened after the seal, so it was the final one.
+      sealed = state.sealed_at_ms !== null && now_ms >= state.sealed_at_ms
       // Let go once the final run after the seal is done, or when the room no longer exists.
       done = (sealed && finished) || (!result.ran && result.reason === 'no_room')
       await options.on_result?.(room_uid, result)

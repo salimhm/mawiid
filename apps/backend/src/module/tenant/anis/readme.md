@@ -29,7 +29,9 @@ their device. The browser analysis remains the instant preview.
   brief) with the `anis` consumer group on `room:{uid}:events`. Runs on new phrases, otherwise
   every 30 s; after `room.closed` it runs once more when the transcript is sealed, then stops
   following the room. It then puts `room.sealed` on the room stream, once per room (a Redis
-  marker), without making the room active again (guideline §8.1).
+  marker), without making the room active again (guideline §8.1). Each run also returns the
+  seal time from the vault (`room_closed_at` + grace), so a restarted service that never read
+  `room.closed` still lets go of a sealed room.
 
 Run it: `bun run dev:agents` (local), or the `agents` service in `infra/compose/docker-compose.yml`.
 

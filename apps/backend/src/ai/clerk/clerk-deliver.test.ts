@@ -19,6 +19,7 @@ const items = [
 function result(changed_items: number, alerts = 1): clerk_run_result {
   return {
     ran: true,
+    transcript_sealed_at: null,
     host_user_id: 7,
     changed_items,
     items,
@@ -76,7 +77,7 @@ describe('clerk_deliver', () => {
 
   test('no change, no alert: nothing sent', async () => {
     expect(await clerk_deliver.send(room_uid, result(0, 0))).toBe(0)
-    expect(await clerk_deliver.send(room_uid, { ran: false, reason: 'no_brief' })).toBe(0)
+    expect(await clerk_deliver.send(room_uid, { ran: false, reason: 'no_brief', transcript_sealed_at: null })).toBe(0)
     expect(broadcast).not.toHaveBeenCalled()
   })
 

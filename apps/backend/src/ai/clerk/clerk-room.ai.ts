@@ -8,6 +8,7 @@ import { service_room_route } from '@module/main/participants/room-route.service
 import type { room_vault } from '@module/main/participants/room.service'
 import { service_vault_migration } from '@module/main/vault/vault-migration.service'
 import { service_anis } from '@module/tenant/anis/anis.service'
+import { lib_room_transcript_sealed_at } from '@lib/room-stream.lib'
 import {
   clerk_analyze,
   clerk_due_alerts,
@@ -25,15 +26,25 @@ const clerk_lock_release = "if redis.call('GET', KEYS[1]) == ARGV[1] then return
 const clerk_span_ids_max = 50
 
 export type clerk_saved_alert = clerk_alert & { anis_alert_id: number; recipient_user_id: number; created_at: Date }
+// transcript_sealed_at: when the room's transcript is (or was) sealed, from the vault; null
+// while the room is open. The loop reads it so that a restart, which loses the room.closed
+// event already read, still lets go of a sealed room.
 export type clerk_run_result =
-  | { ran: false; reason: 'locked' | 'no_room' | 'no_brief' }
+  | { ran: false; reason: 'locked' | 'no_room' }
+  | { ran: false; reason: 'no_brief'; transcript_sealed_at: Date | null }
   | {
       ran: true
+      transcript_sealed_at: Date | null
       host_user_id: number
       changed_items: number
       items: { key: string; state: clerk_state; hits: number }[]
       alerts: clerk_saved_alert[]
     }
+
+function clerk_sealed_at(room: Room, now: Date) {
+  if (room.room_status !== 'closed') return null
+  return room.room_closed_at ? lib_room_transcript_sealed_at(room.room_closed_at) : now
+}
 
 function clerk_same_ids(a: unknown, b: string[]) {
   return Array.isArray(a) && a.length === b.length && a.every((value, index) => String(value) === b[index])
@@ -90,7 +101,7 @@ export const clerk_room = {
     const room = await vault.room.findFirst({ where: { room_uid, deleted_at: null } })
     if (!room) return { ran: false, reason: 'no_room' }
     const found = await service_anis.load(vault, room.room_id)
-    if (!found) return { ran: false, reason: 'no_brief' }
+    if (!found) return { ran: false, reason: 'no_brief', transcript_sealed_at: clerk_sealed_at(room, now) }
 
     const brief: clerk_brief = {
       goal: found.brief.room_brief_goal,
@@ -209,6 +220,7 @@ export const clerk_room = {
     }
     return {
       ran: true,
+      transcript_sealed_at: clerk_sealed_at(room, now),
       host_user_id,
       changed_items,
       items: analysis.items.map((item) => ({ key: item.key, state: item.state, hits: item.hits })),

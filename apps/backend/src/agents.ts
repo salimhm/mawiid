@@ -87,8 +87,19 @@ if (import.meta.main) {
   }
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
-  const server = ai_agents_serve(redis, { voice: Boolean(voice), slots })
-  console.log(`agents service health on http://${server.hostname}:${server.port}/health and /metrics`)
+  // A busy health port must not stop the Clerk: warn and run without /health and /metrics.
+  let server: ReturnType<typeof ai_agents_serve> | null = null
+  try {
+    server = ai_agents_serve(redis, { voice: Boolean(voice), slots })
+    console.log(`agents service health on http://${server.hostname}:${server.port}/health and /metrics`)
+  } catch (error) {
+    const port = process.env.AGENTS_HEALTH_PORT || '3200'
+    console.warn(
+      (error as { code?: string })?.code === 'EADDRINUSE'
+        ? `agents service: port ${port} is in use, so no /health or /metrics here. Another agents service is probably running (make stop), or set AGENTS_HEALTH_PORT.`
+        : `agents service: no /health or /metrics (${ai_error_name(error)})`,
+    )
+  }
   console.log(`agents service started (clerk${voice ? ', anis voice, anis scribe' : '; anis voice and scribe off: LOCAL_LLM_* not set'}, poll ${agents_poll_ms} ms)`)
 
   await Promise.all([
@@ -105,7 +116,7 @@ if (import.meta.main) {
     // Is the model reachable through the tunnel? Shown in /health and /metrics.
     voice ? every(agents_model_probe_ms, is_stopping, 'Model probe', () => ai_model_probe()) : Promise.resolve(),
   ])
-  server.stop(true)
+  server?.stop(true)
   redis.close()
   await database.close()
   console.log('agents service stopped')
