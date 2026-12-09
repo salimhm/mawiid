@@ -7,10 +7,10 @@ import {
   tool_meeting_get_goals,
   tool_meeting_get_roster,
   tool_meeting_search_transcript,
-} from '@tool/meeting/meeting.tool'
+} from '@agents/tools/anis_tool/meeting.tool'
 
 // Every model-facing tool, by its function name. Each one is added here as it is built
-// (ai/tool/<group>/<group>.tool.ts, the example-tool pattern). A profile that names a tool
+// (agents/tools/<agent>_tool/<group>.tool.ts, the example-tool pattern). A profile that names a tool
 // missing from this map cannot start: see ai_broker.tools.
 export const ai_tool: Partial<Record<type_ai_tool_name, Tool<any, any>>> = {
   meeting_get_agenda: tool_meeting_get_agenda,

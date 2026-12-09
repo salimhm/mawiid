@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { clerk_analyze, clerk_due_alerts, clerk_wake_query, type clerk_brief, type clerk_segment } from '@ai/clerk/clerk.ai'
+import { clerk_analyze, clerk_due_alerts, clerk_wake_query, type clerk_brief, type clerk_segment } from '@agents/anis/clerk/clerk.ai'
 // The browser Clerk the server one was ported from: both must agree.
 const browser_path = '../../../../../frontend/src/lib/anis.js'
 const browser = (await import(browser_path)) as {
@@ -99,9 +99,14 @@ describe('clerk_due_alerts', () => {
     }
   })
 
-  test('closing: five minutes before the end, critical points first, to cite by key', () => {
+  test('closing: five minutes before the end, every open point by key, critical first', () => {
     const [alert] = clerk_due_alerts(open_brief, analysis, 25 * 60)
-    expect(alert).toMatchObject({ kind: 'closing', severity: 'alert', title: '5 minutes left', item_keys: ['a'], minutes_left: 5 })
+    expect(alert).toMatchObject({ kind: 'closing', severity: 'alert', title: '5 minutes left', item_keys: ['a', 'b'], minutes_left: 5 })
+    expect(alert!.text).toBe('Still open: “Budget review” and “Roadmap dates”. Marked critical: “Budget review”.')
+    expect(alert!.goals).toEqual([
+      { goal_id: 'a', title: 'Budget review', state: 'open' },
+      { goal_id: 'b', title: 'Roadmap dates', state: 'open' },
+    ])
   })
 
   test('each kind fires once', () => {

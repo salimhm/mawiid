@@ -1,7 +1,7 @@
 import { createTool } from '@voltagent/core'
 import { service_anis_meeting } from '@module/tenant/anis/anis-meeting.service'
-import { dto_tool_meeting } from '@tool/meeting/meeting.dto.tool'
-import { lib_tool_check_context } from '@tool/utils.tool'
+import { dto_tool_meeting } from '@agents/tools/anis_tool/meeting.dto.tool'
+import { lib_tool_check_context } from '@agents/tools/utils'
 
 // Anis's read-only tools (guideline §7.1). Thin wrappers: the service does the work, the
 // context check runs the Tool Broker and the audit. None of them can write.

@@ -41,7 +41,8 @@ export const ai_profile = {
     ],
     temperature: 0.2,
     max_tokens: 600,
-    timeout_ms: 15_000,
+    // The whole answer, queue and retry included: "Anis answers within 8 s" (sprint plan).
+    timeout_ms: 8_000,
     priority: 0,
   },
   adel_explainer: {
@@ -73,8 +74,9 @@ export const ai_profile = {
     tools: ['meeting_search_transcript', 'meeting_get_goals', 'meeting_get_roster'],
     temperature: 0.2,
     max_tokens: 1_500,
-    // Per 10-minute chunk of the transcript.
-    timeout_ms: 120_000,
+    // The whole draft, all chunks: the transcript is sealed 15 s after the room closes and the
+    // recap must be ready within 60 s of the end (sprint plan).
+    timeout_ms: 40_000,
     priority: 3,
   },
 } as const satisfies Record<string, ai_profile_config>;

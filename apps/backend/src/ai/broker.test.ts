@@ -3,7 +3,7 @@ import type { Tool } from '@voltagent/core'
 import { lib_error } from '@lib/error.lib'
 import { ai_broker } from '@ai/broker.ai'
 import { ai_profile, ai_profile_settings, ai_tool_name, type type_ai_profile } from '@ai/profile.ai'
-import { clerk_closing_settings } from '@ai/clerk/clerk.ai'
+import { clerk_closing_settings } from '@agents/anis/clerk/clerk.ai'
 
 const fake_tool = (name: string) => ({ name }) as unknown as Tool<any, any>
 const all_tools = Object.fromEntries(ai_tool_name.map((name) => [name, fake_tool(name)]))
@@ -72,15 +72,15 @@ describe('ai_model', () => {
   test('refuses to run without the local model settings', async () => {
     delete process.env.LOCAL_LLM_BASE_URL
     delete process.env.LOCAL_LLM_MODEL
-    const { ai_model } = await import('@ai/registry.ai')
+    const { ai_model } = await import('@agents/registery')
     expect(() => ai_model()).toThrow()
   })
 
   test('uses the local provider and the model id from the environment', async () => {
     process.env.LOCAL_LLM_BASE_URL = 'http://172.17.0.1:8001/v1'
     process.env.LOCAL_LLM_MODEL = 'qwen3-30b-a3b'
-    process.env.LOCAL_LLM_API_KEY = 'test'
-    const { ai_model } = await import('@ai/registry.ai')
+    process.env.LOCAL_LLM_BASE_API_KEY = 'test'
+    const { ai_model } = await import('@agents/registery')
     const model = ai_model() as unknown as { modelId: string; provider: string }
     expect(model.modelId).toBe('qwen3-30b-a3b')
     expect(model.provider).toContain('local')
@@ -94,7 +94,7 @@ describe('deployment settings (architecture §10)', () => {
   })
 
   test('profile defaults, overridable per install, bad values ignored', () => {
-    expect(ai_profile_settings('anis_voice')).toEqual({ temperature: 0.2, max_tokens: 600, timeout_ms: 15_000 })
+    expect(ai_profile_settings('anis_voice')).toEqual({ temperature: 0.2, max_tokens: 600, timeout_ms: 8_000 })
     process.env.AI_ANIS_VOICE_TEMPERATURE = '0.05'
     process.env.AI_ANIS_VOICE_TIMEOUT_MS = '9000'
     process.env.AI_ANIS_VOICE_MAX_TOKENS = 'lots'

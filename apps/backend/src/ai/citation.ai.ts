@@ -1,5 +1,5 @@
 import type { type_anis_answer } from '@contracts/room'
-import type { type_agent_anis_voice } from '@agent/anis-voice.schema.agent'
+import type { type_agent_anis_voice } from '@agents/constant/types'
 
 type citation_answer = Omit<type_anis_answer, 'question_id'>
 

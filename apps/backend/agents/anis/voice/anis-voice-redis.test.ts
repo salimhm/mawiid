@@ -6,12 +6,12 @@ import { lib_agents_alive_key, lib_room_stream_active_key, lib_room_stream_key }
 import { service_room } from '@module/main/participants/room.service'
 import { service_room_route } from '@module/main/participants/room-route.service'
 import { service_anis } from '@module/tenant/anis/anis.service'
-import { create_voice_loop } from '@agent/anis-voice-loop.ai'
-import type { anis_voice_outcome } from '@agent/anis-voice.run.ai'
+import { create_voice_loop } from '@agents/anis/voice/anis-voice-loop.ai'
+import type { anis_voice_outcome } from '@agents/anis/voice/anis-voice.run.ai'
 
 // POST /anis/ask → room stream → Voice loop → Qwen3 (a local OpenAI-compatible stand-in) →
 // Citation Check → vault → the asker. Runs only with a disposable Redis database:
-//   MAWIID_TEST_REDIS_URL=redis://localhost:6379/15 bun test src/ai/agent/anis-voice-redis.test.ts
+//   MAWIID_TEST_REDIS_URL=redis://localhost:6379/15 bun test agents/anis/voice/anis-voice-redis.test.ts
 const url = process.env.MAWIID_TEST_REDIS_URL
 
 describe.skipIf(!url)('Anis Voice on a real Redis', () => {
@@ -36,7 +36,7 @@ describe.skipIf(!url)('Anis Voice on a real Redis', () => {
       },
     })
     process.env.LOCAL_LLM_BASE_URL = `http://127.0.0.1:${server.port}/v1`
-    process.env.LOCAL_LLM_API_KEY = 'k'
+    process.env.LOCAL_LLM_BASE_API_KEY = 'k'
     process.env.LOCAL_LLM_MODEL = 'qwen3-30b-a3b'
 
     redis = new RedisClient(url!)

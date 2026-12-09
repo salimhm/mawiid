@@ -5,7 +5,7 @@ import type { Room } from '@db/generated/tenant/client.ts'
 import { create_test_redis, create_test_vault } from '@db/test-vault.db'
 import { MockLanguageModelV3 } from 'ai/test'
 import { service_room_route } from '@module/main/participants/room-route.service'
-import { anis_voice_answer } from '@agent/anis-voice.run.ai'
+import { anis_voice_answer } from '@agents/anis/voice/anis-voice.run.ai'
 
 // A stand-in for vLLM's OpenAI-compatible API: first a tool call, then the answer as JSON.
 type fake_request = { model: string; messages: { role: string }[]; tools?: { function: { name: string } }[]; response_format?: { type: string } }
@@ -40,7 +40,7 @@ beforeAll(() => {
     },
   })
   process.env.LOCAL_LLM_BASE_URL = `http://127.0.0.1:${server.port}/v1`
-  process.env.LOCAL_LLM_API_KEY = fake_key
+  process.env.LOCAL_LLM_BASE_API_KEY = fake_key
   process.env.LOCAL_LLM_MODEL = 'qwen3-30b-a3b'
 })
 
@@ -171,6 +171,32 @@ describe('Anis Voice when the model fails', () => {
       uncovered: [],
       not_sure: [{ point: 'the question', reason: 'Anis took too long to answer. Ask again in a moment.' }],
     })
+    expect((await fixture.vault.aiUsage.findFirst())?.ai_usage_outcome).toBe('timeout')
+  })
+
+  test('the 8 s budget counts from the question: time spent waiting for a model slot is part of it', async () => {
+    const uid = crypto.randomUUID()
+    await fixture.vault.anisQuestion.create({
+      data: { anis_question_uid: uid, room_id: room.room_id, user_id: 2, anis_question_text: 'Did we cover the budget?', created_at: new Date(Date.now() - 7_900) },
+    })
+    let given_ms = 0
+    const slow = new MockLanguageModelV3({
+      doGenerate: async (options: { abortSignal?: AbortSignal }) => {
+        const began = Date.now()
+        return await new Promise((_resolve, reject) =>
+          options.abortSignal?.addEventListener('abort', () => {
+            given_ms = Date.now() - began
+            reject(options.abortSignal!.reason)
+          }),
+        )
+      },
+    } as never)
+
+    const outcome = await anis_voice_answer(room_uid, uid, database, send(), { model: slow, model_id: 'test' })
+
+    // 100 ms were left, so the call got the one-second floor, not a fresh 8 s.
+    expect(outcome?.status).toBe('failed')
+    expect(given_ms).toBeLessThan(2_000)
     expect((await fixture.vault.aiUsage.findFirst())?.ai_usage_outcome).toBe('timeout')
   })
 

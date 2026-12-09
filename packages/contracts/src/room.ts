@@ -100,6 +100,8 @@ export type type_room_event_message = {
 export const room_stream_event = {
   transcript_segment: 'transcript.segment',
   room_closed: 'room.closed',
+  // The transcript is final: the grace period after room.closed is over (guideline §8.1).
+  room_sealed: 'room.sealed',
   anis_question: 'anis.question',
 } as const
 
@@ -131,6 +133,11 @@ export type type_room_stream_room_closed = {
   transcript_sealed_at: string
 }
 
+export type type_room_stream_room_sealed = {
+  room_uid: string
+  transcript_sealed_at: string
+}
+
 // mawiid.anis.v1. Flat events with a type, like the other LiveKit topics; clients trust them
 // only when the server sent them (no participant).
 export type type_anis_state = 'open' | 'touched' | 'covered'
@@ -144,6 +151,8 @@ export type type_room_event_anis_alert = {
   title: string
   text: string
   item_keys: string[]
+  // The alert's goals with their state when it fired (guideline §6.1 alert shape).
+  goals: { goal_id: string; title: string; state: 'open' | 'touched' }[]
   minutes_left: number | null
   created_at: string
 }

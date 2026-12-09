@@ -2,7 +2,7 @@ import type { create_database_client } from '@db/client.db'
 import type { Room } from '@db/generated/tenant/client.ts'
 import type { room_vault } from '@module/main/participants/room.service'
 import { service_anis } from '@module/tenant/anis/anis.service'
-import { clerk_content_words, clerk_wake_query } from '@ai/clerk/clerk.ai'
+import { clerk_content_words, clerk_wake_query } from '@agents/anis/clerk/clerk.ai'
 
 // What the meeting_* tools read (guideline §7.1). Every function takes the room from the call
 // context, never from the model, and reads that room's vault only.

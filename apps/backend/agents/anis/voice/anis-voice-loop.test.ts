@@ -4,8 +4,8 @@ import type { create_database_client } from '@db/client.db'
 import { create_test_redis } from '@db/test-vault.db'
 import { lib_room_stream_active_key } from '@lib/room-stream.lib'
 import { ai_stream, type ai_stream_entry } from '@ai/stream.ai'
-import * as run from '@agent/anis-voice.run.ai'
-import { anis_voice_event, create_voice_loop, voice_concurrency } from '@agent/anis-voice-loop.ai'
+import * as run from '@agents/anis/voice/anis-voice.run.ai'
+import { anis_voice_event, create_voice_loop, voice_concurrency } from '@agents/anis/voice/anis-voice-loop.ai'
 
 const ensure_group = spyOn(ai_stream, 'ensure_group').mockResolvedValue(undefined)
 const read = spyOn(ai_stream, 'read')

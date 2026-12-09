@@ -1,9 +1,10 @@
 import { Agent } from '@voltagent/core'
 import { Output, type LanguageModel } from 'ai'
-import { ai_model } from '@ai/registry.ai'
+import { ai_model } from '@agents/registery'
 import { ai_profile_settings } from '@ai/profile.ai'
-import { prompt_agent_anis_scribe } from '@agent/anis-scribe.prompt.agent'
-import { schema_agent_anis_scribe, type type_agent_anis_scribe } from '@agent/anis-scribe.schema.agent'
+import { prompt_agent_anis_scribe } from '@agents/anis/scribe/anis-scribe.prompt.agent'
+import { schema_agent_anis_scribe, type type_agent_anis_scribe } from '@agents/constant/types'
+import { ai_agent_logger } from '@ai/log.ai'
 
 export type scribe_chunk_input = {
   goals: { goal_id: string; title: string }[]
@@ -29,6 +30,8 @@ export async function agent_anis_scribe(
     model: options.model ?? ai_model(),
     tools: [],
     memory: false,
+    // No meeting text in logs (red line 11): VoltAgent's default logger writes error messages.
+    logger: ai_agent_logger(),
   })
   try {
     const result = await agent.generateText(JSON.stringify(input), {

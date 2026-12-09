@@ -299,6 +299,9 @@ export const api = {
     apiFetch(`/anis/recap?${new URLSearchParams({ room_uid })}`),
   confirmAnisRecap: (body) =>
     apiFetch('/anis/recap/confirm', { method: 'POST', body }),
+  // The confirmed recap as Markdown ({ file_name, markdown }); refused before the host confirms.
+  exportAnisRecap: (room_uid) =>
+    apiFetch(`/anis/recap/export?${new URLSearchParams({ room_uid })}`),
   getAnisAnswer: (room_uid, anis_question_uid) =>
     apiFetch(`/anis/ask?${new URLSearchParams({ room_uid, anis_question_uid })}`),
   sendMessage: (room_uid, message_client_id, message_text) =>
@@ -336,6 +339,8 @@ const ERROR_MESSAGES = {
     'Your workspace could not be set up right now. Try again in a moment.',
   'room-closed': 'This room has been closed.',
   'recap-changed': 'The recap changed since you opened it. Review it again.',
+  'recap-not-confirmed': 'The host has not confirmed the recap yet.',
+  'recap-unbacked-line': 'Each line of the recap must cite something said in the meeting.',
   'room-locked': 'This room is locked by the host.',
   'room-not-open': 'This room is not open, so messages cannot be sent.',
   'room-waiting': 'Waiting for the host to let you in…',

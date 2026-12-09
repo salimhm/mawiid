@@ -1,6 +1,6 @@
 import { lib_livekit_broadcast, lib_livekit_identity } from '@lib/livekit.lib'
 import { room_topic, type type_room_event_anis_alert, type type_room_event_anis_items } from '@contracts/room'
-import type { clerk_run_result } from '@ai/clerk/clerk-room.ai'
+import type { clerk_run_result } from '@agents/anis/clerk/clerk-room.ai'
 
 // Sends what a Clerk run produced on mawiid.anis.v1, to the host only (guideline §8.5):
 // each new alert, and the point states when they changed. Everything is already saved in
@@ -22,6 +22,7 @@ export const clerk_deliver = {
           title: alert.title,
           text: alert.text,
           item_keys: alert.item_keys,
+          goals: alert.goals,
           minutes_left: alert.minutes_left,
           created_at: alert.created_at.toISOString(),
         },

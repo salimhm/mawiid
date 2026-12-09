@@ -5,11 +5,11 @@ import { create_test_vault } from '@db/test-vault.db'
 import { lib_room_stream_active_key, lib_room_stream_append, lib_room_stream_key } from '@lib/room-stream.lib'
 import { room_stream_event } from '@contracts/room'
 import { service_room_route } from '@module/main/participants/room-route.service'
-import { create_clerk_loop } from '@ai/clerk/clerk-loop.ai'
+import { create_clerk_loop } from '@agents/anis/clerk/clerk-loop.ai'
 
 // End to end against a real Redis (streams, consumer group, lock) and a real SQLite vault.
 // Runs only with a disposable Redis database, for example:
-//   MAWIID_TEST_REDIS_URL=redis://localhost:6379/15 bun test src/ai/clerk/clerk-redis.test.ts
+//   MAWIID_TEST_REDIS_URL=redis://localhost:6379/15 bun test agents/anis/clerk/clerk-redis.test.ts
 const url = process.env.MAWIID_TEST_REDIS_URL
 
 describe.skipIf(!url)('Clerk on a real Redis', () => {

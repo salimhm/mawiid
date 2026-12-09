@@ -4,8 +4,10 @@ import type { create_database_client } from '@db/client.db'
 import { lib_livekit_broadcast, lib_livekit_identity } from '@lib/livekit.lib'
 import { lib_scribe_due_key } from '@lib/room-stream.lib'
 import { room_topic, type type_room_event_anis_recap } from '@contracts/room'
-import { anis_scribe_draft, type anis_scribe_outcome } from '@agent/anis-scribe.run.ai'
+import { anis_scribe_draft, type anis_scribe_outcome } from '@agents/anis/scribe/anis-scribe.run.ai'
 import type { ai_slots } from '@ai/slots.ai'
+import { ai_error_name } from '@ai/log.ai'
+import { ai_metrics } from '@ai/metrics.ai'
 
 // The recap waits for the person (guideline §5.5: Scribe runs last), so failures are retried
 // a few times, a minute apart.
@@ -14,8 +16,9 @@ export const scribe_attempts_max = 5
 const scribe_lock_ttl_ms = 15 * 60_000
 const scribe_attempts_key = 'anis:scribe:attempts'
 
-// Tells the host a draft is ready. The room has usually ended, so this often reaches nobody:
-// the end page reads the recap with GET /anis/recap.
+// Tells the host a draft is ready to review (members hear once the host confirms it:
+// anis_recap_notify_members). The room has usually ended, so this often reaches nobody: the
+// end page reads the recap with GET /anis/recap.
 export async function anis_scribe_notify(outcome: Extract<anis_scribe_outcome, { status: 'draft' }>) {
   const event: type_room_event_anis_recap = {
     type: 'anis.recap',
@@ -52,9 +55,10 @@ export function create_scribe_loop(
         try {
           outcome = await anis_scribe_draft(room_uid, database, redis, { model: options.model, model_id: options.model_id, slots: options.slots })
         } catch (error) {
-          console.error('Anis Scribe failed', room_uid, error)
+          console.error('Anis Scribe failed', room_uid, ai_error_name(error))
           outcome = { status: 'failed', reason: 'error' }
         }
+        ai_metrics.scribe_run(outcome.status)
         if (outcome.status === 'failed') {
           const attempts = Number(await redis.send('HINCRBY', [scribe_attempts_key, room_uid, '1']))
           if (attempts < scribe_attempts_max) {

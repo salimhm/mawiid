@@ -7,9 +7,15 @@ import { lib_error } from '@lib/error.lib'
 import type { type_anis_recap } from '@contracts/room'
 import { service_room } from '@module/main/participants/room.service'
 import { service_anis_recap } from '@module/tenant/anis/anis-recap.service'
+import * as livekit from '@lib/livekit.lib'
+import { room_topic } from '@contracts/room'
 
 const authorize = spyOn(service_room, 'authorize')
-afterAll(() => authorize.mockRestore())
+const broadcast = spyOn(livekit, 'lib_livekit_broadcast').mockResolvedValue(undefined as never)
+afterAll(() => {
+  authorize.mockRestore()
+  broadcast.mockRestore()
+})
 
 const room_uid = '00000000-0000-4000-8000-000000000010'
 const database = {} as ReturnType<typeof create_database_client>
@@ -139,5 +145,81 @@ describe('service_anis_recap.confirm', () => {
 
   test('no draft, nothing to confirm', async () => {
     await expect(service_anis_recap.confirm({ room_uid, decision: 'confirm', recap_draft_version: 1 }, host, database, send())).rejects.toBe(lib_error.not_found)
+  })
+})
+
+describe('red line: a decision without span_ids is not a decision', () => {
+  test('an edited decision citing no phrase of this meeting is refused, nothing is saved', async () => {
+    await draft()
+    const confirm = (body: Partial<Parameters<typeof service_anis_recap.confirm>[0]>) =>
+      service_anis_recap.confirm({ room_uid, decision: 'confirm', recap_draft_version: 1, ...body }, host, database, send())
+    await expect(confirm({ decisions: [{ text: 'We hire two people', span_ids: ['SG_404'] }] })).rejects.toBe(lib_error.recap_unbacked_line)
+    await expect(confirm({ decisions: [{ text: 'We hire two people', span_ids: [] }] })).rejects.toBe(lib_error.recap_unbacked_line)
+    await expect(confirm({ summary: [{ text: 'Nobody said this', span_ids: [] }] })).rejects.toBe(lib_error.recap_unbacked_line)
+    // An action item the draft did not have has no phrase behind it.
+    await expect(confirm({ action_items: [{ key: 'a9', text: 'New task', proposed_owner: null, due: null, keep: true }] })).rejects.toBe(lib_error.recap_unbacked_line)
+    expect(await fixture.vault.recapDraft.findFirst()).toMatchObject({ recap_draft_status: 'draft', recap_draft_version: 1 })
+  })
+})
+
+describe('service_anis_recap.export', () => {
+  test('refused until the host confirms (red line: the host confirms before export)', async () => {
+    await expect(service_anis_recap.export({ room_uid }, host, database, send())).rejects.toBe(lib_error.not_found)
+    await draft()
+    await expect(service_anis_recap.export({ room_uid }, host, database, send())).rejects.toBe(lib_error.recap_not_confirmed)
+    await expect(service_anis_recap.export({ room_uid }, member, database, send())).rejects.toBe(lib_error.recap_not_confirmed)
+    await service_anis_recap.confirm({ room_uid, decision: 'discard', recap_draft_version: 1 }, host, database, send())
+    await expect(service_anis_recap.export({ room_uid }, host, database, send())).rejects.toBe(lib_error.recap_not_confirmed)
+    expect(await fixture.vault.audit.count({ where: { audit_action: 'anis.recap.export' } })).toBe(0)
+  })
+
+  test('once confirmed: Markdown with the kept action items only, for any member, audited', async () => {
+    await draft()
+    await service_anis_recap.confirm(
+      {
+        room_uid,
+        decision: 'confirm',
+        recap_draft_version: 1,
+        action_items: [
+          { key: 'a1', text: 'Send the budget', proposed_owner: 2, due: 'Friday', keep: true },
+          { key: 'a2', text: 'Book the room', proposed_owner: null, due: null, keep: false },
+        ],
+      },
+      host,
+      database,
+      send(),
+    )
+    const { data } = await service_anis_recap.export({ room_uid }, member, database, send())
+    expect(data.file_name).toBe(`recap-${room_uid}.md`)
+    expect(data.markdown).toContain('# Plan: recap')
+    expect(data.markdown).toContain('## Decisions\n\n- Budget approved')
+    expect(data.markdown).toContain('- [ ] Send the budget (user 2), due Friday')
+    expect(data.markdown).not.toContain('Book the room')
+    expect(data.markdown).toContain('## Goals not covered\n\n- Roadmap dates')
+    const audit = await fixture.vault.audit.findFirst({ where: { audit_action: 'anis.recap.export' } })
+    expect(audit).toMatchObject({ user_id: 2 })
+    expect(audit?.audit_metadata).toMatchObject({ agent: 'anis', recap_draft_version: 2, format: 'markdown' })
+  })
+})
+
+describe('recap ready notice (guideline §6.1, §8.5)', () => {
+  test('once the host decides, every member hears it on mawiid.anis.v1: ids and status only', async () => {
+    await draft()
+    broadcast.mockClear()
+    await service_anis_recap.confirm({ room_uid, decision: 'confirm', recap_draft_version: 1 }, host, database, send())
+    expect(broadcast).toHaveBeenCalledTimes(1)
+    expect(broadcast).toHaveBeenCalledWith(
+      room_uid,
+      room_topic.anis,
+      { type: 'anis.recap', room_uid, status: 'confirmed', recap_draft_version: 2 },
+      ['user_1', 'user_2'],
+    )
+  })
+
+  test('a LiveKit room that is gone does not fail the confirm', async () => {
+    await draft()
+    broadcast.mockRejectedValueOnce(new Error('room not found'))
+    const result = await service_anis_recap.confirm({ room_uid, decision: 'discard', recap_draft_version: 1 }, host, database, send())
+    expect(result.data.status).toBe('discarded')
   })
 })

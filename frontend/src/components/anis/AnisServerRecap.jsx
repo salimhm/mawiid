@@ -34,7 +34,10 @@ export default function AnisServerRecap({ roomCode }) {
           return
         setData(next)
         setKeep((prev) => Object.fromEntries((next.recap?.action_items || []).map((item) => [item.key, prev[item.key] ?? item.status !== 'discarded'])))
-        if (next.status === 'pending' && ++polls < POLL_MAX)
+        // Members keep checking while the host reviews the draft: the recap is theirs to read
+        // as soon as it is confirmed.
+        const waiting = next.status === 'pending' || (next.status === 'draft' && !next.can_confirm)
+        if (waiting && ++polls < POLL_MAX)
           timer = setTimeout(load, POLL_MS)
       } catch {
         // No recap to show (not signed in, not a member, or the backend is away).
@@ -60,6 +63,24 @@ export default function AnisServerRecap({ roomCode }) {
         body.action_items = recap.action_items.map((item) => ({ key: item.key, text: item.text, proposed_owner: item.proposed_owner, due: item.due, keep: Boolean(keep[item.key]) }))
       setData(await api.confirmAnisRecap(body))
       notify.success(decision === 'confirm' ? 'Recap confirmed.' : 'Recap discarded.')
+    } catch (error) {
+      notify.error(errorMessage(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // Export only exists for a confirmed recap (red line: the host confirms before export).
+  const exportRecap = async () => {
+    setBusy(true)
+    try {
+      const { file_name, markdown } = await api.exportAnisRecap(roomCode)
+      const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }))
+      const link = document.createElement('a')
+      link.href = url
+      link.download = file_name
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
     } catch (error) {
       notify.error(errorMessage(error))
     } finally {
@@ -138,6 +159,19 @@ export default function AnisServerRecap({ roomCode }) {
           {recap.contributors.length > 0 && (
             <p className='text-[11px] text-white/40'>Spoke: {recap.contributors.map((entry) => name(entry.roster_user_id)).join(', ')}</p>
           )}
+        </div>
+      )}
+
+      {data.status === 'confirmed' && recap && (
+        <div className='mt-5'>
+          <button
+            type='button'
+            disabled={busy}
+            onClick={exportRecap}
+            className='h-10 px-5 rounded-full border border-white/20 text-white font-montserrat text-[12px] font-semibold cursor-pointer hover:bg-white/[0.08] disabled:opacity-50'
+          >
+            Export as Markdown
+          </button>
         </div>
       )}
 

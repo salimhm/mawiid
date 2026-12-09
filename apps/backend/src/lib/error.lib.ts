@@ -23,6 +23,8 @@ export const lib_error = {
   room_not_deletable: { status: 409, code: 'room-not-deletable' },
   room_closed: { status: 410, code: 'room-closed' },
   recap_changed: { status: 409, code: 'recap-changed' },
+  recap_not_confirmed: { status: 409, code: 'recap-not-confirmed' },
+  recap_unbacked_line: { status: 422, code: 'recap-unbacked-line', message: 'Each summary line, decision and action item must cite at least one phrase of this meeting.' },
   validation_error: { status: 422, code: 'validation-error' },
   room_locked: { status: 423, code: 'room-locked' },
   too_many_requests: { status: 429, code: 'too-many-requests' },

@@ -5,7 +5,7 @@ import type { Room } from '@db/generated/tenant/client.ts'
 import { create_test_redis, create_test_vault } from '@db/test-vault.db'
 import { lib_error } from '@lib/error.lib'
 import { service_room_route } from '@module/main/participants/room-route.service'
-import { clerk_room } from '@ai/clerk/clerk-room.ai'
+import { clerk_room } from '@agents/anis/clerk/clerk-room.ai'
 import { ai_audit_verify } from '@ai/audit.ai'
 
 const route_find = spyOn(service_room_route, 'find')
@@ -165,10 +165,17 @@ describe('clerk_room.run', () => {
     const result = await run(1600)
 
     expect(result.ran && result.alerts).toEqual([])
+    // The seal time comes from the vault, so the loop can let go after a restart.
+    expect(result.ran && result.transcript_sealed_at).toEqual(new Date(at(1500).getTime() + 15_000))
+  })
+
+  test('an open room has no seal time', async () => {
+    await brief([{ key: 'p1', title: 'Budget review' }], 30)
+    expect(await run(60)).toMatchObject({ ran: true, transcript_sealed_at: null })
   })
 
   test('skips rooms without a brief, unknown rooms, and rooms another run holds', async () => {
-    expect(await run(10)).toEqual({ ran: false, reason: 'no_brief' })
+    expect(await run(10)).toEqual({ ran: false, reason: 'no_brief', transcript_sealed_at: null })
 
     route_find.mockRejectedValueOnce(lib_error.room_not_found)
     expect(await run(10)).toEqual({ ran: false, reason: 'no_room' })

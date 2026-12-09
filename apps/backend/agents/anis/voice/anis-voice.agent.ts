@@ -1,11 +1,12 @@
 import { Agent } from '@voltagent/core'
 import { Output, type LanguageModel } from 'ai'
 import { ai_broker } from '@ai/broker.ai'
-import { ai_model } from '@ai/registry.ai'
+import { ai_model } from '@agents/registery'
 import { ai_profile_settings } from '@ai/profile.ai'
-import { ai_tool_context_map, type ai_tool_context } from '@tool/utils.tool'
-import { prompt_agent_anis_voice } from '@agent/anis-voice.prompt.agent'
-import { schema_agent_anis_voice, type type_agent_anis_voice } from '@agent/anis-voice.schema.agent'
+import { ai_tool_context_map, type ai_tool_context } from '@agents/tools/utils'
+import { prompt_agent_anis_voice } from '@agents/anis/voice/anis-voice.prompt.agent'
+import { schema_agent_anis_voice, type type_agent_anis_voice } from '@agents/constant/types'
+import { ai_agent_logger } from '@ai/log.ai'
 
 // A few tool rounds, then the schema-forced answer (guideline §11.2, challenge 6).
 const anis_voice_max_steps = 6
@@ -29,6 +30,8 @@ export async function agent_anis_voice(
     model: options.model ?? ai_model(),
     tools: ai_broker.tools('anis_voice'),
     memory: false,
+    // No meeting text in logs (red line 11): VoltAgent's default logger writes error messages.
+    logger: ai_agent_logger(),
   })
   try {
     const result = await agent.generateText(question, {

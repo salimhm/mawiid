@@ -44,6 +44,15 @@ export const controller_anis = new Elysia({ prefix: '/anis' })
     },
     dto_anis.recap_find,
   )
+  .get(
+    '/recap/export',
+    async (context) => {
+      const { payload, query, database, redis } = context
+
+      return await service_anis_recap.export(query, payload, database, redis)
+    },
+    dto_anis.recap_export,
+  )
   .post(
     '/recap/confirm',
     async (context) => {

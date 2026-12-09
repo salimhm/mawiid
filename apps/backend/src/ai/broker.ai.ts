@@ -1,7 +1,7 @@
 import type { Tool } from '@voltagent/core';
 import { lib_error } from '@lib/error.lib';
 import { ai_profile, type type_ai_profile } from '@ai/profile.ai';
-import { ai_tool } from '@tool/index.tool';
+import { ai_tool } from '@agents/tools';
 
 // The Tool Broker: a profile sees only the tools its allowlist names, and every tool call is
 // checked against that list again, so least privilege holds even when the prompt is ignored.

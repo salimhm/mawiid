@@ -8,6 +8,8 @@ import type { type_anis_recap } from '@contracts/room'
 import { service_room, type room_vault } from '@module/main/participants/room.service'
 import { ai_audit_append } from '@ai/audit.ai'
 import { service_vault_migration } from '@module/main/vault/vault-migration.service'
+import { lib_livekit_broadcast, lib_livekit_identity } from '@lib/livekit.lib'
+import { room_topic, type type_room_event_anis_recap } from '@contracts/room'
 import type { dto_anis } from '@module/tenant/anis/anis.dto'
 
 type recap_view = Static<(typeof dto_anis.recap_find.response)[200]>['data']
@@ -27,6 +29,20 @@ async function recap_people(
     select: { user_id: true, user_first_name: true, user_last_name: true },
   })
   return Object.fromEntries(users.map((user) => [String(user.user_id), `${user.user_first_name} ${user.user_last_name}`.trim()]))
+}
+
+// "Recap ready" to the members (guideline §6.1, §8.5) once the host has decided: ids and status
+// only, the recap itself comes over HTTP. The room has usually ended, so this often reaches
+// nobody; the end page also checks GET /anis/recap while the host reviews.
+export async function anis_recap_notify_members(vault: room_vault, room: Room, event: type_room_event_anis_recap) {
+  const members = await vault.roomMember.findMany({ where: { room_id: room.room_id, deleted_at: null }, select: { user_id: true } })
+  if (!members.length) return false
+  try {
+    await lib_livekit_broadcast(room.room_uid, room_topic.anis, event, members.map((member) => lib_livekit_identity(member.user_id)))
+    return true
+  } catch {
+    return false
+  }
 }
 
 export const service_anis_recap = {
@@ -75,22 +91,81 @@ export const service_anis_recap = {
     ])
     const span_ids = new Set(spans.map((span) => span.transcript_segment_id))
     const member_ids = new Set(members.map((member) => member.user_id))
-    const cite = (ids: string[]) => [...new Set(ids)].filter((id) => span_ids.has(id))
+    // A line with no phrase of this meeting behind it is refused, as it is when Scribe drafts
+    // (red line: a decision without span_ids is not a decision).
+    const cite = (ids: string[]) => {
+      const kept = [...new Set(ids)].filter((id) => span_ids.has(id))
+      if (!kept.length) throw lib_error.recap_unbacked_line
+      return kept
+    }
     const next: type_anis_recap = { ...recap }
     if (body.summary) next.summary = body.summary.map((line) => ({ text: line.text.trim(), span_ids: cite(line.span_ids) }))
     if (body.decisions) next.decisions = body.decisions.map((line) => ({ text: line.text.trim(), span_ids: cite(line.span_ids), status: 'proposed' }))
     if (body.action_items) {
       const original = new Map(recap.action_items.map((item) => [item.key, item]))
-      next.action_items = body.action_items.map((item) => ({
-        key: item.key,
-        text: item.text.trim(),
-        proposed_owner: item.proposed_owner !== null && member_ids.has(item.proposed_owner) ? item.proposed_owner : null,
-        due: item.due?.trim() || null,
-        status: item.keep ? 'proposed' : 'discarded',
-        span_ids: original.get(item.key)?.span_ids ?? [],
-      }))
+      next.action_items = body.action_items.map((item) => {
+        // Only Scribe's items, which carry their spans; the host keeps, edits or drops them.
+        const source = original.get(item.key)
+        if (!source?.span_ids.length) throw lib_error.recap_unbacked_line
+        return {
+          key: item.key,
+          text: item.text.trim(),
+          proposed_owner: item.proposed_owner !== null && member_ids.has(item.proposed_owner) ? item.proposed_owner : null,
+          due: item.due?.trim() || null,
+          status: item.keep ? 'proposed' : 'discarded',
+          span_ids: source.span_ids,
+        }
+      })
     }
     return next
+  },
+
+  // The recap as Markdown, to paste or save. Only once the host has confirmed it (red line:
+  // the host confirms before export), for room members, and audited with counts only.
+  async export(
+    query: Static<typeof dto_anis.recap_export.query>,
+    payload: lib_dto_payload,
+    database: ReturnType<typeof create_database_client>,
+    redis: RedisClient,
+  ): Promise<Static<(typeof dto_anis.recap_export.response)[200]>> {
+    const { vault, room } = await service_room.authorize(query.room_uid, payload, database, redis)
+    const draft = await service_vault_migration.run(room.room_uid, database, () => vault.recapDraft.findFirst({ where: { room_id: room.room_id } }))
+    if (!draft) throw lib_error.not_found
+    if (draft.recap_draft_status !== 'confirmed') throw lib_error.recap_not_confirmed
+    const recap = draft.recap_draft_body as type_anis_recap
+    const people = await recap_people(database, recap)
+    const markdown = service_anis_recap.markdown(room, recap, people, draft.confirmed_at)
+    await vault.$transaction((transaction) =>
+      ai_audit_append(transaction, {
+        room_id: room.room_id,
+        room_uid: room.room_uid,
+        user_id: payload.user_id,
+        agent: 'anis',
+        action: 'anis.recap.export',
+        metadata: { recap_draft_version: draft.recap_draft_version, format: 'markdown' },
+      }),
+    )
+    return { data: { file_name: `recap-${room.room_uid}.md`, markdown } }
+  },
+
+  markdown(room: Room, recap: type_anis_recap, people: Record<string, string>, confirmed_at: Date | null) {
+    const name = (id: number | null) => (id === null ? null : people[String(id)] ?? `user ${id}`)
+    const section = (title: string, lines: string[]) => (lines.length ? [`## ${title}`, '', ...lines, ''] : [])
+    const kept = recap.action_items.filter((item) => item.status === 'confirmed')
+    return [
+      `# ${room.room_title || 'Meeting'}: recap`,
+      '',
+      `Drafted by Anis, confirmed by the host${confirmed_at ? ` on ${confirmed_at.toISOString().slice(0, 10)}` : ''}.`,
+      '',
+      ...section('Summary', recap.summary.map((line) => `- ${line.text}`)),
+      ...section('Decisions', recap.decisions.map((line) => `- ${line.text}`)),
+      ...section(
+        'Action items',
+        kept.map((item) => `- [ ] ${item.text}${name(item.proposed_owner) ? ` (${name(item.proposed_owner)})` : ''}${item.due ? `, due ${item.due}` : ''}`),
+      ),
+      ...section('Goals not covered', recap.uncovered_goals.map((goal) => `- ${goal.title}`)),
+      ...section('Contributors', recap.contributors.map((entry) => `- ${name(entry.roster_user_id)}`)),
+    ].join('\n')
   },
 
   async confirm(
@@ -152,6 +227,12 @@ export const service_anis_recap = {
         },
       })
       return await transaction.recapDraft.findFirst({ where: { recap_draft_id: draft.recap_draft_id } })
+    })
+    await anis_recap_notify_members(vault, room, {
+      type: 'anis.recap',
+      room_uid: room.room_uid,
+      status: confirming ? 'confirmed' : 'discarded',
+      recap_draft_version: saved!.recap_draft_version,
     })
     const view = service_anis_recap.view(room, saved, member.room_member_role)
     return { data: { ...view, people: await recap_people(database, view.recap) } }

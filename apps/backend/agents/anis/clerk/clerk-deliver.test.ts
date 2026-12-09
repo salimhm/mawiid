@@ -2,8 +2,8 @@ import { afterAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import '@db/test-vault.db'
 import * as livekit from '@lib/livekit.lib'
 import { room_topic } from '@contracts/room'
-import { clerk_deliver } from '@ai/clerk/clerk-deliver.ai'
-import type { clerk_run_result } from '@ai/clerk/clerk-room.ai'
+import { clerk_deliver } from '@agents/anis/clerk/clerk-deliver.ai'
+import type { clerk_run_result } from '@agents/anis/clerk/clerk-room.ai'
 
 const broadcast = spyOn(livekit, 'lib_livekit_broadcast')
 afterAll(() => broadcast.mockRestore())
@@ -19,6 +19,7 @@ const items = [
 function result(changed_items: number, alerts = 1): clerk_run_result {
   return {
     ran: true,
+    transcript_sealed_at: null,
     host_user_id: 7,
     changed_items,
     items,
@@ -29,6 +30,7 @@ function result(changed_items: number, alerts = 1): clerk_run_result {
       title: '5 minutes left',
       text: 'Still open: “Roadmap”. Marked critical.',
       item_keys: ['p2'],
+      goals: [{ goal_id: 'p2', title: 'Roadmap', state: 'open' as const }],
       minutes_left: 5,
       recipient_user_id: 7,
       created_at,
@@ -58,6 +60,7 @@ describe('clerk_deliver', () => {
         title: '5 minutes left',
         text: 'Still open: “Roadmap”. Marked critical.',
         item_keys: ['p2'],
+        goals: [{ goal_id: 'p2', title: 'Roadmap', state: 'open' }],
         minutes_left: 5,
         created_at: created_at.toISOString(),
       },
@@ -74,7 +77,7 @@ describe('clerk_deliver', () => {
 
   test('no change, no alert: nothing sent', async () => {
     expect(await clerk_deliver.send(room_uid, result(0, 0))).toBe(0)
-    expect(await clerk_deliver.send(room_uid, { ran: false, reason: 'no_brief' })).toBe(0)
+    expect(await clerk_deliver.send(room_uid, { ran: false, reason: 'no_brief', transcript_sealed_at: null })).toBe(0)
     expect(broadcast).not.toHaveBeenCalled()
   })
 
