@@ -68,6 +68,13 @@ export type type_ai_watch_workflow_result = z.infer<typeof schema_ai_watch_workf
 
 // ---------------------------------------------------------------- Anis
 
+// The language Anis answers in and writes recaps in, unless the person asks for another one.
+// A setting per install: ANIS_LANGUAGE (a language name, e.g. English, French), English by default.
+export function anis_language() {
+  const value = process.env.ANIS_LANGUAGE?.trim() ?? ''
+  return /^[\p{L} ()-]{2,40}$/u.test(value) ? value : 'English'
+}
+
 // The live answer shape (guideline §6.1). vLLM forces it on the final answer; zod checks it
 // again here, then the Citation Check keeps only claims this meeting can back.
 export const anis_voice_answer_max = 1200

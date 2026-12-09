@@ -26,7 +26,7 @@ export async function agent_anis_scribe(
   const profile = ai_profile_settings('anis_scribe')
   const agent = new Agent({
     name: 'Anis Scribe',
-    instructions: prompt_agent_anis_scribe,
+    instructions: prompt_agent_anis_scribe(),
     model: options.model ?? ai_model(),
     tools: [],
     memory: false,

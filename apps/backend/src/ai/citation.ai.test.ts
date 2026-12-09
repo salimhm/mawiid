@@ -86,6 +86,8 @@ describe('ai_citation_check', () => {
     expect(citation_clean_text("The point 'responsive' (goal_id: pmxgf9khn1) was touched, with evidence from span_id SG_f95a1d5141d0.", ids)).toBe("The point 'responsive' was touched.")
     expect(citation_clean_text("Le point 'summary' avec le goal_id 'pmxgf8qfr0' est resté ouvert.", ids)).toBe("Le point 'summary' est resté ouvert.")
     expect(citation_clean_text('Le point « summary » avec le goal_id « pmxgf8qfr0 » est resté ouvert.', ids)).toBe('Le point « summary » est resté ouvert.')
+    expect(citation_clean_text("'responsive' was touched but not fully covered, cited span_id SG_f95a1d5141d0.", ids)).toBe("'responsive' was touched but not fully covered.")
+    expect(citation_clean_text("'responsive' was touched, as cited by span_id SG_f95a1d5141d0.", ids)).toBe("'responsive' was touched.")
     // A short id is removed only as a whole word.
     expect(citation_clean_text('Step p12 and the p1 budget.', ids)).toBe('Step p12 and the budget.')
     expect(citation_clean_text('Yes, the budget was reviewed: costs are fine.', ids)).toBe('Yes, the budget was reviewed: costs are fine.')

@@ -88,6 +88,10 @@ running or has not answered in 10 s. Cited phrases this page heard show as quote
 Voice runs when `LOCAL_LLM_BASE_URL`, `LOCAL_LLM_MODEL` (and `LOCAL_LLM_BASE_API_KEY`) are set for the
 agents service; the Clerk runs either way.
 
+Language: Voice answers and Scribe writes the recap in English, whatever the language of the
+meeting, unless the asker explicitly asks for another language. `ANIS_LANGUAGE` changes the
+default for an install (for example `French`).
+
 ## Anis Scribe (`agents/anis/scribe/`)
 
 When a room closes, `service_room_close` puts it in `anis:scribe:due` (a Redis sorted set, scored

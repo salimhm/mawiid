@@ -217,6 +217,7 @@ agents: ## Run the agents service (Anis Clerk, Voice, Scribe) on the same databa
 		LOCAL_LLM_BASE_API_KEY="$${shell_llm_key:-$$LOCAL_LLM_BASE_API_KEY}" \
 		LOCAL_LLM_MODEL="$${shell_llm_model:-$$LOCAL_LLM_MODEL}" \
 		MAWIID_TENANT_ID="$${MAWIID_TENANT_ID:-dev}" \
+		ANIS_LANGUAGE="$$ANIS_LANGUAGE" \
 		TURSODB_URL="$$postman_turso_url" \
 		TURSODB_TOKEN="$$postman_turso_token" \
 		TURSODB_DB="$$postman_turso_db" \

@@ -75,7 +75,7 @@ export async function agent_anis_voice(
     signal.throwIfAborted()
     const agent = new Agent({
       name: 'Anis',
-      instructions: prompt_agent_anis_voice,
+      instructions: prompt_agent_anis_voice(),
       model: options.model ?? ai_model(),
       memory: false,
       // No meeting text in logs (red line 11): VoltAgent's default logger writes error messages.

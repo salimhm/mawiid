@@ -27,7 +27,7 @@ export function citation_clean_text(text: string, ids: Iterable<string>) {
     // "(goal_id: p1)", "(span_id SG_1, SG_2)"
     .replace(new RegExp(`\\s*\\(\\s*(?:${label}\\s*[:=]?\\s*)?${list}\\s*\\)`, 'gi'), '')
     // "with the span_id SG_1", "avec le goal_id 'p1'", "cited by span_id: SG_1"
-    .replace(new RegExp(`,?\\s*(?:(?:with|from|by|cited by|avec|par)\\s+)?(?:(?:the|le|la|l')\\s*)?(?:evidence\\s+from\\s+)?${label}\\s*[:=]?\\s*${list}`, 'gi'), '')
+    .replace(new RegExp(`,?\\s*(?:(?:as\\s+cited\\s+(?:by|in)|cited\\s+(?:by|in)|cited|with|from|by|avec|par)\\s+)?(?:(?:the|le|la|l')\\s*)?(?:evidence\\s+from\\s+)?${label}\\s*[:=]?\\s*${list}`, 'gi'), '')
     // A bare id left in the text.
     .replace(new RegExp(`\\s*${one}`, 'g'), '')
     .replace(/\s+([.,;:!?])/g, '$1')
