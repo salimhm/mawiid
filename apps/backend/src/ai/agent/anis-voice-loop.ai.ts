@@ -7,6 +7,7 @@ import { room_stream_event, room_topic, type type_room_event_anis_answer } from 
 import { ai_stream } from '@ai/stream.ai'
 import { anis_voice_answer, type anis_voice_outcome } from '@agent/anis-voice.run.ai'
 import type { ai_slots } from '@ai/slots.ai'
+import { ai_error_name } from '@ai/log.ai'
 
 const voice_group = 'anis_voice'
 // Three model calls in flight at most: vLLM serves four, one stays free (guideline §5.5).
@@ -59,7 +60,7 @@ export function create_voice_loop(
       })
       if (outcome) await deliver(outcome)
     } catch (error) {
-      console.error('Anis Voice failed for a question', room_uid, anis_question_uid, error)
+      console.error('Anis Voice failed for a question', room_uid, anis_question_uid, ai_error_name(error))
     }
   }
 

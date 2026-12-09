@@ -12,13 +12,17 @@ import { clerk_normalize, clerk_wake_query } from '@ai/clerk/clerk.ai'
 import { clerk_room } from '@ai/clerk/clerk-room.ai'
 import { agent_anis_scribe, type scribe_chunk_input } from '@agent/anis-scribe.agent'
 import { ai_audit_append } from '@ai/audit.ai'
-import { ai_profile } from '@ai/profile.ai'
+import { ai_profile, ai_profile_settings } from '@ai/profile.ai'
+import { ai_error_name } from '@ai/log.ai'
 import type { ai_slots } from '@ai/slots.ai'
 
 // 10-minute chunks, merged afterwards (guideline §6.1, §11.2 challenge 3).
 export const scribe_chunk_seconds = 10 * 60
 const scribe_chunk_spans_max = 400
 const scribe_span_text_max = 500
+// Two chunks at a time: of the three model slots, one stays free for a live question.
+export const scribe_chunk_parallel = 2
+const scribe_min_call_ms = 1_000
 
 export type anis_scribe_outcome =
   | { status: 'draft'; room_uid: string; host_user_id: number; recap_draft_version: number; dropped: number; chunks: number }
@@ -55,7 +59,7 @@ export async function anis_scribe_draft(
   }
   const tenant_id = lib_tenant_id()
   // The Clerk's last word on coverage, for uncovered_goals.
-  await clerk_room.run(room_uid, database, redis).catch((error) => console.error('Clerk before Scribe failed', room_uid, error))
+  await clerk_room.run(room_uid, database, redis).catch((error) => console.error('Clerk before Scribe failed', room_uid, ai_error_name(error)))
 
   return await service_vault_migration.run(room_uid, database, async () => {
     const room = await vault.room.findFirst({ where: { room_uid, deleted_at: null } })
@@ -105,26 +109,59 @@ export async function anis_scribe_draft(
     const usage: { tokens_in: number; tokens_out: number; latency_ms: number }[] = []
     let dropped = 0
 
-    for (const index of [...chunks.keys()].sort((a, b) => a - b)) {
+    // The chunks run side by side, at most scribe_chunk_parallel at a time, all within one
+    // deadline (the profile's timeout covers the whole draft: recap within 60 s of the end).
+    const order = [...chunks.keys()].sort((a, b) => a - b)
+    const deadline = Date.now() + (options.timeout_ms ?? ai_profile_settings('anis_scribe').timeout_ms)
+    const results = new Array<{ result: Awaited<ReturnType<typeof agent_anis_scribe>>; latency_ms: number }>(order.length)
+    let next = 0
+    const worker = async () => {
+      while (next < order.length) {
+        const position = next++
+        const spans = chunks.get(order[position]!)!
+        const call = () => {
+          const begin = Date.now()
+          const left_ms = Math.max(scribe_min_call_ms, deadline - begin)
+          return agent_anis_scribe({ goals, people, spans }, { ...options, timeout_ms: left_ms }).then((result) => ({ result, latency_ms: Date.now() - begin }))
+        }
+        // Last in line: a person waiting for Voice goes first (guideline §5.5).
+        results[position] = options.slots ? await options.slots.run(ai_profile.anis_scribe.priority, call) : await call()
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(scribe_chunk_parallel, order.length) }, worker))
+
+    const failed = results.find((entry) => !entry.result.success)
+    if (failed && !failed.result.success) {
+      // Ids, the reason and the error's name only (red line 11).
+      console.error('Anis Scribe failed on a chunk', room_uid, failed.result.reason, ai_error_name(failed.result.error))
+      for (const entry of results)
+        await vault.aiUsage.create({
+          data: {
+            tenant_id,
+            room_id: room.room_id,
+            ai_usage_agent: 'anis',
+            ai_usage_profile: 'anis_scribe',
+            ai_usage_model: options.model_id ?? ai_model_id(),
+            ai_usage_tokens_in: entry.result.success ? entry.result.tokens_in : 0,
+            ai_usage_tokens_out: entry.result.success ? entry.result.tokens_out : 0,
+            ai_usage_latency_ms: entry.latency_ms,
+            ai_usage_outcome: entry.result.success ? 'discarded' : entry.result.reason,
+          },
+        })
+      return { status: 'failed' as const, reason: failed.result.reason }
+    }
+
+    for (const [position, index] of order.entries()) {
       const spans = chunks.get(index)!
+      const { result, latency_ms } = results[position]!
+      if (!result.success) continue
       const valid = new Set(spans.map((span) => span.span_id))
       const cite = (ids: string[]) => {
         const kept = [...new Set(ids)].filter((id) => valid.has(id))
         dropped += new Set(ids).size - kept.length
         return kept
       }
-      const begin = Date.now()
-      const call = () => agent_anis_scribe({ goals, people, spans }, options)
-      // Last in line: a person waiting for Voice goes first (guideline §5.5).
-      const result = options.slots ? await options.slots.run(ai_profile.anis_scribe.priority, call) : await call()
-      if (!result.success) {
-        console.error('Anis Scribe failed on a chunk', room_uid, index, result.reason, String(result.error).slice(0, 200))
-        await vault.aiUsage.create({
-          data: { tenant_id, room_id: room.room_id, ai_usage_agent: 'anis', ai_usage_profile: 'anis_scribe', ai_usage_model: options.model_id ?? ai_model_id(), ai_usage_latency_ms: Date.now() - begin, ai_usage_outcome: result.reason },
-        })
-        return { status: 'failed' as const, reason: result.reason }
-      }
-      usage.push({ tokens_in: result.tokens_in, tokens_out: result.tokens_out, latency_ms: Date.now() - begin })
+      usage.push({ tokens_in: result.tokens_in, tokens_out: result.tokens_out, latency_ms })
 
       // Fails closed: a line without a phrase of this chunk behind it is not kept (check 6).
       for (const line of result.data.summary) {

@@ -236,7 +236,7 @@ export function missingSummary(analysis) {
 
 // The time checks Anis makes by itself. Each fires once per meeting.
 //   halfway: half the planned time is gone and a critical point has not come up at all.
-//   closing: five minutes left (a fifth of a short meeting) and points are still open.
+//   closing: five minutes left (a fifth of a short meeting) and points are still open: names them all.
 //   overtime: the planned time is over and critical points are still open.
 export function dueNudges(brief, analysis, elapsed, fired = {}) {
   const planned = (brief?.minutes || 0) * 60
@@ -256,15 +256,17 @@ export function dueNudges(brief, analysis, elapsed, fired = {}) {
     })
 
   if (!fired.closing && elapsed >= closingAt && elapsed < planned && analysis.open.length) {
+    // Every open goal is named, critical first (same text as the server Clerk).
     const { critical, others } = missingSummary(analysis)
-    const first = critical.length ? critical : others
+    const open = [...critical, ...others]
+    const quoted = (items) => items.map((item) => `“${item.title}”`)
     const left = Math.max(1, Math.round((planned - elapsed) / 60))
     due.push({
       kind: 'closing',
       tone: critical.length ? 'alert' : 'warn',
       title: `${minutesText(left)} left`,
-      text: `Still open: ${list(first.slice(0, 3).map((item) => `“${item.title}”`))}${first.length > 3 ? ` and ${first.length - 3} more` : ''}${critical.length ? '. Marked critical.' : '.'}`,
-      items: first.map((item) => item.id),
+      text: `Still open: ${list(quoted(open))}.${critical.length ? ` Marked critical: ${list(quoted(critical))}.` : ''}`,
+      items: open.map((item) => item.id),
     })
   }
 

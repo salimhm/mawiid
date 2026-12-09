@@ -6,6 +6,7 @@ import { lib_scribe_due_key } from '@lib/room-stream.lib'
 import { room_topic, type type_room_event_anis_recap } from '@contracts/room'
 import { anis_scribe_draft, type anis_scribe_outcome } from '@agent/anis-scribe.run.ai'
 import type { ai_slots } from '@ai/slots.ai'
+import { ai_error_name } from '@ai/log.ai'
 
 // The recap waits for the person (guideline §5.5: Scribe runs last), so failures are retried
 // a few times, a minute apart.
@@ -52,7 +53,7 @@ export function create_scribe_loop(
         try {
           outcome = await anis_scribe_draft(room_uid, database, redis, { model: options.model, model_id: options.model_id, slots: options.slots })
         } catch (error) {
-          console.error('Anis Scribe failed', room_uid, error)
+          console.error('Anis Scribe failed', room_uid, ai_error_name(error))
           outcome = { status: 'failed', reason: 'error' }
         }
         if (outcome.status === 'failed') {

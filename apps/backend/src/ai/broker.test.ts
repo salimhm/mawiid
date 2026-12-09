@@ -94,7 +94,7 @@ describe('deployment settings (architecture §10)', () => {
   })
 
   test('profile defaults, overridable per install, bad values ignored', () => {
-    expect(ai_profile_settings('anis_voice')).toEqual({ temperature: 0.2, max_tokens: 600, timeout_ms: 15_000 })
+    expect(ai_profile_settings('anis_voice')).toEqual({ temperature: 0.2, max_tokens: 600, timeout_ms: 8_000 })
     process.env.AI_ANIS_VOICE_TEMPERATURE = '0.05'
     process.env.AI_ANIS_VOICE_TIMEOUT_MS = '9000'
     process.env.AI_ANIS_VOICE_MAX_TOKENS = 'lots'

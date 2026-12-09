@@ -67,6 +67,24 @@ export default function AnisServerRecap({ roomCode }) {
     }
   }
 
+  // Export only exists for a confirmed recap (red line: the host confirms before export).
+  const exportRecap = async () => {
+    setBusy(true)
+    try {
+      const { file_name, markdown } = await api.exportAnisRecap(roomCode)
+      const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }))
+      const link = document.createElement('a')
+      link.href = url
+      link.download = file_name
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (error) {
+      notify.error(errorMessage(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <section aria-labelledby='anis-server-recap-title' className='w-full mt-10 rounded-[20px] border border-white/10 bg-white/[0.02] p-4 sm:p-5 text-left'>
       <div className='flex items-center gap-3'>
@@ -138,6 +156,19 @@ export default function AnisServerRecap({ roomCode }) {
           {recap.contributors.length > 0 && (
             <p className='text-[11px] text-white/40'>Spoke: {recap.contributors.map((entry) => name(entry.roster_user_id)).join(', ')}</p>
           )}
+        </div>
+      )}
+
+      {data.status === 'confirmed' && recap && (
+        <div className='mt-5'>
+          <button
+            type='button'
+            disabled={busy}
+            onClick={exportRecap}
+            className='h-10 px-5 rounded-full border border-white/20 text-white font-montserrat text-[12px] font-semibold cursor-pointer hover:bg-white/[0.08] disabled:opacity-50'
+          >
+            Export as Markdown
+          </button>
         </div>
       )}
 

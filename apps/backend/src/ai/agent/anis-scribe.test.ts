@@ -15,6 +15,9 @@ import { create_ai_slots } from '@ai/slots.ai'
 // span, an invented one, and owners on and off the roster.
 type chunk = { spans: { span_id: string; user_id: number; text: string }[] }
 const chunks_seen: chunk[] = []
+let in_flight = 0
+let max_in_flight = 0
+let chunk_delay_ms = 0
 let server: ReturnType<typeof Bun.serve>
 
 function user_input(messages: { role: string; content: unknown }[]): chunk {
@@ -30,6 +33,10 @@ beforeAll(() => {
       const body = (await request.json()) as { model: string; messages: { role: string; content: unknown }[] }
       const input = user_input(body.messages)
       chunks_seen.push(input)
+      in_flight++
+      max_in_flight = Math.max(max_in_flight, in_flight)
+      await Bun.sleep(chunk_delay_ms)
+      in_flight--
       const first = input.spans[0]!.span_id
       const answer = {
         summary: [
@@ -95,6 +102,8 @@ async function say(id: string, user_id: number, text: string, seconds: number, l
 
 beforeEach(async () => {
   chunks_seen.length = 0
+  max_in_flight = 0
+  chunk_delay_ms = 0
   fixture = await create_test_vault()
   redis = create_test_redis()
   room = await fixture.vault.room.create({
@@ -121,6 +130,31 @@ afterEach(async () => {
 const send = () => redis.redis as unknown as RedisClient
 
 describe('anis_scribe_draft', () => {
+  test('chunks run two at a time (a slot stays free for Voice), merged in meeting order', async () => {
+    await say('SG_5', 1, 'Roadmap dates: March for the beta.', 25 * 60)
+    await say('SG_6', 2, 'Roadmap dates agreed, launch in April.', 35 * 60)
+    chunk_delay_ms = 150
+    const began = Date.now()
+
+    const outcome = await anis_scribe_draft(room_uid, database, send())
+
+    expect(outcome).toMatchObject({ status: 'draft', chunks: 4 })
+    expect(max_in_flight).toBe(2)
+    // Four chunks of 150 ms, two at a time: about 300 ms, not 600.
+    expect(Date.now() - began).toBeLessThan(550)
+    const recap = (await fixture.vault.recapDraft.findFirst())!.recap_draft_body as type_anis_recap
+    expect(recap.summary.map((line) => line.span_ids[0])).toEqual(['SG_1', 'SG_4', 'SG_5', 'SG_6'])
+  })
+
+  test('one deadline for the whole draft: a chunk past it fails the run, to be retried', async () => {
+    // Past the deadline a call still gets one second, then stops.
+    chunk_delay_ms = 1_500
+    const outcome = await anis_scribe_draft(room_uid, database, send(), { timeout_ms: 100 })
+    expect(outcome).toEqual({ status: 'failed', reason: 'timeout' })
+    expect(await fixture.vault.recapDraft.count()).toBe(0)
+    expect((await fixture.vault.aiUsage.findMany()).map((row) => row.ai_usage_outcome)).toContain('timeout')
+  })
+
   test('drafts the recap chunk by chunk, keeps only cited lines and roster owners', async () => {
     const outcome = await anis_scribe_draft(room_uid, database, send())
 

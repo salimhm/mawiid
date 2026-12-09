@@ -188,7 +188,7 @@ const quoted = (items: clerk_item_analysis[]) => items.map((item) => `“${item.
 
 // The time checks the Clerk makes by itself. Each fires once per meeting.
 //   halfway: half the planned time is gone and a critical point has not come up at all.
-//   closing: five minutes left (a fifth of a short meeting) and points are still open.
+//   closing: five minutes left (a fifth of a short meeting) and points are still open: names them all.
 //   overtime: the planned time is over and critical points are still open.
 // "Still open, time left" fires this long before the planned end: 5 minutes, or a fifth of a
 // short meeting (guideline §6.1). A tenant setting: ANIS_CLOSING_MINUTES, ANIS_CLOSING_FRACTION.
@@ -228,16 +228,17 @@ export function clerk_due_alerts(
     })
 
   if (!fired.closing && elapsed >= closing_at && elapsed < planned && analysis.open.length) {
+    // Every open goal is named (sprint: "flags every open goal before the end"), critical first.
     const critical = analysis.open.filter((item) => item.critical)
     const others = analysis.open.filter((item) => !item.critical)
-    const first = critical.length ? critical : others
+    const open = [...critical, ...others]
     const left = Math.max(1, minutes_left)
     due.push({
       kind: 'closing',
       severity: critical.length ? 'alert' : 'warn',
       title: `${minutes_text(left)} left`,
-      text: `Still open: ${list(quoted(first.slice(0, 3)))}${first.length > 3 ? ` and ${first.length - 3} more` : ''}${critical.length ? '. Marked critical.' : '.'}`,
-      item_keys: first.map((item) => item.key),
+      text: `Still open: ${list(quoted(open))}.${critical.length ? ` Marked critical: ${list(quoted(critical))}.` : ''}`,
+      item_keys: open.map((item) => item.key),
       minutes_left: left,
     })
   }

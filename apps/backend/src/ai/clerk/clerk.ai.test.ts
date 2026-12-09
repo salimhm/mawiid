@@ -99,9 +99,10 @@ describe('clerk_due_alerts', () => {
     }
   })
 
-  test('closing: five minutes before the end, critical points first, to cite by key', () => {
+  test('closing: five minutes before the end, every open point by key, critical first', () => {
     const [alert] = clerk_due_alerts(open_brief, analysis, 25 * 60)
-    expect(alert).toMatchObject({ kind: 'closing', severity: 'alert', title: '5 minutes left', item_keys: ['a'], minutes_left: 5 })
+    expect(alert).toMatchObject({ kind: 'closing', severity: 'alert', title: '5 minutes left', item_keys: ['a', 'b'], minutes_left: 5 })
+    expect(alert!.text).toBe('Still open: “Budget review” and “Roadmap dates”. Marked critical: “Budget review”.')
   })
 
   test('each kind fires once', () => {

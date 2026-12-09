@@ -9,10 +9,14 @@ import { service_anis_meeting } from '@module/tenant/anis/anis-meeting.service'
 import { ai_model_id } from '@ai/registry.ai'
 import { ai_answer_not_sure, ai_citation_check } from '@ai/citation.ai'
 import { ai_audit_append } from '@ai/audit.ai'
+import { ai_error_name } from '@ai/log.ai'
 import { lib_tenant_id } from '@lib/tenant.lib'
 import { agent_anis_voice } from '@agent/anis-voice.agent'
-import { ai_profile } from '@ai/profile.ai'
+import { ai_profile, ai_profile_settings } from '@ai/profile.ai'
 import type { ai_slots } from '@ai/slots.ai'
+
+// A question that waited the whole budget in the queue still gets one short try.
+const voice_min_call_ms = 1_000
 
 const not_sure_reason = {
   timeout: 'Anis took too long to answer. Ask again in a moment.',
@@ -52,7 +56,13 @@ export async function anis_voice_answer(
     if (!room) return null
     const scope = { vault, room, database }
 
-    const call = () => agent_anis_voice(question.anis_question_text, { user_id: question.user_id, scope }, options)
+    // The asker waits at most the profile's timeout (8 s, sprint "done when"), counted from the
+    // question, so time spent in the queue for a model slot is part of it.
+    const call = () => {
+      const budget_ms = options.timeout_ms ?? ai_profile_settings('anis_voice').timeout_ms
+      const left_ms = Math.min(budget_ms, budget_ms - (Date.now() - question.created_at.getTime()))
+      return agent_anis_voice(question.anis_question_text, { user_id: question.user_id, scope }, { ...options, timeout_ms: Math.max(voice_min_call_ms, left_ms) })
+    }
     const started = Date.now()
     const result = options.slots ? await options.slots.run(ai_profile.anis_voice.priority, call) : await call()
     const latency_ms = Date.now() - started
@@ -65,7 +75,8 @@ export async function anis_voice_answer(
       dropped = checked.dropped
     } else {
       answer = { question_id: anis_question_uid, ...ai_answer_not_sure(not_sure_reason[result.reason]) }
-      console.error('Anis Voice failed', room_uid, anis_question_uid, result.reason, String(result.error).slice(0, 200))
+      // Ids, the reason and the error's name only: a model error can carry meeting text (red line 11).
+      console.error('Anis Voice failed', room_uid, anis_question_uid, result.reason, ai_error_name(result.error))
     }
     // The answer may be empty when the list is the answer (architecture §5.1).
     const has_answer = Boolean(answer.answer || answer.covered.length || answer.uncovered.length)

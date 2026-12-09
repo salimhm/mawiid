@@ -23,6 +23,7 @@ their device. The browser analysis remains the instant preview.
   (spoken text and its translations) from the vault, skips questions to Anis, writes each
   point's `state`, `hits`, `covered_span_ids` (transcript_segment_id) and `covered_at`, and saves
   due time alerts (`halfway`, `closing`, `overtime`) for the host in `anis_alert`, once per kind.
+  `closing` ("X minutes left") names every goal still open, critical ones first.
   The meeting clock is `room_started_at`. A Redis lock keeps one writer per room.
 - `clerk-loop.ai.ts`: follows the rooms in `room_streams:active` (any room with a stream or a
   brief) with the `anis` consumer group on `room:{uid}:events`. Runs on new phrases, otherwise
@@ -60,7 +61,9 @@ calls at a time, and for each question:
 
 1. `agent_anis_voice` (VoltAgent, no memory): the `anis_voice` profile's prompt
    (`anis-voice.prompt.agent.ts`, a draft for Sagin), its six tools only (Tool Broker), the
-   answer schema forced by vLLM and checked by zod, 15 s, one retry.
+   answer schema forced by vLLM and checked by zod, one retry. The whole answer has 8 s
+   (`AI_ANIS_VOICE_TIMEOUT_MS`), counted from the question, so time waiting for a model slot
+   counts; past it the answer is `not_sure`.
 2. `ai_citation_check`: every span_id must be a phrase of this meeting and every goal_id a point
    of its brief; the rest is dropped and listed in `not_sure` with the reason.
 3. Saved: the answer, an `ai_usage` row (model, tokens, latency, outcome; no prompt), an audit row.
@@ -74,7 +77,7 @@ are read-only and take the room from the platform context, never from the model.
 keyword scoring over the spoken text and its saved translations, at most 20 spans.
 
 In the panel, a question goes to Voice; the page answers from what it heard when Voice is not
-running or has not answered in 20 s. Cited phrases this page heard show as quotes.
+running or has not answered in 10 s. Cited phrases this page heard show as quotes.
 
 Voice runs when `LOCAL_LLM_BASE_URL`, `LOCAL_LLM_MODEL` (and `LOCAL_LLM_API_KEY`) are set for the
 agents service; the Clerk runs either way.
@@ -88,7 +91,9 @@ by the time the transcript is sealed). The agents service takes due rooms one at
 2. The transcript is cut into 10-minute chunks. Questions to Anis are left out; Arabic and Darija
    phrases go to the model as their saved French or English translation, with their own span_id.
 3. Per chunk, one `anis_scribe` call (no tools: the chunk, the goals and the roster are in the
-   message; 120 s, one retry) returns summary lines, decisions and action items, each citing spans.
+   message; one retry) returns summary lines, decisions and action items, each citing spans. Two
+   chunks run at a time (one model slot stays free for Voice), all within one 40 s deadline
+   (`AI_ANIS_SCRIBE_TIMEOUT_MS`): with the 15 s seal, the draft is ready within 60 s of the end.
 4. Merge in code: span_ids must belong to the chunk; a line without one is dropped (a decision with
    no span is not a decision, sign-off check 6); owners must be on the roster, else null; repeated
    lines merge. `uncovered_goals` come from the Clerk's states and `contributors` from the roster
@@ -103,10 +108,12 @@ with Voice and goes last (`src/ai/slots.ai.ts`, guideline §5.5).
 | Endpoint | Who | Does |
 |---|---|---|
 | `GET /anis/recap?room_uid=` | Room members | `pending` while Scribe drafts, then the draft for the host only; other members see the recap once the host confirms it (red line 6). Includes display names of owners and contributors. |
-| `POST /anis/recap/confirm` | Host | `confirm` (optionally with edits: lines keep only span_ids of the meeting, owners must be members, action items with `keep: false` are discarded) or `discard`. Pass the reviewed `recap_draft_version`; 409 `recap-changed` otherwise. Audited. |
+| `POST /anis/recap/confirm` | Host | `confirm` (optionally with edits: lines keep only span_ids of the meeting, and a summary line, decision or action item left with none is refused, 422 `recap-unbacked-line`; owners must be members; action items with `keep: false` are discarded) or `discard`. Pass the reviewed `recap_draft_version`; 409 `recap-changed` otherwise. Audited. |
+| `GET /anis/recap/export?room_uid=` | Room members | The confirmed recap as Markdown (`{ file_name, markdown }`, kept action items only). 409 `recap-not-confirmed` before the host confirms. Audited (`anis.recap.export`). |
 
 The meeting-ended page shows it (`AnisServerRecap`): the host ticks the action items to keep and
-confirms or discards; others see the confirmed recap. The browser recap stays below it.
+confirms or discards; others see the confirmed recap, and anyone can export it as Markdown once
+confirmed. The browser recap stays below it.
 
 ## Architecture constraints held in code
 
@@ -120,6 +127,9 @@ confirms or discards; others see the confirmed recap. The browser recap stays be
 - An answer may be empty when the list is the answer; it carries `question_id` (architecture §5.1).
 - Temperature, token limit, timeout and the closing-alert threshold are deployment settings
   (`AI_<PROFILE>_*`, `ANIS_CLOSING_*`; architecture §10).
+- No meeting text in logs (red line 11): the agents use `ai_agent_logger` (`src/ai/log.ai.ts`)
+  instead of VoltAgent's logger, which writes model error messages; failures are logged with ids,
+  the reason and the error's name only (`ai_error_name`).
 - The agents service refuses to start with `VOLTAGENT_*` keys set (no external agent telemetry,
   architecture §7.1) or without a tenant id.
 
@@ -128,7 +138,11 @@ confirms or discards; others see the confirmed recap. The browser recap stays be
 - Manual marks ("done", "not yet") stay in the browser; the server Clerk does not see them.
 - The Voice and Scribe prompts are drafts until Sagin approves them.
 - Editing recap text in the page (the API accepts edits; the page only keeps or drops action items).
-- Recap export (guideline: audited).
+
+Test meetings in French and Darija (`src/ai/anis-meetings.test.ts`): each goes from the brief
+through the Clerk, a live question, Scribe, the host's confirm and the export, and checks the red
+lines (tenant id on every record and audit row, no meeting text in logs, usage or audit, an
+unbroken audit chain, decisions only with span ids, export only after confirm).
 
 Tests: `bun test src/ai src/module/tenant/anis`. End to end on a real Redis:
 `MAWIID_TEST_REDIS_URL=redis://localhost:6379/15 bun test src/ai/clerk/clerk-redis.test.ts src/ai/agent/anis-voice-redis.test.ts`.

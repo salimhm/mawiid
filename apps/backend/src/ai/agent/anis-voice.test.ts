@@ -174,6 +174,32 @@ describe('Anis Voice when the model fails', () => {
     expect((await fixture.vault.aiUsage.findFirst())?.ai_usage_outcome).toBe('timeout')
   })
 
+  test('the 8 s budget counts from the question: time spent waiting for a model slot is part of it', async () => {
+    const uid = crypto.randomUUID()
+    await fixture.vault.anisQuestion.create({
+      data: { anis_question_uid: uid, room_id: room.room_id, user_id: 2, anis_question_text: 'Did we cover the budget?', created_at: new Date(Date.now() - 7_900) },
+    })
+    let given_ms = 0
+    const slow = new MockLanguageModelV3({
+      doGenerate: async (options: { abortSignal?: AbortSignal }) => {
+        const began = Date.now()
+        return await new Promise((_resolve, reject) =>
+          options.abortSignal?.addEventListener('abort', () => {
+            given_ms = Date.now() - began
+            reject(options.abortSignal!.reason)
+          }),
+        )
+      },
+    } as never)
+
+    const outcome = await anis_voice_answer(room_uid, uid, database, send(), { model: slow, model_id: 'test' })
+
+    // 100 ms were left, so the call got the one-second floor, not a fresh 8 s.
+    expect(outcome?.status).toBe('failed')
+    expect(given_ms).toBeLessThan(2_000)
+    expect((await fixture.vault.aiUsage.findFirst())?.ai_usage_outcome).toBe('timeout')
+  })
+
   test('an answer outside the schema is not used', async () => {
     const uid = await question()
     final_answer = { answer: 'Yes', certification: true }
