@@ -70,10 +70,11 @@ const darija: meeting = {
   decision_span: 'DA_3',
 }
 
-// The stand-in for vLLM. Voice: one search, then an answer citing what the search returned and
-// the goals the tools said are not covered. Scribe: one decision and one action item on the
-// decision span, plus a decision on a span that does not exist (it must be dropped).
-const requests: { tools: boolean; text: string }[] = []
+// The stand-in for vLLM, which calls no tools when the answer's JSON schema is forced. Voice:
+// the meeting data comes in the message; the answer cites what it holds and the goals still
+// open. Scribe: one decision and one action item on the decision span, plus a decision on a
+// span that does not exist (it must be dropped).
+const requests: { kind: 'voice' | 'scribe'; text: string }[] = []
 let current: meeting = french
 let server: ReturnType<typeof Bun.serve>
 
@@ -87,16 +88,12 @@ beforeAll(() => {
     async fetch(request) {
       const body = (await request.json()) as { model: string; messages: fake_message[]; tools?: unknown[] }
       const text = body.messages.map(text_of).join('\n')
-      requests.push({ tools: Boolean(body.tools?.length), text })
+      const kind = text.includes('Meeting data (JSON') ? 'voice' : 'scribe'
+      requests.push({ kind, text })
       let message: Record<string, unknown>
-      if (body.tools?.length && !body.messages.some((entry) => entry.role === 'tool')) {
-        message = {
-          role: 'assistant',
-          content: null,
-          tool_calls: [{ id: 'call_1', type: 'function', function: { name: 'meeting_search_transcript', arguments: JSON.stringify({ query: 'budget' }) } }],
-        }
-      } else if (body.tools?.length) {
-        const found = [...new Set(body.messages.filter((entry) => entry.role === 'tool').flatMap((entry) => text_of(entry).match(/(?:FR|DA)_\d+/g) ?? []))]
+      if (kind === 'voice') {
+        const data = text.slice(text.indexOf('Meeting data (JSON'))
+        const found = [...new Set(data.match(/(?:FR|DA)_\d+/g) ?? [])]
         message = {
           role: 'assistant',
           content: JSON.stringify({
@@ -298,7 +295,7 @@ for (const meeting of [french, darija])
       expect((outcome as { dropped: number }).dropped).toBeGreaterThan(0)
 
       // Darija reached the model as its saved French translation, under its own span_id.
-      const scribe_input = requests.find((request) => !request.tools)!.text
+      const scribe_input = requests.find((request) => request.kind === 'scribe')!.text
       if (meeting === darija) {
         expect(scribe_input).not.toMatch(/[؀-ۿ]/)
         expect(scribe_input).toContain('on valide le budget')

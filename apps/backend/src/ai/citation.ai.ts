@@ -8,12 +8,42 @@ type citation_answer = Omit<type_anis_answer, 'question_id'>
 // brief. Unbacked claims are dropped, and moved to not_sure with the reason, never kept.
 export type citation_scope = { span_ids: Set<string>; goals: Map<string, string> }
 
+// A model that writes the placeholder instead of leaving the answer empty.
+const citation_placeholder = /^\s*(not?[_ ]?sure|n\/a|none)\.?\s*$/i
+
+const citation_escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+// The answer text is read by people: ids belong in the fields, not in the sentences. Qwen3
+// writes them anyway ("(goal_id: p1)", "with span_id SG_1"), so they are taken out here.
+export function citation_clean_text(text: string, ids: Iterable<string>) {
+  const known = [...ids].filter(Boolean).sort((a, b) => b.length - a.length).map(citation_escape)
+  // Whole ids only, never part of a word.
+  const id = `(?<![\\w-])(?:${[...known, '[A-Z]{2}_[0-9a-f]{6,}'].join('|')})(?![\\w-])`
+  const label = '(?:span|goal)[_ ]?ids?'
+  // Quotes around an id, French guillemets included: « p1 ».
+  const one = `(?:['"\u2018\u2019\u201c\u201d\u00ab\u2039]\\s*)?${id}(?:\\s*['"\u2018\u2019\u201c\u201d\u00bb\u203a])?`
+  const list = `${one}(?:\\s*(?:,|and|et)\\s*${one})*`
+  return text
+    // "(goal_id: p1)", "(span_id SG_1, SG_2)"
+    .replace(new RegExp(`\\s*\\(\\s*(?:${label}\\s*[:=]?\\s*)?${list}\\s*\\)`, 'gi'), '')
+    // "with the span_id SG_1", "avec le goal_id 'p1'", "cited by span_id: SG_1"
+    .replace(new RegExp(`,?\\s*(?:(?:with|from|by|cited by|avec|par)\\s+)?(?:(?:the|le|la|l')\\s*)?(?:evidence\\s+from\\s+)?${label}\\s*[:=]?\\s*${list}`, 'gi'), '')
+    // A bare id left in the text.
+    .replace(new RegExp(`\\s*${one}`, 'g'), '')
+    .replace(/\s+([.,;:!?])/g, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+}
+
 export function ai_citation_check(output: type_agent_anis_voice, scope: citation_scope) {
   const not_sure = [...output.not_sure]
   let dropped = 0
+  // Ids that do not exist in this meeting at all: the model made them up.
+  let invented = 0
   const real_spans = (ids: string[]) => {
     const kept = [...new Set(ids)].filter((id) => scope.span_ids.has(id))
     dropped += new Set(ids).size - kept.length
+    invented += new Set(ids).size - kept.length
     return kept
   }
 
@@ -26,6 +56,7 @@ export function ai_citation_check(output: type_agent_anis_voice, scope: citation
       continue
     }
     dropped++
+    if (title === undefined) invented++
     not_sure.push({
       point: title ?? entry.goal_id,
       reason: title === undefined ? 'not a point of this meeting' : 'no phrase of this meeting backs it',
@@ -39,16 +70,28 @@ export function ai_citation_check(output: type_agent_anis_voice, scope: citation
     // A point cannot be both: the cited spans win.
     if (title === undefined || covered_ids.has(entry.goal_id)) {
       dropped++
+      if (title === undefined) invented++
       continue
     }
     // The title comes from the brief, not from the model.
     uncovered.push({ goal_id: entry.goal_id, title, evidence: 'no covering span' })
   }
 
+  const span_ids = real_spans(output.span_ids)
+  let text = citation_clean_text(output.answer.trim(), [...scope.span_ids, ...scope.goals.keys()])
+  if (citation_placeholder.test(text)) text = ''
+  // The text cannot be checked word by word. When the answer cites phrases or points this
+  // meeting does not have, and nothing real is left to back it, its text was written from
+  // something else: it is not shown.
+  if (invented && text && !span_ids.length && !covered.length) {
+    text = ''
+    not_sure.unshift({ point: 'the answer', reason: 'it cited phrases or points that are not in this meeting' })
+  }
+
   return {
     answer: {
-      answer: output.answer.trim(),
-      span_ids: real_spans(output.span_ids),
+      answer: text,
+      span_ids,
       covered,
       uncovered,
       not_sure: not_sure.slice(0, 8),

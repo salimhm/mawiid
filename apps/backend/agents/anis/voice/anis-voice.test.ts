@@ -7,8 +7,9 @@ import { MockLanguageModelV3 } from 'ai/test'
 import { service_room_route } from '@module/main/participants/room-route.service'
 import { anis_voice_answer } from '@agents/anis/voice/anis-voice.run.ai'
 
-// A stand-in for vLLM's OpenAI-compatible API: first a tool call, then the answer as JSON.
-type fake_request = { model: string; messages: { role: string }[]; tools?: { function: { name: string } }[]; response_format?: { type: string } }
+// A stand-in for vLLM's OpenAI-compatible API, as the real one behaves: with a JSON schema
+// forced it answers in JSON and never calls a tool; without one it calls a tool first.
+type fake_request = { model: string; messages: { role: string; content?: unknown }[]; tools?: { function: { name: string } }[]; response_format?: { type: string } }
 const requests: fake_request[] = []
 let final_answer: Record<string, unknown> = {}
 const fake_key = 'test-key'
@@ -21,7 +22,7 @@ beforeAll(() => {
       if (request.headers.get('authorization') !== `Bearer ${fake_key}`) return new Response('no', { status: 401 })
       const body = (await request.json()) as fake_request
       requests.push(body)
-      const has_tool_result = body.messages.some((message) => message.role === 'tool')
+      const has_tool_result = body.messages.some((message) => message.role === 'tool') || body.response_format?.type === 'json_schema'
       const message = has_tool_result
         ? { role: 'assistant', content: JSON.stringify(final_answer) }
         : {
@@ -93,7 +94,7 @@ afterEach(async () => {
 const send = () => redis.redis as unknown as RedisClient
 
 describe('Anis Voice through the local OpenAI-compatible server', () => {
-  test('calls its tools, answers in the schema, and the Citation Check drops the invented span', async () => {
+  test('reads the meeting with its tools, answers in the schema, and the Citation Check drops the invented span', async () => {
     const uid = await question()
 
     const outcome = await anis_voice_answer(room_uid, uid, database, send())
@@ -113,12 +114,16 @@ describe('Anis Voice through the local OpenAI-compatible server', () => {
       },
     })
 
-    // The model saw the anis_voice tools only, and the final answer was schema-forced.
+    // One schema-forced call (vLLM calls no tools then): the code read the meeting with Anis's
+    // tools and gave it to the model, agenda and phrases with their ids.
+    expect(requests).toHaveLength(1)
     expect(requests[0]!.model).toBe('qwen3-30b-a3b')
-    expect(requests[0]!.tools!.map((tool) => tool.function.name).sort()).toEqual(
-      ['meeting_get_agenda', 'meeting_get_briefing', 'meeting_get_clock', 'meeting_get_goals', 'meeting_get_roster', 'meeting_search_transcript'].sort(),
-    )
-    expect(requests.every((request) => request.response_format?.type === 'json_schema')).toBe(true)
+    expect(requests[0]!.tools).toBeUndefined()
+    expect(requests[0]!.response_format?.type).toBe('json_schema')
+    const sent = JSON.stringify(requests[0]!.messages)
+    expect(sent).toContain('"goal_id\\":\\"p1\\"')
+    expect(sent).toContain('Budget review')
+    expect(sent).toContain('SG_1')
 
     const saved = await fixture.vault.anisQuestion.findFirst({ where: { anis_question_uid: uid } })
     expect(saved?.anis_question_status).toBe('answered')
@@ -128,7 +133,9 @@ describe('Anis Voice through the local OpenAI-compatible server', () => {
     expect(usage!.tenant_id).toBe('test-tenant')
     // Red line 11: neither the usage row nor the audit holds the question or the answer.
     const audits = await fixture.vault.audit.findMany()
-    expect(audits.map((audit) => audit.audit_action).sort()).toEqual(['ai.tool.call', 'anis.answer'])
+    // Each read is a tool call through the Tool Broker, audited like one the model makes.
+    expect(audits.filter((audit) => audit.audit_action === 'ai.tool.call')).toHaveLength(6)
+    expect(audits.filter((audit) => audit.audit_action === 'anis.answer')).toHaveLength(1)
     const anis_audit = audits.find((audit) => audit.audit_action === 'anis.answer')!
     expect(anis_audit.audit_metadata).toMatchObject({ outcome: 'answered', dropped: 1 })
     expect(JSON.stringify([usage, audits])).not.toContain('budget')
@@ -209,7 +216,7 @@ describe('Anis Voice when the model fails', () => {
     expect(outcome?.status).toBe('failed')
     expect(outcome?.answer.not_sure).toEqual([{ point: 'the question', reason: 'Anis could not give an answer in the expected form.' }])
     expect((await fixture.vault.aiUsage.findFirst())?.ai_usage_outcome).toBe('invalid')
-    // One retry, then not_sure: two rounds of tool call and answer.
-    expect(requests.length).toBeLessThanOrEqual(4)
+    // One retry, then not_sure.
+    expect(requests.length).toBeLessThanOrEqual(2)
   })
 })
