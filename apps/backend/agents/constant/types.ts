@@ -193,6 +193,14 @@ export const schema_agent_adel_explainer = z.object({
 
 export type type_agent_adel_explainer = z.infer<typeof schema_agent_adel_explainer>
 
+// The schema sent to vLLM for one call: clause_id can only be one of this hit's candidate
+// clauses, so the model cannot write any other string (the clause check still runs after).
+export function schema_agent_adel_explainer_for(clause_ids: readonly [string, ...string[]]) {
+  return schema_agent_adel_explainer.extend({
+    clause_id: z.enum(clause_ids).describe('One of the candidate clause_ids, copied exactly'),
+  })
+}
+
 // The flag that is saved and sent to the host and moderators (guideline §6.2). Adel flags; he
 // never certifies: certification is false on every flag (red line 4).
 export const schema_adel_flag = z.object({

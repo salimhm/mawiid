@@ -1,4 +1,4 @@
--- Adel's flags (guideline §6.2, §8.3). One per detector and phrase; no sensitive value is stored.
+-- Adel's flags (guideline §6.2, §8.3). One per phrase, detector and pack; no sensitive value is stored.
 -- CreateTable
 CREATE TABLE "adel_flag" (
     "adel_flag_id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
@@ -26,5 +26,5 @@ CREATE UNIQUE INDEX "adel_flag_uid_idx" ON "adel_flag"("adel_flag_uid");
 CREATE INDEX "adel_flag_room_id_idx" ON "adel_flag"("room_id");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "adel_flag_room_id_span_detector_idx" ON "adel_flag"("room_id", "adel_flag_span_id", "adel_flag_detector_id");
+CREATE UNIQUE INDEX "adel_flag_room_id_span_detector_pack_idx" ON "adel_flag"("room_id", "adel_flag_span_id", "adel_flag_detector_id", "adel_flag_pack_id");
 

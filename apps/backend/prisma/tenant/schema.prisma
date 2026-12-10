@@ -334,7 +334,7 @@ model AdelFlag {
   created_at             DateTime @default(now())
   room                   Room     @relation(fields: [room_id], references: [room_id])
 
-  @@unique([room_id, adel_flag_span_id, adel_flag_detector_id], map: "adel_flag_room_id_span_detector_idx")
+  @@unique([room_id, adel_flag_span_id, adel_flag_detector_id, adel_flag_pack_id], map: "adel_flag_room_id_span_detector_pack_idx")
   @@index([room_id], map: "adel_flag_room_id_idx")
   @@map("adel_flag")
 }

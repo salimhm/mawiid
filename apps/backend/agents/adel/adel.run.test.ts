@@ -56,7 +56,10 @@ afterAll(() => {
 })
 
 const room_uid = '00000000-0000-4000-8000-000000000011'
-const database = {} as ReturnType<typeof create_database_client>
+// The main database only gives the participants' names (masked before the model).
+const database = {
+  main_db: { user: { findMany: async () => [{ user_first_name: 'Karim', user_last_name: 'Benali' }] } },
+} as unknown as ReturnType<typeof create_database_client>
 let fixture: Awaited<ReturnType<typeof create_test_vault>>
 let room: Room
 let redis: ReturnType<typeof create_test_redis>
@@ -163,29 +166,43 @@ describe('adel_room_run with the Explainer', () => {
     expect(await ai_audit_verify(fixture.vault, room.room_id)).toEqual({ ok: true, rows: 2 })
   })
 
-  test('a clause the model invents drops the flag, with an audit row', async () => {
+  test('the model can only pick a candidate clause; an invented one never hides the hit', async () => {
     const span = await say('My card is 4111 1111 1111 1111')
     answer = explained(span, { clause_id: 'gdpr.art99.invented' })
 
     const result = await run([span])
 
-    expect(result).toMatchObject({ flags: [], dropped: 1 })
-    expect(await fixture.vault.adelFlag.count()).toBe(0)
-    const dropped = await fixture.vault.audit.findFirstOrThrow({ where: { audit_action: 'adel.flag.dropped' } })
-    expect(dropped.audit_metadata).toMatchObject({ detector_id: 'card', reason: 'clause_unknown' })
-    expect((await fixture.vault.aiUsage.findFirstOrThrow()).ai_usage_outcome).toBe('dropped')
+    // vLLM is told the only clause_ids it may write.
+    const sent = requests[0] as unknown as { response_format: { json_schema: { schema: { properties: { clause_id: { enum: string[] } } } } } }
+    expect(sent.response_format.json_schema.schema.properties.clause_id.enum).toEqual(['gdpr.art32.security'])
+    // The invented clause is refused, and the rules still flag the card number.
+    expect(result).toMatchObject({ flags: [{ clause_id: 'gdpr.art32.security', detector_id: 'card' }] })
+    expect((await fixture.vault.adelFlag.findFirstOrThrow()).adel_flag_source).toBe('rules')
+    expect((await fixture.vault.aiUsage.findFirstOrThrow()).ai_usage_outcome).toBe('model_invalid')
   })
 
-  test('a model that certifies is outside the schema: the rules write the flag instead', async () => {
+  test("the participants' names are masked before the model", async () => {
+    const span = await say('Karim, my card is 4111 1111 1111 1111')
+    answer = explained(span)
+
+    await run([span])
+
+    const sent = JSON.stringify(requests[0]!.messages)
+    expect(sent).not.toContain('Karim')
+    expect(sent).toContain('[participant]')
+  })
+
+  test('a model that certifies is outside the schema: the rules write the flags instead', async () => {
     const span = await say('The admin password is Rabat2026! for now')
     answer = explained(span, { clause_id: 'gdpr.art32.security', certification: true })
 
     const result = await run([span])
 
-    expect(result?.flags).toHaveLength(1)
-    expect(result!.flags[0]).toMatchObject({ certification: false, detector_id: 'secret' })
-    expect((await fixture.vault.adelFlag.findFirstOrThrow()).adel_flag_source).toBe('rules')
-    expect((await fixture.vault.aiUsage.findFirstOrThrow()).ai_usage_outcome).toBe('model_invalid')
+    // A secret is in all three packs: one flag per pack.
+    expect(result!.flags.map((flag) => flag.pack_id)).toEqual(['pack.gdpr', 'pack.dora', 'pack.nis2'])
+    for (const flag of result!.flags) expect(flag).toMatchObject({ certification: false, detector_id: 'secret' })
+    expect((await fixture.vault.adelFlag.findMany()).map((row) => row.adel_flag_source)).toEqual(['rules', 'rules', 'rules'])
+    expect((await fixture.vault.aiUsage.findMany()).map((row) => row.ai_usage_outcome)).toEqual(['model_invalid', 'model_invalid', 'model_invalid'])
   })
 
   test('a note that repeats the value is replaced', async () => {
@@ -207,8 +224,13 @@ describe('adel_room_run without the model', () => {
 
     expect(requests).toHaveLength(0)
     expect(await fixture.vault.aiUsage.count()).toBe(0)
-    // gdpr.art33 and nis2.art23 are high, dora art17 and art19 watch: the first high one wins.
-    expect(result!.flags.map((flag) => [flag.clause_id, flag.severity])).toEqual([['gdpr.art33.breach', 'high']])
+    // One flag per pack, each with its pack's most serious clause (the first one on a tie):
+    // NIS2's early warning and DORA's reporting duty are not hidden behind GDPR.
+    expect(result!.flags.map((flag) => [flag.clause_id, flag.severity])).toEqual([
+      ['gdpr.art33.breach', 'high'],
+      ['dora.art17.incident_management', 'watch'],
+      ['nis2.art23.reporting', 'high'],
+    ])
     expect(result!.flags[0]!.note).toBe('A security incident was mentioned. GDPR Art. 33: personal data breach, notify the authority within 72 hours.')
   })
 
@@ -218,7 +240,7 @@ describe('adel_room_run without the model', () => {
     const result = await run([span])
 
     expect(requests).toHaveLength(0)
-    expect(result).toMatchObject({ flags: [], dropped: 0 })
+    expect(result).toMatchObject({ flags: [], rejected: 0 })
   })
 
   test('a phrase read twice (retried batch) is flagged once', async () => {

@@ -103,6 +103,17 @@ const ordinary: adel_span[] = [
   { span_id: 'n23', text: 'That is a breach of contract by the supplier', language: 'en-US' },
   { span_id: 'n24', text: 'Le jeton de présence est distribué à l’entrée', language: 'fr-FR' },
   { span_id: 'n25', text: 'We pinned the token version in the build', language: 'en-US' },
+  // From the review of 10 December: everyday words that must not raise a flag.
+  { span_id: 'n26', text: 'We compromised on the price with the supplier', language: 'en-US' },
+  { span_id: 'n27', text: 'That growth hack doubled our signups', language: 'en-US' },
+  { span_id: 'n28', text: 'We need surgery on the billing codebase', language: 'en-US' },
+  { span_id: 'n29', text: 'I diagnosed the bug in the export yesterday', language: 'en-US' },
+  { span_id: 'n30', text: 'Le problème a été diagnostiqué par le support', language: 'fr-FR' },
+  { span_id: 'n31', text: "I'll have some downtime next week before the launch", language: 'en-US' },
+  { span_id: 'n32', text: 'I hacked a script together for the import', language: 'en-US' },
+  { span_id: 'n33', text: 'The deal was compromised by the delays', language: 'en-US' },
+  { span_id: 'n34', text: 'اختراق السوق الأوروبي هو الهدف ديالنا', language: 'ar-MA' },
+  { span_id: 'n35', text: 'Le planning est malin, on a gagné une semaine', language: 'fr-FR' },
 ]
 
 function found(set: labelled[]) {
@@ -177,10 +188,12 @@ describe('adel_detect_run', () => {
     expect(hits.map((hit) => hit.detector_id)).toEqual(['card'])
   })
 
-  test('only the asked detectors run, and a word is flagged once per phrase', () => {
+  test('only the asked detectors run, and every word is kept so every one is masked', () => {
     const span = { span_id: 'a', text: 'cancer, cancer and diabetes', language: 'en-US' }
     expect(adel_detect_run([span], ['email'])).toEqual([])
-    expect(adel_detect_run([span]).map((hit) => hit.detector_id)).toEqual(['health_terms_en'])
+    const hits = adel_detect_run([span])
+    expect(hits.map((hit) => hit.detector_id)).toEqual(['health_terms_en', 'health_terms_en', 'health_terms_en'])
+    expect(hits.map((hit) => span.text.slice(hit.start, hit.end))).toEqual(['cancer', 'cancer', 'diabetes'])
   })
 
   test('Arabic words match with و, ب and ال in front, and with other hamza spellings', () => {
@@ -188,6 +201,23 @@ describe('adel_detect_run', () => {
     expect(run('مات بالسرطان')).toEqual(['health_terms_ar'])
     expect(run('عندو الاعاقة')).toEqual(['health_terms_ar'])
     expect(run('مرضى كثار')).toEqual([]) // مرضى is a different word than مرض
+  })
+
+  test('mixed Darija and French: Arabic lists run on every phrase, French lists on Arabic phrases', () => {
+    const run = (text: string, language: string) => adel_detect_run([{ span_id: 'a', text, language }]).map((hit) => hit.detector_id)
+    expect(run('Karim est مريض cette semaine', 'fr-FR')).toEqual(['health_terms_ar'])
+    expect(run('صاحبي عندو cancer وما جاش', 'ar-MA')).toEqual(['health_terms_fr'])
+    expect(run('السيستيم طايح depuis ce matin', 'fr-FR')).toEqual(['ict_disruption_ar'])
+    // English lists still stay on English phrases: the French "prescription" is a time limit.
+    expect(run('La prescription est acquise', 'fr-FR')).toEqual([])
+  })
+
+  test('a person diagnosed is a hit, a bug diagnosed is not', () => {
+    const run = (text: string, language: string) => adel_detect_run([{ span_id: 'a', text, language }]).map((hit) => hit.detector_id)
+    expect(run('She was diagnosed in March', 'en-US')).toEqual(['health_terms_en'])
+    expect(run('Elle a été diagnostiquée en mars', 'fr-FR')).toEqual(['health_terms_fr'])
+    expect(run('He had surgery on Monday', 'en-US')).toEqual(['health_terms_en'])
+    expect(run('The admin account was compromised', 'en-US')).toEqual(['security_incident_en'])
   })
 
   test('a phrase without a known language runs every word list', () => {

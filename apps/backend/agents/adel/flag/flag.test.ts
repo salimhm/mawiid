@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { adel_statement, schema_adel_flag, type type_adel_pack } from '@agents/constant/types'
+import { adel_statement, schema_adel_flag, schema_agent_adel_explainer_for, type type_adel_pack } from '@agents/constant/types'
 import { adel_detect_run } from '@agents/adel/detect/detect.ai'
 import { adel_flag_by_rules, adel_flag_check, adel_flag_drafts } from '@agents/adel/flag/flag.ai'
 
@@ -37,7 +37,7 @@ function answer(fields: Record<string, unknown> = {}) {
 }
 
 describe('adel_flag_drafts', () => {
-  test('one draft per detector and phrase, with the clauses that name the detector', () => {
+  test('one draft per detector and phrase in a pack, with the clauses that name the detector', () => {
     expect(drafts.map((draft) => [draft.span_id, draft.detector_id])).toEqual([
       ['SG_1', 'card'],
       ['SG_2', 'health_terms_en'],
@@ -95,6 +95,51 @@ describe('adel_flag_check', () => {
       expect(result.kept && result.flag.note).toBe('A payment card number was said. Payment identifiers.')
     }
   })
+
+  test('a note with a verdict is replaced: Adel flags, he never certifies (red line 4)', () => {
+    for (const note of [
+      'Sharing a card number like this is illegal.',
+      'This meeting is not compliant with GDPR.',
+      'This is a violation of Article 32.',
+      'Ce partage est non conforme au RGPD.',
+      'هاد الشي مخالف للقانون',
+      'هذا غير قانوني',
+      'The company could be fined for this.',
+    ]) {
+      const result = adel_flag_check(answer({ note }), card, packs, meeting)
+      expect(result.kept && result.flag.note).toBe('A payment card number was said. Payment identifiers.')
+    }
+    // A plain note is kept.
+    const plain = adel_flag_check(answer({ note: 'A payment card was read aloud; payment identifiers need protection.' }), card, packs, meeting)
+    expect(plain.kept && plain.flag.note).toBe('A payment card was read aloud; payment identifiers need protection.')
+  })
+
+  test("a note that names a participant is replaced; other words that contain the name are not", () => {
+    const named = adel_flag_check(answer({ note: "Karim's card number was read aloud." }), card, packs, meeting, ['Karim', 'Benali'])
+    expect(named.kept && named.flag.note).toBe('A payment card number was said. Payment identifiers.')
+    const other = adel_flag_check(answer({ note: 'A card was read; quality of controls matters.' }), card, packs, meeting, ['Ali'])
+    expect(other.kept && other.flag.note).toBe('A card was read; quality of controls matters.')
+  })
+
+  test('health flags always carry the default note', () => {
+    const health = drafts.find((draft) => draft.detector_id === 'health_terms_en')!
+    const result = adel_flag_check(
+      answer({ clause_id: 'gdpr.art9.health', span_ids: ['SG_2'], note: 'Someone said a colleague is on sick leave.' }),
+      health,
+      packs,
+      meeting,
+    )
+    expect(result.kept && result.flag.note).toBe('Health information was mentioned. Special category data: health.')
+  })
+})
+
+describe('the schema sent to the model', () => {
+  test('clause_id can only be one of the candidates', () => {
+    const schema = schema_agent_adel_explainer_for(['gdpr.art32.financial', 'gdpr.art4.contact'])
+    expect(schema.safeParse(answer()).success).toBe(true)
+    expect(schema.safeParse(answer({ clause_id: 'gdpr.art99.invented' })).success).toBe(false)
+    expect(schema.safeParse(answer({ clause_id: 'gdpr.art9.health' })).success).toBe(false)
+  })
 })
 
 describe('several packs', () => {
@@ -105,15 +150,18 @@ describe('several packs', () => {
     clauses: [{ clause_id: 'dora.art9.protection', title: 'ICT protection', detectors: ['card'], severity: 'watch' }],
   }
 
-  test('candidates come from every loaded pack, and the flag cites its own pack and version', () => {
-    const [draft] = adel_flag_drafts(adel_detect_run([spans[0]!]), [pack, dora])
-    expect(draft!.clauses.map((clause) => `${clause.pack_id} ${clause.clause_id}`)).toEqual([
-      'pack.gdpr gdpr.art32.financial',
-      'pack.gdpr gdpr.art4.contact',
-      'pack.dora dora.art9.protection',
+  test('one draft per pack: GDPR does not hide DORA, and each flag cites its own pack and version', () => {
+    const both = adel_flag_drafts(adel_detect_run([spans[0]!]), [pack, dora])
+    expect(both.map((draft) => [draft.pack_id, draft.clauses.map((clause) => clause.clause_id)])).toEqual([
+      ['pack.gdpr', ['gdpr.art32.financial', 'gdpr.art4.contact']],
+      ['pack.dora', ['dora.art9.protection']],
     ])
-    const result = adel_flag_check(answer({ clause_id: 'dora.art9.protection' }), draft!, [pack, dora], meeting)
+    const dora_draft = both[1]!
+    const result = adel_flag_check(answer({ clause_id: 'dora.art9.protection' }), dora_draft, [pack, dora], meeting)
     expect(result.kept && [result.flag.pack_id, result.flag.pack_version, result.flag.severity]).toEqual(['pack.dora', '2026.12.0-draft', 'watch'])
+    // A GDPR clause on the DORA draft is not a candidate: each pack decides for itself.
+    expect(adel_flag_check(answer(), dora_draft, [pack, dora], meeting)).toEqual({ kept: false, reason: 'clause_not_candidate' })
+    expect(both.map((draft) => adel_flag_by_rules(draft).clause_id)).toEqual(['gdpr.art32.financial', 'dora.art9.protection'])
   })
 
   test('a clause of a pack that is not loaded is unknown', () => {

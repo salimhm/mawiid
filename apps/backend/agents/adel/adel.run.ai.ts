@@ -16,14 +16,16 @@ import type { ai_slots } from '@ai/slots.ai'
 import { ai_model_id } from '@agents/registery'
 import { adel_statement, type type_adel_flag } from '@agents/constant/types'
 import { adel_detect_run, type adel_hit } from '@agents/adel/detect/detect.ai'
-import { adel_flag_by_rules, adel_flag_check, adel_flag_drafts, type adel_flag_draft } from '@agents/adel/flag/flag.ai'
+import { adel_draft_key, adel_flag_by_rules, adel_flag_check, adel_flag_drafts, type adel_flag_draft } from '@agents/adel/flag/flag.ai'
 import { adel_phrase_masked, agent_adel_explainer } from '@agents/adel/explainer/adel-explainer.agent'
 import type { adel_pack_loaded } from '@agents/adel/pack/pack.ai'
 
 // Adel on new phrases of one room (guideline §6.2 flow, architecture §9.1 step 4):
 //   1. the detectors scan the phrases: no hit, no model call;
 //   2. each hit with a candidate clause goes to the Explainer (Qwen3), within a model slot;
-//   3. the clause check keeps the flag only with a real clause_id, else it is dropped and audited;
+//   3. the clause check keeps the model's flag only with a real clause_id of this hit; a rejected
+//      answer is dropped and audited (adel.model.rejected), and the rules write the flag instead,
+//      so a model mistake or a phrase said to mislead it never hides a real hit;
 //   4. if the model is off, busy past its timeout or fails, code writes the same flag with the
 //      default note (source "rules"), so Adel keeps watching when Qwen3 is down;
 //   5. the flag is saved with its audit row (and ai_usage for a model call), then returned for
@@ -46,7 +48,8 @@ export type adel_run_result = {
   flags: adel_flag_sent[]
   // Who receives the flags: the host and the moderators (guideline §8.5).
   recipient_user_ids: number[]
-  dropped: number
+  // Model answers the clause check rejected (each replaced by the rules flag).
+  rejected: number
   skipped: number
 }
 
@@ -82,11 +85,27 @@ function adel_unique_taken(error: unknown) {
 
 type adel_decision = {
   draft: adel_flag_draft
-  flag: type_adel_flag | null
+  flag: type_adel_flag
   source: 'model' | 'rules'
   outcome: string
-  dropped_reason?: string
+  rejected_reason?: string
   usage?: { tokens_in: number; tokens_out: number; latency_ms: number }
+}
+
+// The participants' first and last names, to mask them before the model and keep them out of
+// the note. Everyone invited counts, active or not. Without the main database (scripts), none.
+async function adel_names(scope: anis_meeting_scope) {
+  try {
+    const members = await scope.vault.roomMember.findMany({ where: { room_id: scope.room.room_id }, select: { user_id: true } })
+    if (!members.length) return []
+    const users = await scope.database.main_db.user.findMany({
+      where: { user_id: { in: [...new Set(members.map((member) => member.user_id))] } },
+      select: { user_first_name: true, user_last_name: true },
+    })
+    return [...new Set(users.flatMap((user) => [user.user_first_name, user.user_last_name]).map((name) => name?.trim() ?? '').filter((name) => name.length >= 3))]
+  } catch {
+    return []
+  }
 }
 
 // One draft: the Explainer if the model is on, the rules otherwise or when the model fails.
@@ -95,13 +114,14 @@ async function adel_decide(
   phrase: { text: string; language: string; hits: adel_hit[] },
   scope: anis_meeting_scope,
   meeting_span_ids: ReadonlySet<string>,
+  names: readonly string[],
   options: adel_run_options,
 ): Promise<adel_decision> {
   if (!options.use_model) return { draft, flag: adel_flag_by_rules(draft), source: 'rules', outcome: 'rules_only' }
   const call = () =>
     agent_adel_explainer(
       draft,
-      { text_masked: adel_phrase_masked(phrase.text, phrase.hits), language: phrase.language },
+      { text_masked: adel_phrase_masked(phrase.text, phrase.hits, names), language: phrase.language },
       { user_id: null, scope, adel_packs: options.packs },
       { model: options.model, timeout_ms: options.timeout_ms },
     )
@@ -114,9 +134,10 @@ async function adel_decide(
     return { draft, flag: adel_flag_by_rules(draft), source: 'rules', outcome: `model_${result.reason}`, usage: { tokens_in: 0, tokens_out: 0, latency_ms } }
   }
   const usage = { tokens_in: result.tokens_in, tokens_out: result.tokens_out, latency_ms }
-  const checked = adel_flag_check(result.data, draft, options.packs, meeting_span_ids)
-  // The model answered without a real clause: the flag is dropped (architecture §5.2).
-  if (!checked.kept) return { draft, flag: null, source: 'model', outcome: 'dropped', dropped_reason: checked.reason, usage }
+  const checked = adel_flag_check(result.data, draft, options.packs, meeting_span_ids, names)
+  // The model's answer has no real clause of this hit: it is dropped (architecture §5.2), and
+  // the rules write the flag, so the host still sees the hit.
+  if (!checked.kept) return { draft, flag: adel_flag_by_rules(draft), source: 'rules', outcome: 'model_rejected', rejected_reason: checked.reason, usage }
   return { draft, flag: checked.flag, source: 'model', outcome: 'flagged', usage }
 }
 
@@ -168,21 +189,24 @@ export async function adel_room_run(
       select: { transcript_segment_id: true, transcript_text: true, transcript_language: true },
     })
     const hits = adel_detect_run(spans.map((span) => ({ span_id: span.transcript_segment_id, text: span.transcript_text, language: span.transcript_language })))
-    // At-least-once delivery: a phrase and detector already flagged is not flagged again.
+    // At-least-once delivery: a phrase, detector and pack already flagged is not flagged again.
     const done = await vault.adelFlag.findMany({
       where: { room_id: room.room_id, adel_flag_span_id: { in: ids } },
-      select: { adel_flag_span_id: true, adel_flag_detector_id: true },
+      select: { adel_flag_span_id: true, adel_flag_detector_id: true, adel_flag_pack_id: true },
     })
-    const seen = new Set(done.map((flag) => `${flag.adel_flag_span_id}\n${flag.adel_flag_detector_id}`))
+    const seen = new Set(
+      done.map((flag) => adel_draft_key({ span_id: flag.adel_flag_span_id, detector_id: flag.adel_flag_detector_id as adel_flag_draft['detector_id'], pack_id: flag.adel_flag_pack_id })),
+    )
     const all_drafts = adel_flag_drafts(hits, options.packs)
-    const drafts = all_drafts.filter((draft) => !seen.has(`${draft.span_id}\n${draft.detector_id}`))
-    const result: adel_run_result = { room_uid, flags: [], recipient_user_ids: [], dropped: 0, skipped: all_drafts.length - drafts.length }
+    const drafts = all_drafts.filter((draft) => !seen.has(adel_draft_key(draft)))
+    const result: adel_run_result = { room_uid, flags: [], recipient_user_ids: [], rejected: 0, skipped: all_drafts.length - drafts.length }
     if (!drafts.length) return result
 
     const by_span = new Map(spans.map((span) => [span.transcript_segment_id, span]))
     const meeting_span_ids = new Set(spans.map((span) => span.transcript_segment_id))
     const tenant_id = lib_tenant_id()
     const scope = { vault, room, database }
+    const names = options.use_model ? await adel_names(scope) : []
     for (const draft of drafts) {
       const span = by_span.get(draft.span_id)!
       const decision = await adel_decide(
@@ -190,6 +214,7 @@ export async function adel_room_run(
         { text: span.transcript_text, language: span.transcript_language, hits: hits.filter((hit) => hit.span_id === draft.span_id) },
         scope,
         meeting_span_ids,
+        names,
         options,
       )
       try {
@@ -210,17 +235,16 @@ export async function adel_room_run(
                 ai_usage_outcome: decision.outcome,
               },
             })
-          if (!decision.flag) {
+          if (decision.rejected_reason)
+            // The model's flag is dropped, with the reason; the rules flag below takes its place.
             await ai_audit_append(transaction, {
               room_id: room.room_id,
               room_uid,
               user_id: null,
               agent: 'adel',
-              action: 'adel.flag.dropped',
-              metadata: { detector_id: draft.detector_id, span_id: draft.span_id, reason: decision.dropped_reason },
+              action: 'adel.model.rejected',
+              metadata: { detector_id: draft.detector_id, span_id: draft.span_id, pack_id: draft.pack_id, reason: decision.rejected_reason },
             })
-            return null
-          }
           const flag = decision.flag
           const row = await transaction.adelFlag.create({
             data: {
@@ -259,10 +283,10 @@ export async function adel_room_run(
           })
           return row
         })
-        if (saved) result.flags.push(adel_flag_view(room_uid, saved))
-        else result.dropped++
+        result.flags.push(adel_flag_view(room_uid, saved))
+        if (decision.rejected_reason) result.rejected++
       } catch (error) {
-        // Another pass flagged this phrase and detector first.
+        // Another pass flagged this phrase, detector and pack first.
         if (adel_unique_taken(error)) result.skipped++
         else throw error
       }

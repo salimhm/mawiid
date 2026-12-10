@@ -5,8 +5,11 @@ import { enum_adel_detector, type type_adel_detector } from '@agents/constant/ty
 // detector id, the offsets in the span's text and a masked preview: the value itself never
 // leaves this file.
 
-// language is the transcript's (fr-FR, ar-MA...): word lists run on phrases of their own language
-// only, so the French "prescription" (a legal time limit) is not read as an English medical word.
+// language is the transcript's (fr-FR, ar-MA...). French and English word lists run on phrases
+// of their own language, so the French "prescription" (a legal time limit) is not read as an
+// English medical word. Arabic lists run on every phrase (Arabic script cannot collide with a
+// Latin word), and French lists also run on Arabic phrases: Moroccan speech mixes Darija and
+// French ("Karim est مريض", "صاحبي عندو cancer").
 export type adel_span = { span_id: string; text: string; language?: string }
 export type adel_hit = {
   detector_id: type_adel_detector
@@ -160,20 +163,23 @@ function adel_words(terms: string[], script: 'latin' | 'arabic') {
 }
 
 // Words that say health data is being shared. Words with an everyday business meaning are left
-// out on purpose: "traitement" (data processing), "diagnostic" (a company audit), "handicap" (a
-// business disadvantage), "disabled" (a feature), "depression" alone (economy), تشخيص (any
+// out on purpose: "traitement" (data processing), "diagnostic" and "diagnostiqué" (a company or
+// bug audit), "handicap" (a business disadvantage), "disabled" (a feature), "depression" alone
+// (economy), "diagnosed" alone (a bug), "surgery" alone ("surgery on the codebase"), تشخيص (any
 // diagnosis), حامل ("holder", as in cardholder), مستشفى (a hospital can be a client).
 const adel_health_terms = {
   health_terms_fr: [
-    'maladie', 'malade', 'diagnostiqué', 'diagnostiquée', 'cancer', 'diabète', 'diabétique', 'VIH', 'sida', 'séropositif',
+    'maladie', 'malade', 'il a été diagnostiqué', 'elle a été diagnostiquée', 'on lui a diagnostiqué', 'cancer', 'diabète', 'diabétique', 'VIH', 'sida', 'séropositif',
     'séropositive', 'enceinte', 'grossesse', 'dépression nerveuse', 'dépressif', 'dépressive', 'en situation de handicap',
     'chimiothérapie', 'traitement médical', 'dossier médical', 'ordonnance médicale', 'hospitalisé', 'hospitalisée',
     'hospitalisation', 'arrêt maladie', 'psychiatre', 'santé mentale', 'opération chirurgicale', 'certificat médical',
   ],
   health_terms_en: [
-    'diagnosed', 'cancer', 'diabetes', 'diabetic', 'HIV', 'pregnant', 'pregnancy', 'clinical depression',
+    'diagnosed with', 'he was diagnosed', 'she was diagnosed', 'I was diagnosed', 'they were diagnosed', 'got diagnosed',
+    'cancer', 'diabetes', 'diabetic', 'HIV', 'pregnant', 'pregnancy', 'clinical depression',
     'disability', 'chemotherapy', 'medical record', 'medical records', 'medical condition',
-    'prescription', 'hospitalized', 'hospitalised', 'sick leave', 'psychiatrist', 'mental health', 'surgery',
+    'prescription', 'hospitalized', 'hospitalised', 'sick leave', 'psychiatrist', 'mental health',
+    'had surgery', 'has surgery', 'undergoing surgery', 'recovering from surgery', 'after his surgery', 'after her surgery',
     'medical certificate',
   ],
   health_terms_ar: [
@@ -199,7 +205,10 @@ const adel_payment_terms = {
 }
 
 // Words that say a security incident happened or is happening (NIS2 art. 23, GDPR art. 33,
-// DORA art. 17 and 19). "Breach" alone is left out: a breach of contract is not an incident.
+// DORA art. 17 and 19). Words with a business meaning are left out or need their context:
+// "breach" alone (a breach of contract), "hack" ("growth hack"), "hacked" alone ("hacked a
+// script together"), "compromised" alone ("compromised on the price"), اختراق alone ("اختراق
+// السوق", breaking into a market).
 const adel_security_terms = {
   security_incident_fr: [
     'cyberattaque', 'attaque informatique', 'rançongiciel', 'ransomware', 'piratage', 'piraté', 'piratée', 'piratés',
@@ -208,12 +217,17 @@ const adel_security_terms = {
     'accès non autorisé',
   ],
   security_incident_en: [
-    'cyberattack', 'cyber attack', 'ransomware', 'data breach', 'security breach', 'personal data breach', 'hacked',
-    'hack', 'compromised', 'phishing', 'malware', 'intrusion', 'security incident', 'data leak', 'leaked credentials',
+    'cyberattack', 'cyber attack', 'ransomware', 'data breach', 'security breach', 'personal data breach',
+    'got hacked', 'was hacked', 'were hacked', 'been hacked', 'hacked into', 'hacker attack',
+    'account was compromised', 'accounts were compromised', 'server was compromised', 'servers were compromised',
+    'system was compromised', 'systems were compromised', 'network was compromised', 'credentials were compromised',
+    'compromised account', 'compromised accounts', 'compromised credentials', 'compromised server', 'compromised servers',
+    'phishing', 'malware', 'intrusion', 'security incident', 'data leak', 'leaked credentials',
     'zero-day', 'DDoS', 'denial of service', 'unauthorized access', 'unauthorised access',
   ],
   security_incident_ar: [
-    'هجوم إلكتروني', 'هجوم سيبراني', 'اختراق', 'تم اختراق', 'تسريب البيانات', 'تسرب البيانات', 'برنامج الفدية',
+    'هجوم إلكتروني', 'هجوم سيبراني', 'تم اختراق', 'اختراق أمني', 'اختراق النظام', 'اختراق الحساب', 'اختراق البيانات',
+    'اختراق السيرفر', 'اختراق الخوادم', 'تسريب البيانات', 'تسرب البيانات', 'برنامج الفدية',
     'برمجيات خبيثة', 'تصيد احتيالي', 'حادث أمني', 'ثغرة أمنية', 'هاكر', 'تهكر', 'تقرصن', 'وصول غير مصرح',
   ],
 }
@@ -226,7 +240,8 @@ const adel_ict_terms = {
     'plan de continuité', 'reprise après sinistre', 'défaillance du prestataire', 'le site est tombé',
   ],
   ict_disruption_en: [
-    'outage', 'system outage', 'service outage', 'downtime', 'system down', 'systems are down', 'servers are down',
+    'outage', 'system outage', 'service outage', 'unplanned downtime', 'system downtime', 'server downtime',
+    'service downtime', 'system down', 'systems are down', 'servers are down',
     'service disruption', 'service unavailable', 'data loss', 'disaster recovery', 'business continuity',
     'vendor outage', 'provider outage', 'failover',
   ],
@@ -291,6 +306,13 @@ function adel_preview(detector: type_adel_detector, value: string) {
   }
 }
 
+function adel_word_list_runs(detector: type_adel_detector, language: string | undefined) {
+  const list = detector.slice(-2)
+  if (language !== 'fr' && language !== 'en' && language !== 'ar') return true
+  if (list === 'ar' || list === language) return true
+  return list === 'fr' && language === 'ar'
+}
+
 export function adel_detect_run(spans: adel_span[], detector_ids: readonly type_adel_detector[] = enum_adel_detector): adel_hit[] {
   const wanted = new Set(detector_ids)
   const hits: adel_hit[] = []
@@ -305,13 +327,12 @@ export function adel_detect_run(spans: adel_span[], detector_ids: readonly type_
     }
     hits.push(...values)
     const language = span.language?.slice(0, 2).toLowerCase()
-    const known = language === 'fr' || language === 'en' || language === 'ar'
     for (const [detector, pattern] of Object.entries(adel_word_patterns) as [type_adel_detector, RegExp][]) {
-      if (!wanted.has(detector)) continue
-      if (known && !detector.endsWith(`_${language}`)) continue
-      // One hit per word detector and span is enough to flag it.
-      const match = adel_matches(span.text, pattern).next().value
-      if (match) hits.push({ detector_id: detector, span_id: span.span_id, start: match.start, end: match.end, preview: adel_preview(detector, match.value) })
+      if (!wanted.has(detector) || !adel_word_list_runs(detector, language)) continue
+      // Every match is kept, so every one is masked before the model; the flag counts once per
+      // detector and span (adel_flag_drafts).
+      for (const match of adel_matches(span.text, pattern))
+        hits.push({ detector_id: detector, span_id: span.span_id, start: match.start, end: match.end, preview: adel_preview(detector, match.value) })
     }
   }
   return hits

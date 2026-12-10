@@ -5,7 +5,7 @@ import { ai_model } from '@agents/registery'
 import { ai_profile_settings } from '@ai/profile.ai'
 import { ai_agent_logger } from '@ai/log.ai'
 import { ai_tool_context_map, type ai_tool_context } from '@agents/tools/utils'
-import { schema_agent_adel_explainer, type type_agent_adel_explainer } from '@agents/constant/types'
+import { schema_agent_adel_explainer_for, type type_agent_adel_explainer } from '@agents/constant/types'
 import { prompt_agent_adel_explainer } from '@agents/adel/explainer/adel-explainer.prompt.agent'
 import type { adel_flag_draft } from '@agents/adel/flag/flag.ai'
 
@@ -14,11 +14,26 @@ export type agent_adel_explainer_result =
   | { success: false; reason: 'timeout' | 'invalid' | 'error' | 'no_clauses'; error: unknown }
 
 // The phrase as the model sees it: every detector hit replaced by its masked preview, so the
-// sensitive value never reaches the model or its logs, and the note cannot repeat it.
-export function adel_phrase_masked(text: string, hits: { start: number; end: number; preview: string }[]) {
+// sensitive value never reaches the model or its logs, and the note cannot repeat it. The
+// participants' names are replaced too, so the model cannot tie a health word to a person.
+export function adel_phrase_masked(text: string, hits: { start: number; end: number; preview: string }[], names: readonly string[] = []) {
   let masked = text
-  for (const hit of [...hits].sort((a, b) => b.start - a.start)) masked = `${masked.slice(0, hit.start)}${hit.preview}${masked.slice(hit.end)}`
-  return masked
+  // Overlapping hits (a card number inside a secret) keep the outer one.
+  const kept: { start: number; end: number; preview: string }[] = []
+  for (const hit of [...hits].sort((a, b) => a.start - b.start || b.end - a.end))
+    if (!kept.some((other) => hit.start < other.end && other.start < hit.end)) kept.push(hit)
+  for (const hit of kept.sort((a, b) => b.start - a.start)) masked = `${masked.slice(0, hit.start)}${hit.preview}${masked.slice(hit.end)}`
+  return adel_names_masked(masked, names)
+}
+
+function adel_escape(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+export function adel_names_masked(text: string, names: readonly string[]) {
+  const words = [...new Set(names.filter((name) => name.length >= 3))].sort((a, b) => b.length - a.length)
+  if (!words.length) return text
+  return text.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:${words.map(adel_escape).join('|')})(?![\\p{L}\\p{N}])`, 'giu'), '[participant]')
 }
 
 // One detector hit explained by Qwen3 with the adel_explainer profile (guideline §6.2 flow
@@ -39,8 +54,12 @@ export async function agent_adel_explainer(
     const read = (await tool?.execute?.({ detector_ids: [draft.detector_id] }, {
       context: ai_tool_context_map({ ...context, profile: 'adel_explainer' }),
     } as ToolExecuteOptions)) as { success?: boolean; clauses?: unknown[] } | undefined
-    const clauses = read?.success ? (read.clauses ?? []) : []
-    if (!clauses.length) return { success: false, reason: 'no_clauses', error: null }
+    // Only this draft's candidates (one pack): the tool lists every loaded pack's clauses.
+    const candidate_ids = new Set(draft.clauses.map((clause) => clause.clause_id))
+    const clauses = (read?.success ? ((read.clauses ?? []) as { clause_id?: string }[]) : []).filter((clause) => candidate_ids.has(clause.clause_id ?? ''))
+    const ids = clauses.map((clause) => clause.clause_id!)
+    if (!ids.length) return { success: false, reason: 'no_clauses', error: null }
+    const schema = schema_agent_adel_explainer_for(ids as [string, ...string[]])
     signal.throwIfAborted()
     const agent = new Agent({
       name: 'Adel',
@@ -59,14 +78,14 @@ export async function agent_adel_explainer(
       candidate_clauses: clauses,
     })}`
     const result = await agent.generateText(input, {
-      output: Output.object({ schema: schema_agent_adel_explainer }),
+      output: Output.object({ schema }),
       temperature: profile.temperature,
       maxOutputTokens: profile.max_tokens,
       maxSteps: 1,
       maxRetries: 1,
       abortSignal: signal,
     })
-    const parsed = schema_agent_adel_explainer.safeParse(result.output)
+    const parsed = schema.safeParse(result.output)
     if (!parsed.success) return { success: false, reason: 'invalid', error: parsed.error }
     return { success: true, data: parsed.data, tokens_in: result.usage?.inputTokens ?? 0, tokens_out: result.usage?.outputTokens ?? 0 }
   } catch (error) {
