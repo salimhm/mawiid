@@ -102,12 +102,22 @@ export const dto_anis = {
     response: { 200: t.Object({ data: dto_schema_anis_recap_view }) },
   },
 
+  recap_export: {
+    detail: {
+      tags: ['Anis'],
+      summary: 'Export the confirmed recap as Markdown (room members)',
+      description: 'Only once the host has confirmed the recap: 409 `recap-not-confirmed` before. Audited (`anis.recap.export`).',
+    },
+    query: t.Object({ room_uid: t.String({ format: 'uuid' }) }),
+    response: { 200: t.Object({ data: t.Object({ file_name: t.String(), markdown: t.String() }) }) },
+  },
+
   recap_confirm: {
     detail: {
       tags: ['Anis'],
       summary: 'Confirm, edit or discard the recap draft (host only)',
       description:
-        'Pass the version you reviewed. Edited lines keep only span_ids of this meeting; owners must be room members. Action items left out, or with `keep: false`, are discarded. 409 `recap-changed` if the draft changed since.',
+        'Pass the version you reviewed. Edited lines keep only span_ids of this meeting, and a line left with none is refused (422 `recap-unbacked-line`); action items are those of the draft, by key; owners must be room members. Action items left out, or with `keep: false`, are discarded. 409 `recap-changed` if the draft changed since.',
     },
     body: t.Object({
       room_uid: t.String({ format: 'uuid' }),

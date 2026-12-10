@@ -10,8 +10,6 @@
             "@module/*": ["./src/module/*"],
             "@storage/*": ["./src/storage/*"],
             "@ai/*": ["./src/ai/*"],
-            "@agent/*": ["./src/ai/agent/*"],
-            "@tool/*": ["./src/ai/tool/*"],
             "@contracts/*": ["../../packages/contracts/src/*"],
         }
     },

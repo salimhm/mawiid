@@ -29,9 +29,9 @@ const NUDGE_SHOW_MS = 20000
 const HEARING_MS = 4000
 // The host's edits reach the server after a short pause in typing.
 const BRIEF_SAVE_MS = 800
-// Anis Voice answers within 15 s; past this, the page reads the answer once more, then answers
-// from what it heard.
-const SERVER_ANSWER_MS = 20000
+// Anis Voice answers within 8 s (not_sure past that); past this, the page reads the answer once
+// more, then answers from what it heard.
+const SERVER_ANSWER_MS = 10000
 
 // Point states from GET /anis/brief (room_agenda_item_*) or an anis.items event (key, state, hits).
 const statesFromServer = (items) =>

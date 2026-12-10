@@ -57,11 +57,21 @@ services:
       LIVEKIT_URL: http://livekit:7880
       LOCAL_LLM_BASE_URL: http://172.17.0.1:8001/v1
       LOCAL_LLM_MODEL: qwen3-30b-a3b
+      # GET /health and /metrics (apps/backend/src/ai/metrics.ai.ts). Set
+      # AGENTS_HEALTH_HOST=0.0.0.0 for Prometheus to scrape it from another container.
+      AGENTS_HEALTH_PORT: "3200"
     volumes:
       - backend_data:/data
     depends_on:
       redis:
         condition: service_healthy
+    # Unhealthy when Redis or the Clerk loop stops; the model being down is only "degraded".
+    healthcheck:
+      test: ["CMD", "bun", "-e", "const r = await fetch('http://127.0.0.1:3200/health'); process.exit(r.ok ? 0 : 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   redis:
     image: redis:7-alpine

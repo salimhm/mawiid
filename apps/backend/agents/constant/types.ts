@@ -65,3 +65,54 @@ export const schema_ai_watch_workflow_result = z.object({
 
 export type type_ai_watch_workflow_input = z.infer<typeof schema_ai_watch_workflow_input>;
 export type type_ai_watch_workflow_result = z.infer<typeof schema_ai_watch_workflow_result>;
+
+// ---------------------------------------------------------------- Anis
+
+// The language Anis answers in and writes recaps in, unless the person asks for another one.
+// A setting per install: ANIS_LANGUAGE (a language name, e.g. English, French), English by default.
+export function anis_language() {
+  const value = process.env.ANIS_LANGUAGE?.trim() ?? ''
+  return /^[\p{L} ()-]{2,40}$/u.test(value) ? value : 'English'
+}
+
+// The live answer shape (guideline §6.1). vLLM forces it on the final answer; zod checks it
+// again here, then the Citation Check keeps only claims this meeting can back.
+export const anis_voice_answer_max = 1200
+
+export const schema_agent_anis_voice = z.object({
+  answer: z.string().max(anis_voice_answer_max).describe('Two or three short sentences, in the language of the question'),
+  span_ids: z.array(z.string()).max(20).describe('span_id of every phrase the answer relies on'),
+  covered: z
+    .array(z.object({ goal_id: z.string(), span_ids: z.array(z.string()).min(1) }))
+    .max(12)
+    .describe('Agenda points the spans show as discussed'),
+  uncovered: z
+    .array(z.object({ goal_id: z.string(), title: z.string(), evidence: z.literal('no covering span') }))
+    .max(12)
+    .describe('Agenda points no span covers'),
+  not_sure: z.array(z.object({ point: z.string().max(200), reason: z.string().max(200) })).max(6),
+})
+
+export type type_agent_anis_voice = z.infer<typeof schema_agent_anis_voice>
+
+// What Scribe returns for one chunk. The platform builds the recap draft shape from the
+// chunks (guideline §6.1): uncovered goals and contributors come from code, not the model.
+const anis_scribe_line = z.string().min(1).max(300)
+const anis_scribe_spans = z.array(z.string()).min(1).max(20)
+
+export const schema_agent_anis_scribe = z.object({
+  summary: z.array(z.object({ text: anis_scribe_line, span_ids: anis_scribe_spans })).max(8),
+  decisions: z.array(z.object({ text: anis_scribe_line, span_ids: anis_scribe_spans })).max(8),
+  action_items: z
+    .array(
+      z.object({
+        text: anis_scribe_line,
+        proposed_owner_user_id: z.number().int().nullable(),
+        due: z.string().max(40).nullable(),
+        span_ids: anis_scribe_spans,
+      }),
+    )
+    .max(8),
+})
+
+export type type_agent_anis_scribe = z.infer<typeof schema_agent_anis_scribe>
