@@ -51,3 +51,4 @@ infra/compose/runtime/
 
 # Generated test reports (scripts/test_report.py)
 reports/
+"output/" 

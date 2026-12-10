@@ -1,4 +1,4 @@
-import '@lib/env.lib';
+
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { createProviderRegistry } from 'ai';
 
