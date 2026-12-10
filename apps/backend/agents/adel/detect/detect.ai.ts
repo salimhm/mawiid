@@ -95,6 +95,38 @@ function detect_ma_cin(text: string) {
   return [...adel_matches(text, /(?<![A-Za-z0-9])[A-Z]{1,2} ?\d{5,6}(?![A-Za-z0-9])/g)]
 }
 
+// A password, passphrase, API key or token, said with its value: "the password is Sun2024!".
+// The value must hold a digit or a symbol, so "the password is shared by email" is not a hit.
+const adel_secret_keywords = [
+  'password', 'passcode', 'passphrase', 'api key', 'access key', 'secret key', 'private key', 'token', 'pin',
+  'mot de passe', 'code d’accès', "code d'accès", 'clé api', 'clé secrète', 'clé privée', 'jeton',
+  'كلمة السر', 'كلمة المرور', 'الرقم السري', 'الباسورد', 'المودباس', 'لموباس', 'المفتاح السري',
+]
+const adel_secret_pattern = new RegExp(
+  `(?<![\\p{L}])(?:${adel_secret_keywords.map((word) => word.replace(/ /g, '\\s+')).join('|')})(?![\\p{L}])` +
+    // "the password for the wifi is X": up to three short words, then a connector.
+    `(?:(?:\\s+[^\\s]{1,12}){0,3}?\\s+(?:is|was|est|c['’]est|هي|هو|ديالي|ديالو))?\\s*[:=]?\\s*["'«“]?([^\\s"'»”,;]{4,})`,
+  'giu',
+)
+
+function detect_secret(text: string) {
+  const hits: adel_match[] = []
+  for (const match of text.matchAll(adel_secret_pattern)) {
+    const value = match[1]!.replace(/[.!?]+$/, '')
+    if (value.length < 4 || !/[\d]|[^\p{L}\p{N}]/u.test(value)) continue
+    const start = match.index! + match[0].lastIndexOf(match[1]!)
+    hits.push({ start, end: start + value.length, value })
+  }
+  // Key formats that are a secret on their own: cloud access keys, tokens, private key blocks.
+  hits.push(
+    ...adel_matches(
+      text,
+      /\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}\b|\bxox[abprs]-[A-Za-z0-9-]{10,}\b|\bsk-[A-Za-z0-9_-]{20,}\b|\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}|-----BEGIN [A-Z ]*PRIVATE KEY-----/g,
+    ),
+  )
+  return hits
+}
+
 // ---------------------------------------------------------------- word detectors
 
 // Accented and plain spellings match the same word: transcripts are not consistent.
@@ -104,7 +136,7 @@ function adel_latin(term: string) {
   return term
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
     .replace(/[eaiouc]/g, (letter) => adel_accents[letter]!)
     .replace(/[ '’-]+/g, "[ '’-]+")
@@ -166,6 +198,44 @@ const adel_payment_terms = {
   ],
 }
 
+// Words that say a security incident happened or is happening (NIS2 art. 23, GDPR art. 33,
+// DORA art. 17 and 19). "Breach" alone is left out: a breach of contract is not an incident.
+const adel_security_terms = {
+  security_incident_fr: [
+    'cyberattaque', 'attaque informatique', 'rançongiciel', 'ransomware', 'piratage', 'piraté', 'piratée', 'piratés',
+    'fuite de données', 'violation de données', 'intrusion', 'compromission', 'hameçonnage', 'phishing',
+    'logiciel malveillant', 'malware', 'incident de sécurité', 'faille de sécurité', 'déni de service', 'attaque DDoS',
+    'accès non autorisé',
+  ],
+  security_incident_en: [
+    'cyberattack', 'cyber attack', 'ransomware', 'data breach', 'security breach', 'personal data breach', 'hacked',
+    'hack', 'compromised', 'phishing', 'malware', 'intrusion', 'security incident', 'data leak', 'leaked credentials',
+    'zero-day', 'DDoS', 'denial of service', 'unauthorized access', 'unauthorised access',
+  ],
+  security_incident_ar: [
+    'هجوم إلكتروني', 'هجوم سيبراني', 'اختراق', 'تم اختراق', 'تسريب البيانات', 'تسرب البيانات', 'برنامج الفدية',
+    'برمجيات خبيثة', 'تصيد احتيالي', 'حادث أمني', 'ثغرة أمنية', 'هاكر', 'تهكر', 'تقرصن', 'وصول غير مصرح',
+  ],
+}
+
+// Words that say IT systems or an ICT provider failed (DORA art. 17 and 28, NIS2 art. 21).
+const adel_ict_terms = {
+  ict_disruption_fr: [
+    'panne informatique', 'panne du système', 'panne des serveurs', 'panne de serveur', 'panne générale',
+    'interruption de service', 'service indisponible', 'système en panne', 'serveurs en panne', 'perte de données',
+    'plan de continuité', 'reprise après sinistre', 'défaillance du prestataire', 'le site est tombé',
+  ],
+  ict_disruption_en: [
+    'outage', 'system outage', 'service outage', 'downtime', 'system down', 'systems are down', 'servers are down',
+    'service disruption', 'service unavailable', 'data loss', 'disaster recovery', 'business continuity',
+    'vendor outage', 'provider outage', 'failover',
+  ],
+  ict_disruption_ar: [
+    'انقطاع الخدمة', 'توقف الخدمة', 'عطل في النظام', 'عطل تقني', 'تعطل النظام', 'تعطل الخوادم', 'فقدان البيانات',
+    'استمرارية الأعمال', 'التعافي من الكوارث', 'السيستيم طايح', 'السيرفر طايح', 'طاح السيستيم', 'طاح السيرفر',
+  ],
+}
+
 const adel_word_patterns: Partial<Record<type_adel_detector, RegExp>> = {
   health_terms_fr: adel_words(adel_health_terms.health_terms_fr, 'latin'),
   health_terms_en: adel_words(adel_health_terms.health_terms_en, 'latin'),
@@ -173,6 +243,12 @@ const adel_word_patterns: Partial<Record<type_adel_detector, RegExp>> = {
   payment_terms_fr: adel_words(adel_payment_terms.payment_terms_fr, 'latin'),
   payment_terms_en: adel_words(adel_payment_terms.payment_terms_en, 'latin'),
   payment_terms_ar: adel_words(adel_payment_terms.payment_terms_ar, 'arabic'),
+  security_incident_fr: adel_words(adel_security_terms.security_incident_fr, 'latin'),
+  security_incident_en: adel_words(adel_security_terms.security_incident_en, 'latin'),
+  security_incident_ar: adel_words(adel_security_terms.security_incident_ar, 'arabic'),
+  ict_disruption_fr: adel_words(adel_ict_terms.ict_disruption_fr, 'latin'),
+  ict_disruption_en: adel_words(adel_ict_terms.ict_disruption_en, 'latin'),
+  ict_disruption_ar: adel_words(adel_ict_terms.ict_disruption_ar, 'arabic'),
 }
 
 // ---------------------------------------------------------------- run
@@ -183,11 +259,12 @@ const adel_value_detectors: Partial<Record<type_adel_detector, (text: string) =>
   email: detect_email,
   phone: detect_phone,
   ma_cin: detect_ma_cin,
+  secret: detect_secret,
 }
 
 // When two hits overlap in a span, the more specific one wins: a card number is not also a
 // phone number. Word detectors never overlap value detectors in practice.
-const adel_priority: type_adel_detector[] = ['card', 'iban', 'email', 'ma_cin', 'phone']
+const adel_priority: type_adel_detector[] = ['secret', 'card', 'iban', 'email', 'ma_cin', 'phone']
 
 // The preview tells the host what kind of value it was, never the value (red line: the
 // statement never repeats the sensitive value).
@@ -204,8 +281,13 @@ function adel_preview(detector: type_adel_detector, value: string) {
       return `email •••@•••${value.slice(value.lastIndexOf('.'))}`
     case 'ma_cin':
       return `ID ••••${digits.slice(-2)}`
+    case 'secret':
+      return '[secret]'
     default:
-      return detector.startsWith('health') ? '[health term]' : '[payment term]'
+      if (detector.startsWith('health')) return '[health term]'
+      if (detector.startsWith('payment')) return '[payment term]'
+      if (detector.startsWith('security')) return '[security incident term]'
+      return '[ICT disruption term]'
   }
 }
 

@@ -27,20 +27,33 @@ Shared by all three agents, in `src/ai/`: profiles (`profile.ai.ts`), Tool Broke
 
 ## Adel (Abdellah)
 
-Rules first, the model only after a hit (guideline §6.2): no hit, no model call.
+Rules first, the model only after a hit (guideline §6.2): no hit, no model call. Adel flags; he never certifies.
 
-- `adel/pack/pack.ai.ts`: the pack loader. One JSON file per pack (`<name>.json`) with its Ed25519 signature next to it (`<name>.json.sig`, base64, over the file's exact bytes). Folder: `ADEL_PACKS_DIR` (the read-only `/packs` volume in production), else `adel/packs/`. Public key: `ADEL_PACK_PUBLIC_KEY` (PEM or base64 DER). A signature that does not verify is a hard stop; without a key, packs load unsigned in dev only. `gdpr`, `dora`, `nis2` load; `hipaa` and `hds` are hooks only and are refused. Agents only read packs (red line 9).
-- `adel/packs/gdpr.json`: a **test pack** (`2026.12.0-test`) until Sagin delivers the clause ids and the signing key. No dora or nis2 content yet.
-- `adel/detect/detect.ai.ts`: the detectors (`detect_run`), no model. Card (Luhn), IBAN (mod 97), email, phone (Moroccan and international), Moroccan CIN, and health and payment words in French, English and Arabic (with Darija). Word lists run on phrases of their own language. Each hit has the span_id, the detector id, offsets and a masked preview: the value never leaves the file.
-- `adel/flag/flag.ai.ts`: from hits to flags. One draft per detector and phrase, with the pack's candidate clauses. The clause check drops a flag whose `clause_id` is not in the loaded pack version or not a candidate for the hit. The flag is always built by code: `certification: false`, fixed statement, the clause's severity, evidence limited to this meeting's phrases, and a note that never repeats the value. `adel_flag_by_rules` builds the same flag without the model, so Adel keeps flagging when Qwen3 is down.
-- `constant/types.ts`: the pack, Explainer and flag schemas.
-- Tests (`bun test agents/adel`): 20 labelled clear phrases (card, IBAN, ID: 100%), 20 context phrases (contact, health, payment words: 100%), 20 ordinary business phrases (no flag), the signature checks and the clause check.
+- `adel/pack/pack.ai.ts`: the pack loader. One JSON file per pack (`<name>.json`) with its Ed25519 signature next to it (`<name>.json.sig`, base64, over the file's exact bytes). Folder: `ADEL_PACKS_DIR` (the read-only `/packs` volume in production), else `adel/packs/`. Public key: `ADEL_PACK_PUBLIC_KEY` (PEM or base64 DER). A signature that does not verify is a hard stop; without a key, packs load unsigned in dev only. `adel_pack_selection` loads the packs named in `ADEL_PACKS` (comma-separated, default `gdpr`) and the tenant overlay named in `ADEL_PACK_OVERLAY` (`custom.<tenant>.json`, signed like the rest). Clause ids must be unique across the loaded packs. `hipaa` and `hds` are hooks only and are refused. Agents only read packs (red line 9).
+- `adel/packs/`: `gdpr.json`, `dora.json`, `nis2.json`, all **drafts** (`2026.12.0-draft`, real article numbers) until Sagin approves the clause content and signs them.
+- `adel/detect/detect.ai.ts`: the detectors, no model. Card (Luhn), IBAN (mod 97), email, phone, Moroccan CIN, secrets (password said with its value, API keys, private keys), and health, payment, security-incident and ICT-disruption words in French, English and Arabic (with Darija). Word lists run on phrases of their own language. Each hit has a masked preview: the value never leaves the file.
+- `adel/flag/flag.ai.ts`: from hits to flags. One draft per detector and phrase, with the candidate clauses of every loaded pack. The clause check drops a flag whose `clause_id` is not in a loaded pack version or not a candidate for the hit. The flag is always built by code: `certification: false`, fixed statement, the clause's severity, evidence limited to this meeting's phrases, a note that never repeats the value. `adel_flag_by_rules` builds the same flag without the model.
+- `adel/explainer/`: the Explainer (profile `adel_explainer`, Qwen3, temperature 0, 200 tokens, 10 s). It reads the candidate clauses through the Tool Broker (`tools/adel_tool/policy.tool.ts`, `policy_list_clauses`, audited), gets the phrase **masked**, and must answer in the flag schema.
+- `adel/adel.run.ai.ts`: one room's new phrases: detect, then the Explainer (or the rules if the model is off or fails), the clause check, then the `adel_flag` row, its audit row (ids only) and an `ai_usage` row for a model call. A dropped flag writes `adel.flag.dropped`. A phrase and detector is flagged once.
+- `adel/adel-loop.ai.ts`: consumer group `adel` on each room stream, in the agents service (`src/agents.ts`). Sends each flag on `mawiid.adel.v1` to the active host and moderators only. First time it sees a room: audit `adel.pack.loaded` (or `adel.pack.refused` with the reason, and no flags).
+- `adel/index.ts`: exports the loop; `agent_adel` (watch workflow) runs the detectors and rules only, no model, nothing saved. **Omar's placeholder was replaced.**
+- `GET /adel/flag?room_uid=` (`src/module/tenant/adel/`): the meeting's flags, host and active moderators only.
+- Table `adel_flag` (tenant migration `20261210120000_add_adel_flag`). Contract: `room_topic.adel`, `type_room_event_adel_flag` in `packages/contracts/src/room.ts`.
+- Tests (`bun test agents/adel`): labelled phrases (clear, context, security; 25 ordinary phrases with no flag), signatures, pack selection, clause check, and the full run against a fake Qwen3 server (masking, dropped flag, rules fallback, dedupe, loop, delivery, endpoint roles).
 
-Not done yet: the Explainer (prompt, agent, `policy_list_clauses` tool), the `adel_flag` table, the `mawiid.adel.v1` topic to host and moderators, the Adel loop in the agents service, `GET /adel/flag`, the pack selection per tenant, and the frontend panel. `adel/index.ts` is still Omar's placeholder.
+Not done: the frontend panel, the tenant-admin pack setting (env vars for now), Sagin's approved and signed packs.
+
+### Testing Adel with Qwen3
+
+From `apps/backend`, with `LOCAL_LLM_BASE_URL` (with `http://`), `LOCAL_LLM_MODEL` and `LOCAL_LLM_BASE_API_KEY` in the root `.env`, and `ENV=dev` (the draft packs are unsigned):
+
+1. `bun run llm:check`: Qwen3 answers.
+2. `ENV=dev ADEL_PACKS=gdpr,dora,nis2 bun run adel:check`: 12 sample phrases (fr, en, Darija, one prompt injection, one with no hit) through the real pipeline on a throwaway local vault. Each flag shows its clause, severity, `by model` or `by rules (model: <why>)`, and the note. Expected: every hit flagged `by model`, no value in any note, the last phrase `no flag`. `bun run adel:check "<your phrase>"` tries one phrase; `--rules` runs without the model.
+3. In a real meeting: start the agents service; speak a card number or "we had a ransomware attack"; the host gets `mawiid.adel.v1`, and `GET /adel/flag?room_uid=` lists the flag.
 
 ## Missing
 
-- Adel and Azimuth: prompt, tools and output schema in each placeholder.
+- Azimuth: prompt, tools and output schema in its placeholder.
 - Calling `ai_watch_workflow` for each finished transcript span (from the transcript save or the room stream).
 
 ## How to test

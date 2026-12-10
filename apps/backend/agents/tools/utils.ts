@@ -3,6 +3,7 @@ import { ai_broker } from '@ai/broker.ai'
 import { ai_profile, type type_ai_profile } from '@ai/profile.ai'
 import { ai_audit_append } from '@ai/audit.ai'
 import type { anis_meeting_scope } from '@module/tenant/anis/anis-meeting.service'
+import type { type_adel_pack } from '@agents/constant/types'
 
 // What a tool knows about its call. It comes from the platform (the agent run), never from the
 // model's arguments (guideline §7, "Context").
@@ -10,6 +11,8 @@ export type ai_tool_context = {
   profile: type_ai_profile
   user_id: number | null
   scope: anis_meeting_scope
+  // Adel only: the packs this install loaded (policy_list_clauses reads them).
+  adel_packs?: readonly type_adel_pack[]
 }
 
 export function ai_tool_context_map(context: ai_tool_context) {

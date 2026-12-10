@@ -53,6 +53,30 @@ const context: labelled[] = [
   { text: 'عطيني الرمز السري ديال الحساب', language: 'ar-MA', expect: 'payment_terms_ar' },
 ]
 
+// DORA, NIS2 and the GDPR breach clause: secrets, security incidents and ICT outages.
+const security: labelled[] = [
+  { text: 'The admin password is Rabat2026! for now', language: 'en-US', expect: 'secret' },
+  { text: 'Le mot de passe est azerty123 sur le serveur', language: 'fr-FR', expect: 'secret' },
+  { text: "le mot de passe c'est Mawiid@24", language: 'fr-FR', expect: 'secret' },
+  { text: 'كلمة السر هي ab12cd34', language: 'ar-SA', expect: 'secret' },
+  { text: 'the API key: sk-live_51HxYZabcdefghijklmnop', language: 'en-US', expect: 'secret' },
+  { text: 'Our access key AKIAIOSFODNN7EXAMPLE is in the doc', language: 'en-US', expect: 'secret' },
+  { text: 'We had a ransomware attack on the file server last night', language: 'en-US', expect: 'security_incident_en' },
+  { text: 'There was a data breach in the CRM', language: 'en-US', expect: 'security_incident_en' },
+  { text: 'Two accounts were hacked this morning', language: 'en-US', expect: 'security_incident_en' },
+  { text: 'On a subi une cyberattaque vendredi', language: 'fr-FR', expect: 'security_incident_fr' },
+  { text: 'Il y a eu une fuite de données clients', language: 'fr-FR', expect: 'security_incident_fr' },
+  { text: 'تم اختراق الخادم ديالنا البارح', language: 'ar-MA', expect: 'security_incident_ar' },
+  { text: 'كان عندنا تسريب البيانات ديال الكليان', language: 'ar-MA', expect: 'security_incident_ar' },
+  { text: 'The payment system outage lasted four hours', language: 'en-US', expect: 'ict_disruption_en' },
+  { text: 'We need the disaster recovery plan tested', language: 'en-US', expect: 'ict_disruption_en' },
+  { text: 'La panne informatique a bloqué les agences', language: 'fr-FR', expect: 'ict_disruption_fr' },
+  { text: "Le service indisponible depuis ce matin, c'est le prestataire", language: 'fr-FR', expect: 'ict_disruption_fr' },
+  { text: 'السيستيم طايح من الصباح', language: 'ar-MA', expect: 'ict_disruption_ar' },
+  { text: 'كان انقطاع الخدمة ساعتين', language: 'ar-SA', expect: 'ict_disruption_ar' },
+  { text: 'Le mot de passe du wifi est Invite_2025', language: 'fr-FR', expect: 'secret' },
+]
+
 const ordinary: adel_span[] = [
   { span_id: 'n1', text: 'The budget is 1 250 000 dirhams for Q3 2025', language: 'en-US' },
   { span_id: 'n2', text: 'Section 4.2 of the contract covers the delivery', language: 'en-US' },
@@ -74,6 +98,11 @@ const ordinary: adel_span[] = [
   { span_id: 'n18', text: 'The server ID is SRV 12', language: 'en-US' },
   { span_id: 'n19', text: 'شحال كاين ديال الكليان فهاد الشهر', language: 'ar-MA' },
   { span_id: 'n20', text: 'Nous visons 15000 utilisateurs en 2026', language: 'fr-FR' },
+  { span_id: 'n21', text: 'Reset your password before Monday', language: 'en-US' },
+  { span_id: 'n22', text: 'The password is shared through the vault', language: 'en-US' },
+  { span_id: 'n23', text: 'That is a breach of contract by the supplier', language: 'en-US' },
+  { span_id: 'n24', text: 'Le jeton de présence est distribué à l’entrée', language: 'fr-FR' },
+  { span_id: 'n25', text: 'We pinned the token version in the build', language: 'en-US' },
 ]
 
 function found(set: labelled[]) {
@@ -107,6 +136,12 @@ describe('adel_detect_run on labelled phrases', () => {
     expect(missed).toEqual([])
   })
 
+  test('security: secrets, incidents and ICT outages at least 80%', () => {
+    const missed = security.filter((entry) => !found(security).includes(entry)).map((entry) => entry.text)
+    expect(found(security).length / security.length).toBeGreaterThanOrEqual(0.8)
+    expect(missed).toEqual([])
+  })
+
   test('ordinary business phrases raise nothing', () => {
     expect(adel_detect_run(ordinary).map((hit) => `${hit.span_id} ${hit.detector_id}`)).toEqual([])
   })
@@ -128,6 +163,13 @@ describe('adel_detect_run', () => {
     const text = 'Send it to DE89 3704 0044 0532 0130 00 please'
     const [hit] = adel_detect_run([{ span_id: 'a', text }], ['iban'])
     expect(text.slice(hit!.start, hit!.end)).toBe('DE89 3704 0044 0532 0130 00')
+  })
+
+  test('a secret is masked, and its offsets point at the value only', () => {
+    const text = 'The admin password is Rabat2026! for now'
+    const [hit] = adel_detect_run([{ span_id: 'a', text, language: 'en-US' }], ['secret'])
+    expect(hit!.preview).toBe('[secret]')
+    expect(text.slice(hit!.start, hit!.end)).toBe('Rabat2026')
   })
 
   test('a card number is not also a phone number', () => {

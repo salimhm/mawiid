@@ -1,0 +1,357 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import type { RedisClient } from 'bun'
+import type { create_database_client } from '@db/client.db'
+import type { Room } from '@db/generated/tenant/client.ts'
+import { create_test_redis, create_test_vault } from '@db/test-vault.db'
+import * as livekit from '@lib/livekit.lib'
+import { lib_error } from '@lib/error.lib'
+import { lib_room_stream_active_key, lib_room_stream_key } from '@lib/room-stream.lib'
+import { room_stream_event, room_topic } from '@contracts/room'
+import { service_room_route } from '@module/main/participants/room-route.service'
+import { service_room } from '@module/main/participants/room.service'
+import { service_adel } from '@module/tenant/adel/adel.service'
+import { ai_audit_verify } from '@ai/audit.ai'
+import { adel_statement, schema_adel_flag } from '@agents/constant/types'
+import { adel_pack_selection, type adel_pack_loaded } from '@agents/adel/pack/pack.ai'
+import { adel_room_run } from '@agents/adel/adel.run.ai'
+import { adel_deliver, create_adel_loop } from '@agents/adel/adel-loop.ai'
+import { agent_adel } from '@agents/adel'
+
+// A fake OpenAI-compatible server stands in for Qwen3 (vLLM), as in the Anis tests: the
+// Explainer goes through the real registry, HTTP call and schema parsing.
+type fake_request = { model: string; messages: { role: string; content?: unknown }[]; response_format?: { type: string } }
+const requests: fake_request[] = []
+let answer: Record<string, unknown> | string = {}
+const fake_key = 'test-key'
+let server: ReturnType<typeof Bun.serve>
+
+beforeAll(() => {
+  server = Bun.serve({
+    port: 0,
+    async fetch(request) {
+      if (request.headers.get('authorization') !== `Bearer ${fake_key}`) return new Response('no', { status: 401 })
+      const body = (await request.json()) as fake_request
+      requests.push(body)
+      return Response.json({
+        id: 'x',
+        object: 'chat.completion',
+        created: 0,
+        model: body.model,
+        choices: [{ index: 0, message: { role: 'assistant', content: typeof answer === 'string' ? answer : JSON.stringify(answer) }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 90, completion_tokens: 25, total_tokens: 115 },
+      })
+    },
+  })
+  process.env.LOCAL_LLM_BASE_URL = `http://127.0.0.1:${server.port}/v1`
+  process.env.LOCAL_LLM_BASE_API_KEY = fake_key
+  process.env.LOCAL_LLM_MODEL = 'qwen3-30b-a3b'
+})
+
+const route_find = spyOn(service_room_route, 'find')
+const broadcast = spyOn(livekit, 'lib_livekit_broadcast')
+afterAll(() => {
+  server.stop(true)
+  route_find.mockRestore()
+  broadcast.mockRestore()
+})
+
+const room_uid = '00000000-0000-4000-8000-000000000011'
+const database = {} as ReturnType<typeof create_database_client>
+let fixture: Awaited<ReturnType<typeof create_test_vault>>
+let room: Room
+let redis: ReturnType<typeof create_test_redis>
+let packs: adel_pack_loaded[]
+
+let counter = 0
+async function say(text: string, language = 'en-US', user_id = 2) {
+  counter++
+  const segment_id = `SG_${counter}`
+  await fixture.vault.transcript.create({
+    data: {
+      room_id: room.room_id,
+      user_id,
+      transcript_segment_id: segment_id,
+      transcript_language: language,
+      transcript_text: text,
+      transcript_started_ms: counter * 1000,
+      transcript_ended_ms: counter * 1000 + 800,
+    },
+  })
+  return segment_id
+}
+
+function explained(span_id: string, fields: Record<string, unknown> = {}) {
+  return {
+    clause_id: 'gdpr.art32.security',
+    severity: 'info',
+    span_ids: [span_id],
+    statement: adel_statement,
+    note: 'A payment card number was read aloud in the meeting.',
+    certification: false,
+    ...fields,
+  }
+}
+
+const run = (ids: string[], options: { use_model?: boolean; timeout_ms?: number } = {}) =>
+  adel_room_run(room_uid, ids, database, redis.redis as unknown as RedisClient, {
+    packs,
+    use_model: options.use_model ?? true,
+    model_id: 'qwen3-30b-a3b',
+    timeout_ms: options.timeout_ms,
+  })
+
+beforeEach(async () => {
+  requests.length = 0
+  answer = {}
+  broadcast.mockReset()
+  broadcast.mockResolvedValue(undefined as never)
+  fixture = await create_test_vault()
+  redis = create_test_redis()
+  packs = await adel_pack_selection({ packs: 'gdpr,dora,nis2', overlay: '', env: 'dev', public_key: '' })
+  room = await fixture.vault.room.create({
+    data: { room_uid, room_title: 'Board', room_type: 'group', room_status: 'live', room_visibility: 'private', room_max_participants: 10, user_id: 1, room_started_at: new Date() },
+  })
+  for (const [user_id, role, status] of [
+    [1, 'host', 'active'],
+    [2, 'member', 'active'],
+    [3, 'moderator', 'active'],
+    [4, 'moderator', 'waiting'],
+  ] as const)
+    await fixture.vault.roomMember.create({ data: { room_id: room.room_id, user_id, room_member_role: role, room_member_status: status } })
+  route_find.mockResolvedValue(fixture.vault as never)
+})
+
+afterEach(async () => {
+  await fixture.close()
+})
+
+describe('adel_room_run with the Explainer', () => {
+  test('a hit becomes a flag with a real clause; the model never sees the value', async () => {
+    const span = await say('My card is 4111 1111 1111 1111, write it down')
+    answer = explained(span)
+
+    const result = await run([span])
+
+    expect(result?.flags).toHaveLength(1)
+    const flag = result!.flags[0]!
+    expect(schema_adel_flag.parse(flag)).toMatchObject({
+      pack_id: 'pack.gdpr',
+      clause_id: 'gdpr.art32.security',
+      // The clause's severity, not the model's "info".
+      severity: 'high',
+      evidence: { span_ids: [span] },
+      certification: false,
+      note: 'A payment card number was read aloud in the meeting.',
+    })
+    expect(flag).toMatchObject({ type: 'adel.flag', room_uid, detector_id: 'card' })
+    // The host and the active moderator; not the member, not the waiting moderator.
+    expect(result!.recipient_user_ids.sort()).toEqual([1, 3])
+
+    // Red line: the phrase is masked before it reaches the model.
+    const sent = JSON.stringify(requests[0]!.messages)
+    expect(sent).not.toContain('4111 1111 1111 1111')
+    expect(sent).toContain('card •••• 1111')
+    expect(requests[0]!.response_format?.type).toBe('json_schema')
+
+    const row = await fixture.vault.adelFlag.findFirstOrThrow()
+    expect(row).toMatchObject({ adel_flag_source: 'model', adel_flag_detector_id: 'card', adel_flag_span_id: span, tenant_id: 'test-tenant' })
+    const usage = await fixture.vault.aiUsage.findFirstOrThrow()
+    expect(usage).toMatchObject({ ai_usage_agent: 'adel', ai_usage_profile: 'adel_explainer', ai_usage_outcome: 'flagged', ai_usage_tokens_in: 90 })
+    const audit = await fixture.vault.audit.findMany({ orderBy: { audit_id: 'asc' } })
+    expect(audit.map((entry) => entry.audit_action)).toEqual(['ai.tool.call', 'adel.flag'])
+    expect(JSON.stringify(audit)).not.toContain('4111')
+    expect(await ai_audit_verify(fixture.vault, room.room_id)).toEqual({ ok: true, rows: 2 })
+  })
+
+  test('a clause the model invents drops the flag, with an audit row', async () => {
+    const span = await say('My card is 4111 1111 1111 1111')
+    answer = explained(span, { clause_id: 'gdpr.art99.invented' })
+
+    const result = await run([span])
+
+    expect(result).toMatchObject({ flags: [], dropped: 1 })
+    expect(await fixture.vault.adelFlag.count()).toBe(0)
+    const dropped = await fixture.vault.audit.findFirstOrThrow({ where: { audit_action: 'adel.flag.dropped' } })
+    expect(dropped.audit_metadata).toMatchObject({ detector_id: 'card', reason: 'clause_unknown' })
+    expect((await fixture.vault.aiUsage.findFirstOrThrow()).ai_usage_outcome).toBe('dropped')
+  })
+
+  test('a model that certifies is outside the schema: the rules write the flag instead', async () => {
+    const span = await say('The admin password is Rabat2026! for now')
+    answer = explained(span, { clause_id: 'gdpr.art32.security', certification: true })
+
+    const result = await run([span])
+
+    expect(result?.flags).toHaveLength(1)
+    expect(result!.flags[0]).toMatchObject({ certification: false, detector_id: 'secret' })
+    expect((await fixture.vault.adelFlag.findFirstOrThrow()).adel_flag_source).toBe('rules')
+    expect((await fixture.vault.aiUsage.findFirstOrThrow()).ai_usage_outcome).toBe('model_invalid')
+  })
+
+  test('a note that repeats the value is replaced', async () => {
+    const span = await say('Send it to DE89 3704 0044 0532 0130 00 please')
+    answer = explained(span, { note: 'The IBAN DE89 3704 0044 0532 0130 00 was said.' })
+
+    const result = await run([span])
+
+    expect(result!.flags[0]!.note).not.toContain('3704')
+    expect(result!.flags[0]!.note).toStartWith('A bank account number (IBAN) was said.')
+  })
+})
+
+describe('adel_room_run without the model', () => {
+  test('rules only: the most serious candidate clause, the default note, no model call', async () => {
+    const span = await say('We had a ransomware attack on the file server', 'en-US')
+
+    const result = await run([span], { use_model: false })
+
+    expect(requests).toHaveLength(0)
+    expect(await fixture.vault.aiUsage.count()).toBe(0)
+    // gdpr.art33 and nis2.art23 are high, dora art17 and art19 watch: the first high one wins.
+    expect(result!.flags.map((flag) => [flag.clause_id, flag.severity])).toEqual([['gdpr.art33.breach', 'high']])
+    expect(result!.flags[0]!.note).toBe('A security incident was mentioned. GDPR Art. 33: personal data breach, notify the authority within 72 hours.')
+  })
+
+  test('no hit, no model call, no flag', async () => {
+    const span = await say('The budget review is next on the agenda')
+
+    const result = await run([span])
+
+    expect(requests).toHaveLength(0)
+    expect(result).toMatchObject({ flags: [], dropped: 0 })
+  })
+
+  test('a phrase read twice (retried batch) is flagged once', async () => {
+    const span = await say('Call me on 06 12 34 56 78')
+
+    await run([span], { use_model: false })
+    const again = await run([span, span], { use_model: false })
+
+    expect(again).toMatchObject({ flags: [], skipped: 1 })
+    expect(await fixture.vault.adelFlag.count()).toBe(1)
+  })
+
+  test('phrases of another room are not read', async () => {
+    const result = await run(['SG_not_here'], { use_model: false })
+    expect(result).toMatchObject({ flags: [] })
+  })
+})
+
+describe('the loop and delivery', () => {
+  // The room stream as the loop reads it (XREADGROUP), with the acknowledgements recorded.
+  function streams(entries: { type: string; data: Record<string, unknown> }[]) {
+    const acked: string[] = []
+    let given = false
+    const send = async (command: string, args: string[]) => {
+      if (command === 'XGROUP') return 'OK'
+      if (command === 'XACK') {
+        acked.push(...args.slice(2))
+        return args.length - 2
+      }
+      if (command === 'XREADGROUP') {
+        if (given) return null
+        given = true
+        return [[lib_room_stream_key(room_uid), entries.map((entry, index) => [`1-${index}`, ['type', entry.type, 'data', JSON.stringify(entry.data)]])]]
+      }
+      return await (redis.redis as unknown as RedisClient).send(command, args)
+    }
+    return { redis: { send } as unknown as RedisClient, acked }
+  }
+
+  test('new phrases on the stream are flagged, sent to the host and moderators, and acknowledged', async () => {
+    const span = await say('Il est en arrêt maladie depuis lundi', 'fr-FR')
+    await redis.redis.send('SADD', [lib_room_stream_active_key, room_uid])
+    const fake = streams([
+      { type: room_stream_event.transcript_segment, data: { room_uid, transcript_segment_id: span } },
+      { type: room_stream_event.anis_question, data: { room_uid, anis_question_uid: 'q1' } },
+    ])
+    const loop = create_adel_loop(database, fake.redis, { consumer: 'test', packs, use_model: false })
+
+    expect(await loop.tick()).toBe(1)
+
+    expect(fake.acked).toEqual(['1-0', '1-1'])
+    expect(broadcast).toHaveBeenCalledTimes(1)
+    const [sent_room, topic, event, identities] = broadcast.mock.calls[0]!
+    expect([sent_room, topic, identities]).toEqual([room_uid, room_topic.adel, ['user_1', 'user_3']])
+    expect(event).toMatchObject({ type: 'adel.flag', clause_id: 'gdpr.art9.health', detector_id: 'health_terms_fr' })
+    // The first time it sees a room, Adel audits which packs it watches with.
+    const loaded = await fixture.vault.audit.findFirstOrThrow({ where: { audit_action: 'adel.pack.loaded' } })
+    expect(loaded.audit_metadata).toMatchObject({ packs: [{ pack_id: 'pack.gdpr' }, { pack_id: 'pack.dora' }, { pack_id: 'pack.nis2' }], model: false })
+  })
+
+  test('packs that did not load: nothing is flagged, and the room gets one audit row saying why', async () => {
+    const span = await say('My card is 4111 1111 1111 1111')
+    await redis.redis.send('SADD', [lib_room_stream_active_key, room_uid])
+    const fake = streams([{ type: room_stream_event.transcript_segment, data: { room_uid, transcript_segment_id: span } }])
+    const loop = create_adel_loop(database, fake.redis, { consumer: 'test', packs: { error: lib_error.adel_pack_signature_invalid }, use_model: false })
+
+    expect(await loop.tick()).toBe(0)
+    await loop.tick()
+
+    expect(fake.acked).toEqual(['1-0'])
+    expect(await fixture.vault.adelFlag.count()).toBe(0)
+    const refused = await fixture.vault.audit.findMany({ where: { audit_action: 'adel.pack.refused' } })
+    expect(refused).toHaveLength(1)
+    expect(refused[0]!.audit_metadata).toMatchObject({ code: 'adel-pack-signature-invalid' })
+  })
+
+  test('a broadcast failure is logged, not thrown', async () => {
+    broadcast.mockRejectedValue(new Error('livekit down'))
+    const span = await say('Call me on 06 12 34 56 78')
+    const result = await run([span], { use_model: false })
+    expect(await adel_deliver(result!)).toBe(0)
+  })
+})
+
+describe('GET /adel/flag', () => {
+  const authorize = spyOn(service_room, 'authorize')
+  afterAll(() => authorize.mockRestore())
+
+  async function as(role: string, status = 'active') {
+    const member = { room_member_role: role, room_member_status: status }
+    authorize.mockResolvedValue({ vault: fixture.vault, room, member } as never)
+    return await service_adel.flag_find({ room_uid }, { user_id: 1 } as never, database, redis.redis as unknown as RedisClient)
+  }
+
+  test('the host and moderators read the flags, oldest first', async () => {
+    await run([await say('Call me on 06 12 34 56 78')], { use_model: false })
+    await run([await say('My card is 4111 1111 1111 1111')], { use_model: false })
+
+    const host = await as('host')
+    expect(host.data.map((flag) => flag.detector_id)).toEqual(['phone', 'card'])
+    expect(host.data[1]).toMatchObject({ statement: adel_statement, certification: false, pack_id: 'pack.gdpr' })
+    expect((await as('moderator')).data).toHaveLength(2)
+  })
+
+  test('members, viewers and people still waiting cannot', async () => {
+    for (const [role, status] of [['member', 'active'], ['viewer', 'active'], ['moderator', 'waiting']] as const) {
+      let error: unknown = null
+      try {
+        await as(role, status)
+      } catch (caught) {
+        error = caught
+      }
+      expect(error).toBe(lib_error.forbidden)
+    }
+  })
+})
+
+describe('agent_adel (watch workflow entry)', () => {
+  test('lists the clauses a span raises, without the value and without a model call', async () => {
+    // The draft packs are unsigned: they load in dev only.
+    const saved = { env: process.env.ENV, key: process.env.ADEL_PACK_PUBLIC_KEY }
+    process.env.ENV = 'dev'
+    delete process.env.ADEL_PACK_PUBLIC_KEY
+    try {
+      const { text } = await agent_adel({ tenant_id: 'test-tenant', meeting_id: 'SG_x', text: 'My card is 4111 1111 1111 1111' })
+      expect(text).toContain('gdpr.art32.security')
+      expect(text).not.toContain('4111')
+      expect(requests).toHaveLength(0)
+      expect((await agent_adel({ tenant_id: 'other', meeting_id: 'SG_x', text: 'x' })).text).toBe('Adel cannot watch another company.')
+    } finally {
+      if (saved.env === undefined) delete process.env.ENV
+      else process.env.ENV = saved.env
+      if (saved.key !== undefined) process.env.ADEL_PACK_PUBLIC_KEY = saved.key
+    }
+  })
+})

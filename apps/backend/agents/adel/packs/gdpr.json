@@ -1,29 +1,35 @@
 {
   "pack_id": "pack.gdpr",
-  "pack_version": "2026.12.0-test",
+  "pack_version": "2026.12.0-draft",
   "forbids_sentiment": true,
   "clauses": [
     {
       "clause_id": "gdpr.art9.health",
-      "title": "Special category data: health",
+      "title": "GDPR Art. 9: special category data (health)",
       "detectors": ["health_terms_fr", "health_terms_en", "health_terms_ar"],
       "severity": "watch"
     },
     {
       "clause_id": "gdpr.art87.national_id",
-      "title": "National identification number",
+      "title": "GDPR Art. 87: national identification number",
       "detectors": ["ma_cin"],
       "severity": "watch"
     },
     {
-      "clause_id": "gdpr.art32.financial",
-      "title": "Security of processing: payment and bank identifiers",
-      "detectors": ["card", "iban", "payment_terms_fr", "payment_terms_en", "payment_terms_ar"],
+      "clause_id": "gdpr.art32.security",
+      "title": "GDPR Art. 32: security of processing (payment identifiers, credentials)",
+      "detectors": ["card", "iban", "secret", "payment_terms_fr", "payment_terms_en", "payment_terms_ar"],
       "severity": "high"
     },
     {
-      "clause_id": "gdpr.art4.contact",
-      "title": "Personal data: contact details",
+      "clause_id": "gdpr.art33.breach",
+      "title": "GDPR Art. 33: personal data breach, notify the authority within 72 hours",
+      "detectors": ["security_incident_fr", "security_incident_en", "security_incident_ar"],
+      "severity": "high"
+    },
+    {
+      "clause_id": "gdpr.art5.minimisation",
+      "title": "GDPR Art. 5(1)(c): data minimisation (contact details shared in the meeting)",
       "detectors": ["email", "phone"],
       "severity": "info"
     }

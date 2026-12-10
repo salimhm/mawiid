@@ -9,6 +9,8 @@ export const room_topic = {
   caption_status: 'mawiid.captions.status.v1',
   // Anis (AI agents guideline §8.5): sent by the agents service, to the host only.
   anis: 'mawiid.anis.v1',
+  // Adel (AI agents guideline §8.5): flags, sent by the agents service to the host and moderators.
+  adel: 'mawiid.adel.v1',
 } as const
 
 export const room_attribute = {
@@ -209,3 +211,29 @@ export type type_room_event_anis =
   | type_room_event_anis_items
   | type_room_event_anis_answer
   | type_room_event_anis_recap
+
+// mawiid.adel.v1. Adel flags; he never certifies (architecture red line 4): the statement is
+// fixed and certification is always false. Every flag cites a clause_id of a loaded pack
+// version, and its evidence is phrases of this meeting (span_id = transcript_segment_id). The
+// note never repeats the sensitive value.
+export type type_adel_flag_shape = {
+  flag_id: string
+  pack_id: string
+  pack_version: string
+  clause_id: string
+  severity: 'info' | 'watch' | 'high'
+  evidence: { span_ids: string[] }
+  statement: 'this pack flags this clause'
+  note: string
+  certification: false
+}
+
+export type type_room_event_adel_flag = {
+  type: 'adel.flag'
+  room_uid: string
+  // Which detector hit, for the panel's icon: card, iban, secret, health_terms_fr...
+  detector_id: string
+  created_at: string
+} & type_adel_flag_shape
+
+export type type_room_event_adel = type_room_event_adel_flag

@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { lib_error } from '@lib/error.lib'
-import { adel_pack_clauses, adel_pack_load, adel_packs_dir } from '@agents/adel/pack/pack.ai'
+import { adel_overlay_load, adel_pack_clauses, adel_pack_load, adel_pack_selection, adel_packs_dir } from '@agents/adel/pack/pack.ai'
 
 const { publicKey, privateKey } = generateKeyPairSync('ed25519')
 const public_pem = publicKey.export({ type: 'spki', format: 'pem' }).toString()
@@ -82,12 +82,56 @@ describe('adel_pack_load', () => {
   })
 })
 
+describe('adel_pack_selection', () => {
+  test('the shipped draft packs load together, with clause ids unique across them', async () => {
+    const packs = await adel_pack_selection({ packs: 'gdpr, dora,nis2', overlay: '', env: 'dev', public_key: '' })
+    expect(packs.map((pack) => pack.pack_id)).toEqual(['pack.gdpr', 'pack.dora', 'pack.nis2'])
+    for (const pack of packs) expect(pack.pack_version).toEndWith('-draft')
+  })
+
+  test('gdpr alone by default, and an unknown or hook pack stops the selection', async () => {
+    const saved = process.env.ADEL_PACKS
+    delete process.env.ADEL_PACKS
+    try {
+      expect((await adel_pack_selection({ overlay: '', env: 'dev', public_key: '' })).map((pack) => pack.name)).toEqual(['gdpr'])
+    } finally {
+      if (saved !== undefined) process.env.ADEL_PACKS = saved
+    }
+    expect(await thrown(() => adel_pack_selection({ packs: 'gdpr,hipaa', overlay: '', env: 'dev', public_key: '' }))).toBe(lib_error.adel_pack_not_available)
+    expect(await thrown(() => adel_pack_selection({ packs: 'gdpr,sox', overlay: '', env: 'dev', public_key: '' }))).toBe(lib_error.adel_pack_unknown)
+  })
+
+  test('a signed client overlay loads next to the templates; a clause id clash stops the selection', async () => {
+    const dir = await pack_folder()
+    const overlay = (clause_id: string) =>
+      JSON.stringify({
+        pack_id: 'pack.custom.acme',
+        pack_version: '1',
+        forbids_sentiment: true,
+        clauses: [{ clause_id, title: 'Acme: no client names', detectors: ['email'], severity: 'watch' }],
+      })
+    const write = async (body: string) => {
+      await writeFile(join(dir, 'custom.acme.json'), body)
+      await writeFile(join(dir, 'custom.acme.json.sig'), sign(null, Buffer.from(body), privateKey).toString('base64'))
+    }
+    await write(overlay('acme.client_names'))
+    const packs = await adel_pack_selection({ dir, packs: 'gdpr', overlay: 'acme', public_key: public_pem })
+    expect(packs.map((pack) => [pack.pack_id, pack.signature])).toEqual([
+      ['pack.gdpr', 'verified'],
+      ['pack.custom.acme', 'verified'],
+    ])
+    await write(overlay('gdpr.art9.health'))
+    expect(await thrown(() => adel_pack_selection({ dir, packs: 'gdpr', overlay: 'acme', public_key: public_pem }))).toBe(lib_error.adel_pack_invalid)
+    expect(await thrown(() => adel_overlay_load('../acme', { dir, public_key: public_pem }))).toBe(lib_error.adel_pack_unknown)
+  })
+})
+
 describe('adel_pack_clauses', () => {
   test('returns the clauses that name one of the detectors', async () => {
     const pack = await adel_pack_load('gdpr', { env: 'dev', public_key: '' })
-    expect(adel_pack_clauses(pack, ['card']).map((clause) => clause.clause_id)).toEqual(['gdpr.art32.financial'])
-    expect(adel_pack_clauses(pack, ['email', 'health_terms_ar']).map((clause) => clause.clause_id).sort()).toEqual([
-      'gdpr.art4.contact',
+    expect(adel_pack_clauses([pack], ['card'])).toMatchObject([{ clause_id: 'gdpr.art32.security', pack_id: 'pack.gdpr', pack_version: pack.pack_version }])
+    expect(adel_pack_clauses([pack], ['email', 'health_terms_ar']).map((clause) => clause.clause_id).sort()).toEqual([
+      'gdpr.art5.minimisation',
       'gdpr.art9.health',
     ])
   })

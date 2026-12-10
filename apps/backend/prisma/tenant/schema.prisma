@@ -61,6 +61,7 @@ model Room {
   ai_usages                AiUsage[]
   recap_draft              RecapDraft?
   action_proposals         ActionProposal[]
+  adel_flags               AdelFlag[]
 
   @@unique([room_uid], map: "room_uid_idx")
   @@index([room_status], map: "room_status_idx")
@@ -308,4 +309,32 @@ model ActionProposal {
   @@unique([recap_draft_id, action_proposal_key], map: "action_proposal_draft_key_idx")
   @@index([room_id], map: "action_proposal_room_id_idx")
   @@map("action_proposal")
+}
+
+// Adel's flags (guideline §6.2, §8.3). One per detector and phrase: the unique index makes a
+// retried transcript batch a no-op. The flag shape's fixed parts (statement, certification
+// false) are not stored: they cannot vary. No sensitive value is stored, only the clause and ids.
+model AdelFlag {
+  adel_flag_id           Int      @id @default(autoincrement())
+  adel_flag_uid          String   @unique(map: "adel_flag_uid_idx")
+  room_id                Int
+  tenant_id              String   @default("")
+  agent                  String   @default("adel")
+  adel_flag_pack_id      String
+  adel_flag_pack_version String
+  adel_flag_clause_id    String
+  adel_flag_severity     String
+  adel_flag_detector_id  String
+  adel_flag_span_id      String
+  adel_flag_span_ids     Json
+  adel_flag_note         String
+  // model: written by the Explainer and kept by the clause check. rules: the model was busy,
+  // down or off, so code wrote the default note.
+  adel_flag_source       String
+  created_at             DateTime @default(now())
+  room                   Room     @relation(fields: [room_id], references: [room_id])
+
+  @@unique([room_id, adel_flag_span_id, adel_flag_detector_id], map: "adel_flag_room_id_span_detector_idx")
+  @@index([room_id], map: "adel_flag_room_id_idx")
+  @@map("adel_flag")
 }

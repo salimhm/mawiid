@@ -137,6 +137,15 @@ export const enum_adel_detector = [
   'payment_terms_fr',
   'payment_terms_en',
   'payment_terms_ar',
+  // A password, API key, private key or access token said aloud.
+  'secret',
+  // Security incidents (NIS2, GDPR breach) and ICT outages and third-party failures (DORA).
+  'security_incident_fr',
+  'security_incident_en',
+  'security_incident_ar',
+  'ict_disruption_fr',
+  'ict_disruption_en',
+  'ict_disruption_ar',
 ] as const
 
 export type type_adel_pack_name = (typeof enum_adel_pack)[number]
@@ -146,7 +155,8 @@ export type type_adel_detector = (typeof enum_adel_detector)[number]
 // A pack file (one JSON file per pack, signed with Ed25519 next to it: <pack>.json.sig).
 export const schema_adel_pack = z
   .object({
-    pack_id: z.string().regex(/^pack\.[a-z0-9_]+$/),
+    // pack.gdpr, pack.dora, pack.nis2, or a client overlay: pack.custom.<tenant>.
+    pack_id: z.string().regex(/^pack\.(?:custom\.)?[a-z0-9_]+$/),
     pack_version: z.string().min(1).max(40),
     forbids_sentiment: z.boolean(),
     clauses: z
