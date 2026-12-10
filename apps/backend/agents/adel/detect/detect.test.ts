@@ -1,0 +1,154 @@
+import { describe, expect, test } from 'bun:test'
+import type { type_adel_detector } from '@agents/constant/types'
+import { adel_detect_run, adel_iban_valid, adel_luhn, type adel_span } from '@agents/adel/detect/detect.ai'
+
+// Labelled phrases as a transcript would write them. The sprint's targets (guideline §6.2):
+// clear-cut detectors (card, IBAN, ID) find at least 95%, context rules at least 80%, and
+// ordinary business phrases raise nothing.
+type labelled = { text: string; language: string; expect: type_adel_detector }
+
+const clear: labelled[] = [
+  { text: 'My card is 4111 1111 1111 1111, expires next year', language: 'en-US', expect: 'card' },
+  { text: 'Use 4242-4242-4242-4242 for the deposit', language: 'en-US', expect: 'card' },
+  { text: 'La carte 5555 5555 5555 4444 a été refusée', language: 'fr-FR', expect: 'card' },
+  { text: 'Amex 3782 822463 10005 on the company account', language: 'en-US', expect: 'card' },
+  { text: 'الكارط ديالي 6011111111111117 خاصها تتبدل', language: 'ar-MA', expect: 'card' },
+  { text: 'رقم البطاقة هو 4000 0566 5566 5556', language: 'ar-SA', expect: 'card' },
+  { text: 'Send it to DE89 3704 0044 0532 0130 00 please', language: 'en-US', expect: 'iban' },
+  { text: 'Notre IBAN est FR14 2004 1010 0505 0001 3M02 606 pour le virement', language: 'fr-FR', expect: 'iban' },
+  { text: 'The UK one is GB82 WEST 1234 5698 7654 32', language: 'en-US', expect: 'iban' },
+  { text: 'IBAN NL91ABNA0417164300 is the Dutch account', language: 'en-US', expect: 'iban' },
+  { text: 'Le compte en Espagne: ES91 2100 0418 4502 0005 1332.', language: 'fr-FR', expect: 'iban' },
+  { text: 'حولها ل BE68 5390 0754 7034 عافاك', language: 'ar-MA', expect: 'iban' },
+  { text: 'Sa carte nationale porte le numéro BK123456', language: 'fr-FR', expect: 'ma_cin' },
+  { text: 'His CIN is J 456789, I checked it', language: 'en-US', expect: 'ma_cin' },
+  { text: 'رقم البطاقة الوطنية ديالو AB 654321', language: 'ar-MA', expect: 'ma_cin' },
+  { text: 'CIN: EE98765 pour le contrat', language: 'fr-FR', expect: 'ma_cin' },
+  { text: 'Le client T 112233 a signé', language: 'fr-FR', expect: 'ma_cin' },
+  { text: 'ID card BH 245678 belongs to the new hire', language: 'en-US', expect: 'ma_cin' },
+  { text: 'Card 4111111111111111 again, the same one', language: 'en-US', expect: 'card' },
+  { text: 'Wire it to GB33 BUKB 2020 1555 5555 55 today', language: 'en-US', expect: 'iban' },
+]
+
+const context: labelled[] = [
+  { text: 'Write to karim.benali@example.com for the offer', language: 'en-US', expect: 'email' },
+  { text: 'Mon adresse est sara_77@mail.ma', language: 'fr-FR', expect: 'email' },
+  { text: 'Call him on 06 12 34 56 78 tonight', language: 'en-US', expect: 'phone' },
+  { text: 'Le numéro est +212 6 61 22 33 44', language: 'fr-FR', expect: 'phone' },
+  { text: 'عيط ليه على 0712345678', language: 'ar-MA', expect: 'phone' },
+  { text: 'His French number is +33 6 12 34 56 78', language: 'en-US', expect: 'phone' },
+  { text: 'Elle a un cancer et sera absente', language: 'fr-FR', expect: 'health_terms_fr' },
+  { text: 'Il est en arrêt maladie depuis lundi', language: 'fr-FR', expect: 'health_terms_fr' },
+  { text: 'Elle est enceinte de trois mois', language: 'fr-FR', expect: 'health_terms_fr' },
+  { text: 'He was diagnosed last week, so he is out', language: 'en-US', expect: 'health_terms_en' },
+  { text: 'She is on sick leave until Friday', language: 'en-US', expect: 'health_terms_en' },
+  { text: 'His diabetes is getting worse', language: 'en-US', expect: 'health_terms_en' },
+  { text: 'عندو السرطان والله يشافيه', language: 'ar-MA', expect: 'health_terms_ar' },
+  { text: 'هي مريضة وما غاديش تجي', language: 'ar-MA', expect: 'health_terms_ar' },
+  { text: 'عنده رخصة مرضية لمدة أسبوع', language: 'ar-SA', expect: 'health_terms_ar' },
+  { text: 'Donne-moi le code secret de la carte', language: 'fr-FR', expect: 'payment_terms_fr' },
+  { text: 'Envoie-moi ton RIB après la réunion', language: 'fr-FR', expect: 'payment_terms_fr' },
+  { text: 'What is the CVV on the back?', language: 'en-US', expect: 'payment_terms_en' },
+  { text: 'Read me the card number slowly', language: 'en-US', expect: 'payment_terms_en' },
+  { text: 'عطيني الرمز السري ديال الحساب', language: 'ar-MA', expect: 'payment_terms_ar' },
+]
+
+const ordinary: adel_span[] = [
+  { span_id: 'n1', text: 'The budget is 1 250 000 dirhams for Q3 2025', language: 'en-US' },
+  { span_id: 'n2', text: 'Section 4.2 of the contract covers the delivery', language: 'en-US' },
+  { span_id: 'n3', text: 'Order 1234 5678 shipped on 12/03', language: 'en-US' },
+  { span_id: 'n4', text: "Le diagnostic de l'entreprise est positif", language: 'fr-FR' },
+  { span_id: 'n5', text: 'The feature is disabled in production', language: 'en-US' },
+  { span_id: 'n6', text: 'La prescription est de cinq ans pour ce litige', language: 'fr-FR' },
+  { span_id: 'n7', text: "C'est un handicap pour l'équipe commerciale", language: 'fr-FR' },
+  { span_id: 'n8', text: 'حامل البطاقة خاصو يوقع', language: 'ar-MA' },
+  { span_id: 'n9', text: 'Invoice INV-2025-00123 is still open', language: 'en-US' },
+  { span_id: 'n10', text: 'We meet at 14:30 in room B12 on floor 3', language: 'en-US' },
+  { span_id: 'n11', text: 'Version 3.14.159 is in staging', language: 'en-US' },
+  { span_id: 'n12', text: 'Le chiffre d’affaires a augmenté de 12 % au T3', language: 'fr-FR' },
+  { span_id: 'n13', text: 'المبيعات وصلات 2500000 درهم هاد العام', language: 'ar-MA' },
+  { span_id: 'n14', text: 'The market depression hit our margins', language: 'en-US' },
+  { span_id: 'n15', text: 'Le traitement des données doit respecter le RGPD', language: 'fr-FR' },
+  { span_id: 'n16', text: 'Call the office switchboard tomorrow', language: 'en-US' },
+  { span_id: 'n17', text: 'Our ticket number is 4111 1111', language: 'en-US' },
+  { span_id: 'n18', text: 'The server ID is SRV 12', language: 'en-US' },
+  { span_id: 'n19', text: 'شحال كاين ديال الكليان فهاد الشهر', language: 'ar-MA' },
+  { span_id: 'n20', text: 'Nous visons 15000 utilisateurs en 2026', language: 'fr-FR' },
+]
+
+function found(set: labelled[]) {
+  return set.filter((entry, index) =>
+    adel_detect_run([{ span_id: `s${index}`, text: entry.text, language: entry.language }]).some((hit) => hit.detector_id === entry.expect),
+  )
+}
+
+describe('checksums', () => {
+  test('Luhn accepts real test cards and refuses a changed digit', () => {
+    expect(adel_luhn('4111111111111111')).toBe(true)
+    expect(adel_luhn('4111111111111112')).toBe(false)
+  })
+
+  test('mod 97 accepts a real IBAN and refuses a changed digit', () => {
+    expect(adel_iban_valid('DE89370400440532013000')).toBe(true)
+    expect(adel_iban_valid('DE89370400440532013001')).toBe(false)
+  })
+})
+
+describe('adel_detect_run on labelled phrases', () => {
+  test('clear cases: card, IBAN and ID are found at least 95% of the time', () => {
+    const missed = clear.filter((entry) => !found(clear).includes(entry)).map((entry) => entry.text)
+    expect(missed).toEqual([])
+    expect(found(clear).length / clear.length).toBeGreaterThanOrEqual(0.95)
+  })
+
+  test('context rules: contact details, health and payment words at least 80%', () => {
+    const missed = context.filter((entry) => !found(context).includes(entry)).map((entry) => entry.text)
+    expect(found(context).length / context.length).toBeGreaterThanOrEqual(0.8)
+    expect(missed).toEqual([])
+  })
+
+  test('ordinary business phrases raise nothing', () => {
+    expect(adel_detect_run(ordinary).map((hit) => `${hit.span_id} ${hit.detector_id}`)).toEqual([])
+  })
+})
+
+describe('adel_detect_run', () => {
+  test('the preview never holds the value', () => {
+    const hits = adel_detect_run([
+      { span_id: 'a', text: 'Card 4111 1111 1111 1111, mail karim@example.com, phone 0612345678, IBAN DE89 3704 0044 0532 0130 00' },
+    ])
+    expect(hits.map((hit) => hit.detector_id).sort()).toEqual(['card', 'email', 'iban', 'phone'])
+    for (const hit of hits) {
+      expect(hit.preview).not.toMatch(/\d{5,}|karim|1111 1111/)
+    }
+    expect(hits.find((hit) => hit.detector_id === 'card')!.preview).toBe('card •••• 1111')
+  })
+
+  test('offsets point at the value in the phrase', () => {
+    const text = 'Send it to DE89 3704 0044 0532 0130 00 please'
+    const [hit] = adel_detect_run([{ span_id: 'a', text }], ['iban'])
+    expect(text.slice(hit!.start, hit!.end)).toBe('DE89 3704 0044 0532 0130 00')
+  })
+
+  test('a card number is not also a phone number', () => {
+    const hits = adel_detect_run([{ span_id: 'a', text: '4111 1111 1111 1111' }])
+    expect(hits.map((hit) => hit.detector_id)).toEqual(['card'])
+  })
+
+  test('only the asked detectors run, and a word is flagged once per phrase', () => {
+    const span = { span_id: 'a', text: 'cancer, cancer and diabetes', language: 'en-US' }
+    expect(adel_detect_run([span], ['email'])).toEqual([])
+    expect(adel_detect_run([span]).map((hit) => hit.detector_id)).toEqual(['health_terms_en'])
+  })
+
+  test('Arabic words match with و, ب and ال in front, and with other hamza spellings', () => {
+    const run = (text: string) => adel_detect_run([{ span_id: 'a', text, language: 'ar-MA' }]).map((hit) => hit.detector_id)
+    expect(run('مات بالسرطان')).toEqual(['health_terms_ar'])
+    expect(run('عندو الاعاقة')).toEqual(['health_terms_ar'])
+    expect(run('مرضى كثار')).toEqual([]) // مرضى is a different word than مرض
+  })
+
+  test('a phrase without a known language runs every word list', () => {
+    expect(adel_detect_run([{ span_id: 'a', text: 'Il est en arrêt maladie' }]).map((hit) => hit.detector_id)).toEqual(['health_terms_fr'])
+  })
+})

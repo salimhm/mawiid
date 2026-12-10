@@ -25,6 +25,19 @@
 
 Shared by all three agents, in `src/ai/`: profiles (`profile.ai.ts`), Tool Broker, Citation Check, audit chain, model slots, room stream, log and metrics. The HTTP API is `src/module/tenant/anis/` (its readme has the details).
 
+## Adel (Abdellah)
+
+Rules first, the model only after a hit (guideline §6.2): no hit, no model call.
+
+- `adel/pack/pack.ai.ts`: the pack loader. One JSON file per pack (`<name>.json`) with its Ed25519 signature next to it (`<name>.json.sig`, base64, over the file's exact bytes). Folder: `ADEL_PACKS_DIR` (the read-only `/packs` volume in production), else `adel/packs/`. Public key: `ADEL_PACK_PUBLIC_KEY` (PEM or base64 DER). A signature that does not verify is a hard stop; without a key, packs load unsigned in dev only. `gdpr`, `dora`, `nis2` load; `hipaa` and `hds` are hooks only and are refused. Agents only read packs (red line 9).
+- `adel/packs/gdpr.json`: a **test pack** (`2026.12.0-test`) until Sagin delivers the clause ids and the signing key. No dora or nis2 content yet.
+- `adel/detect/detect.ai.ts`: the detectors (`detect_run`), no model. Card (Luhn), IBAN (mod 97), email, phone (Moroccan and international), Moroccan CIN, and health and payment words in French, English and Arabic (with Darija). Word lists run on phrases of their own language. Each hit has the span_id, the detector id, offsets and a masked preview: the value never leaves the file.
+- `adel/flag/flag.ai.ts`: from hits to flags. One draft per detector and phrase, with the pack's candidate clauses. The clause check drops a flag whose `clause_id` is not in the loaded pack version or not a candidate for the hit. The flag is always built by code: `certification: false`, fixed statement, the clause's severity, evidence limited to this meeting's phrases, and a note that never repeats the value. `adel_flag_by_rules` builds the same flag without the model, so Adel keeps flagging when Qwen3 is down.
+- `constant/types.ts`: the pack, Explainer and flag schemas.
+- Tests (`bun test agents/adel`): 20 labelled clear phrases (card, IBAN, ID: 100%), 20 context phrases (contact, health, payment words: 100%), 20 ordinary business phrases (no flag), the signature checks and the clause check.
+
+Not done yet: the Explainer (prompt, agent, `policy_list_clauses` tool), the `adel_flag` table, the `mawiid.adel.v1` topic to host and moderators, the Adel loop in the agents service, `GET /adel/flag`, the pack selection per tenant, and the frontend panel. `adel/index.ts` is still Omar's placeholder.
+
 ## Missing
 
 - Adel and Azimuth: prompt, tools and output schema in each placeholder.

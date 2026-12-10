@@ -1,0 +1,236 @@
+import { enum_adel_detector, type type_adel_detector } from '@agents/constant/types'
+
+// Adel's detectors (guideline §6.2, tool detect_run): rules, no model. Deterministic, fast and
+// testable, and they keep working when the model is down. Each hit carries the span_id, the
+// detector id, the offsets in the span's text and a masked preview: the value itself never
+// leaves this file.
+
+// language is the transcript's (fr-FR, ar-MA...): word lists run on phrases of their own language
+// only, so the French "prescription" (a legal time limit) is not read as an English medical word.
+export type adel_span = { span_id: string; text: string; language?: string }
+export type adel_hit = {
+  detector_id: type_adel_detector
+  span_id: string
+  start: number
+  end: number
+  preview: string
+}
+
+type adel_match = { start: number; end: number; value: string }
+
+// ---------------------------------------------------------------- checksums
+
+export function adel_luhn(digits: string) {
+  let sum = 0
+  for (let index = 0; index < digits.length; index++) {
+    let digit = Number(digits[digits.length - 1 - index])
+    if (index % 2 === 1) {
+      digit *= 2
+      if (digit > 9) digit -= 9
+    }
+    sum += digit
+  }
+  return digits.length > 0 && sum % 10 === 0
+}
+
+// ISO 13616: move the first four characters to the end, letters become 10..35, mod 97 is 1.
+export function adel_iban_valid(iban: string) {
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban)) return false
+  let rest = 0
+  for (const char of iban.slice(4) + iban.slice(0, 4)) {
+    const value = char >= 'A' ? String(char.charCodeAt(0) - 55) : char
+    for (const digit of value) rest = (rest * 10 + Number(digit)) % 97
+  }
+  return rest === 1
+}
+
+// ---------------------------------------------------------------- value detectors
+
+function* adel_matches(text: string, pattern: RegExp): Generator<adel_match> {
+  for (const match of text.matchAll(pattern)) yield { start: match.index!, end: match.index! + match[0].length, value: match[0] }
+}
+
+// 13 to 19 digits, grouped by spaces or dashes as people say them, with a valid Luhn digit.
+function detect_card(text: string) {
+  return [...adel_matches(text, /(?<![\d])\d(?:[ -]?\d){12,18}(?![\d])/g)].filter((match) => adel_luhn(match.value.replace(/\D/g, '')))
+}
+
+// A country code, two check digits, then 11 to 30 letters or digits, spaced in groups or not.
+// The candidate can run into the next word, so it is shortened from the end until mod 97 holds.
+function detect_iban(text: string) {
+  const hits: adel_match[] = []
+  for (const match of adel_matches(text, /(?<![A-Za-z0-9])[A-Za-z]{2}\d{2}(?: ?[A-Za-z0-9]){11,34}/g)) {
+    const positions: number[] = []
+    let compact = ''
+    for (let index = 0; index < match.value.length; index++) {
+      if (match.value[index] === ' ') continue
+      compact += match.value[index]!.toUpperCase()
+      positions.push(index)
+    }
+    for (let length = Math.min(compact.length, 34); length >= 15; length--) {
+      if (!adel_iban_valid(compact.slice(0, length))) continue
+      const end = match.start + positions[length - 1]! + 1
+      hits.push({ start: match.start, end, value: text.slice(match.start, end) })
+      break
+    }
+  }
+  return hits
+}
+
+function detect_email(text: string) {
+  return [...adel_matches(text, /(?<![\w.+-])[\w.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g)]
+}
+
+// Moroccan numbers (+212, 00212 or 0, then 5, 6 or 7 and eight digits) and any number
+// written with an international prefix.
+function detect_phone(text: string) {
+  return [
+    ...adel_matches(text, /(?<![\d+])(?:\+212|00212|0)[ .-]?[5-7](?:[ .-]?\d){8}(?![\d])/g),
+    ...adel_matches(text, /(?<![\d+])(?:\+|00)(?!212)[1-9]\d{0,2}(?:[ .-]?\d){7,12}(?![\d])/g),
+  ]
+}
+
+// The Moroccan national ID card (CIN): one or two capital letters and five or six digits.
+function detect_ma_cin(text: string) {
+  return [...adel_matches(text, /(?<![A-Za-z0-9])[A-Z]{1,2} ?\d{5,6}(?![A-Za-z0-9])/g)]
+}
+
+// ---------------------------------------------------------------- word detectors
+
+// Accented and plain spellings match the same word: transcripts are not consistent.
+const adel_accents: Record<string, string> = { e: '[eéèêë]', a: '[aàâä]', i: '[iîï]', o: '[oôö]', u: '[uùûü]', c: '[cç]' }
+
+function adel_latin(term: string) {
+  return term
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/[eaiouc]/g, (letter) => adel_accents[letter]!)
+    .replace(/[ '’-]+/g, "[ '’-]+")
+}
+
+// Arabic words take و, ف, ب, ل or ك and the article ال in front of them: بالسرطان, والسكري.
+// Hamza and taa marbuta spellings vary in transcripts, so they match each other.
+function adel_arabic(term: string) {
+  const body = term
+    .replace(/^ال/, '')
+    .replace(/[أإآا]/g, '[أإآا]')
+    .replace(/[ةه](?=$| )/g, '[ةه]')
+    .replace(/ى(?=$| )/g, '[ىي]')
+    .replace(/ +/g, '\\s+')
+  return `(?:[وفبلك])?(?:ال)?${body}`
+}
+
+function adel_words(terms: string[], script: 'latin' | 'arabic') {
+  const body = terms.map(script === 'latin' ? adel_latin : adel_arabic).join('|')
+  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${body})(?![\\p{L}\\p{N}])`, 'giu')
+}
+
+// Words that say health data is being shared. Words with an everyday business meaning are left
+// out on purpose: "traitement" (data processing), "diagnostic" (a company audit), "handicap" (a
+// business disadvantage), "disabled" (a feature), "depression" alone (economy), تشخيص (any
+// diagnosis), حامل ("holder", as in cardholder), مستشفى (a hospital can be a client).
+const adel_health_terms = {
+  health_terms_fr: [
+    'maladie', 'malade', 'diagnostiqué', 'diagnostiquée', 'cancer', 'diabète', 'diabétique', 'VIH', 'sida', 'séropositif',
+    'séropositive', 'enceinte', 'grossesse', 'dépression nerveuse', 'dépressif', 'dépressive', 'en situation de handicap',
+    'chimiothérapie', 'traitement médical', 'dossier médical', 'ordonnance médicale', 'hospitalisé', 'hospitalisée',
+    'hospitalisation', 'arrêt maladie', 'psychiatre', 'santé mentale', 'opération chirurgicale', 'certificat médical',
+  ],
+  health_terms_en: [
+    'diagnosed', 'cancer', 'diabetes', 'diabetic', 'HIV', 'pregnant', 'pregnancy', 'clinical depression',
+    'disability', 'chemotherapy', 'medical record', 'medical records', 'medical condition',
+    'prescription', 'hospitalized', 'hospitalised', 'sick leave', 'psychiatrist', 'mental health', 'surgery',
+    'medical certificate',
+  ],
+  health_terms_ar: [
+    'سرطان', 'السكري', 'مرض', 'مريض', 'مريضة', 'اكتئاب', 'إعاقة', 'الإيدز', 'فيروس نقص المناعة', 'وصفة طبية',
+    'ملف طبي', 'العلاج الكيميائي', 'طبيب نفسي', 'الصحة النفسية', 'عملية جراحية', 'شهادة طبية', 'رخصة مرضية',
+  ],
+}
+
+// Words that say payment credentials are being shared.
+const adel_payment_terms = {
+  payment_terms_fr: [
+    'numéro de carte', 'numéro de la carte', 'code secret', 'code PIN', 'cryptogramme', 'code CVV', 'CVV',
+    "date d'expiration", 'RIB', 'numéro de compte', 'relevé d’identité bancaire', "relevé d'identité bancaire",
+  ],
+  payment_terms_en: [
+    'card number', 'credit card number', 'debit card number', 'CVV', 'CVC', 'security code', 'PIN code', 'PIN number',
+    'expiry date', 'expiration date', 'sort code', 'account number', 'routing number', 'bank details',
+  ],
+  payment_terms_ar: [
+    'رقم البطاقة', 'رقم الحساب', 'الرمز السري', 'الكود السري', 'رمز التحقق', 'تاريخ الانتهاء', 'نمرة الكارط',
+    'الكود ديال الكارط', 'رقم الحساب البنكي', 'الكود ديال البطاقة',
+  ],
+}
+
+const adel_word_patterns: Partial<Record<type_adel_detector, RegExp>> = {
+  health_terms_fr: adel_words(adel_health_terms.health_terms_fr, 'latin'),
+  health_terms_en: adel_words(adel_health_terms.health_terms_en, 'latin'),
+  health_terms_ar: adel_words(adel_health_terms.health_terms_ar, 'arabic'),
+  payment_terms_fr: adel_words(adel_payment_terms.payment_terms_fr, 'latin'),
+  payment_terms_en: adel_words(adel_payment_terms.payment_terms_en, 'latin'),
+  payment_terms_ar: adel_words(adel_payment_terms.payment_terms_ar, 'arabic'),
+}
+
+// ---------------------------------------------------------------- run
+
+const adel_value_detectors: Partial<Record<type_adel_detector, (text: string) => adel_match[]>> = {
+  card: detect_card,
+  iban: detect_iban,
+  email: detect_email,
+  phone: detect_phone,
+  ma_cin: detect_ma_cin,
+}
+
+// When two hits overlap in a span, the more specific one wins: a card number is not also a
+// phone number. Word detectors never overlap value detectors in practice.
+const adel_priority: type_adel_detector[] = ['card', 'iban', 'email', 'ma_cin', 'phone']
+
+// The preview tells the host what kind of value it was, never the value (red line: the
+// statement never repeats the sensitive value).
+function adel_preview(detector: type_adel_detector, value: string) {
+  const digits = value.replace(/\D/g, '')
+  switch (detector) {
+    case 'card':
+      return `card •••• ${digits.slice(-4)}`
+    case 'iban':
+      return `${value.slice(0, 2).toUpperCase()}•• •••• ${value.replace(/\s/g, '').slice(-4).toUpperCase()}`
+    case 'phone':
+      return `phone ••••${digits.slice(-2)}`
+    case 'email':
+      return `email •••@•••${value.slice(value.lastIndexOf('.'))}`
+    case 'ma_cin':
+      return `ID ••••${digits.slice(-2)}`
+    default:
+      return detector.startsWith('health') ? '[health term]' : '[payment term]'
+  }
+}
+
+export function adel_detect_run(spans: adel_span[], detector_ids: readonly type_adel_detector[] = enum_adel_detector): adel_hit[] {
+  const wanted = new Set(detector_ids)
+  const hits: adel_hit[] = []
+  for (const span of spans) {
+    const values: adel_hit[] = []
+    for (const detector of adel_priority) {
+      if (!wanted.has(detector)) continue
+      for (const match of adel_value_detectors[detector]!(span.text)) {
+        if (values.some((kept) => match.start < kept.end && kept.start < match.end)) continue
+        values.push({ detector_id: detector, span_id: span.span_id, start: match.start, end: match.end, preview: adel_preview(detector, match.value) })
+      }
+    }
+    hits.push(...values)
+    const language = span.language?.slice(0, 2).toLowerCase()
+    const known = language === 'fr' || language === 'en' || language === 'ar'
+    for (const [detector, pattern] of Object.entries(adel_word_patterns) as [type_adel_detector, RegExp][]) {
+      if (!wanted.has(detector)) continue
+      if (known && !detector.endsWith(`_${language}`)) continue
+      // One hit per word detector and span is enough to flag it.
+      const match = adel_matches(span.text, pattern).next().value
+      if (match) hits.push({ detector_id: detector, span_id: span.span_id, start: match.start, end: match.end, preview: adel_preview(detector, match.value) })
+    }
+  }
+  return hits
+}

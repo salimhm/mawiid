@@ -1,0 +1,31 @@
+{
+  "pack_id": "pack.gdpr",
+  "pack_version": "2026.12.0-test",
+  "forbids_sentiment": true,
+  "clauses": [
+    {
+      "clause_id": "gdpr.art9.health",
+      "title": "Special category data: health",
+      "detectors": ["health_terms_fr", "health_terms_en", "health_terms_ar"],
+      "severity": "watch"
+    },
+    {
+      "clause_id": "gdpr.art87.national_id",
+      "title": "National identification number",
+      "detectors": ["ma_cin"],
+      "severity": "watch"
+    },
+    {
+      "clause_id": "gdpr.art32.financial",
+      "title": "Security of processing: payment and bank identifiers",
+      "detectors": ["card", "iban", "payment_terms_fr", "payment_terms_en", "payment_terms_ar"],
+      "severity": "high"
+    },
+    {
+      "clause_id": "gdpr.art4.contact",
+      "title": "Personal data: contact details",
+      "detectors": ["email", "phone"],
+      "severity": "info"
+    }
+  ]
+}
