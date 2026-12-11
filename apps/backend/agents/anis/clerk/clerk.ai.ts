@@ -152,10 +152,32 @@ export function clerk_wake_query(text: unknown) {
     .trim()
 }
 
+const azimuth_name = '(?:azimuth|azimut|ازيموت|ازيموث)'
+const azimuth_called = words(`${CALL}\\s+${azimuth_name}`, 'iu')
+const azimuth_leading = new RegExp(`^${azimuth_name}(?![\\p{L}\\p{N}])`, 'iu')
+
+export function clerk_azimuth_query(text: unknown) {
+  const plain = String(text || '')
+    .replace(/[أإآ]/g, 'ا')
+    .trim()
+  const called = plain.match(azimuth_called)
+  const leading = plain.match(azimuth_leading)
+  const end = called ? called.index! + called[0].length : leading ? leading[0].length : -1
+  if (end < 0) return null
+  return plain
+    .slice(end)
+    .replace(/^[\s,.:!?،-]+/u, '')
+    .trim()
+}
+
+export function clerk_agent_question(text: unknown) {
+  return clerk_wake_query(text) !== null || clerk_azimuth_query(text) !== null
+}
+
 // Compares the transcript with the brief. Cheap enough to run on every new batch.
 export function clerk_analyze(brief: clerk_brief, transcript: clerk_segment[], now = 0): clerk_analysis {
   const phrases = transcript
-    .filter((segment) => clerk_wake_query(segment.text) === null)
+    .filter((segment) => !clerk_agent_question(segment.text))
     .map((segment) => ({ segment, words: clerk_content_words(segment.text) }))
   const items = brief.items.map((item) => {
     const keywords = clerk_item_keywords(item)

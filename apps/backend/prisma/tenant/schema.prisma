@@ -62,6 +62,7 @@ model Room {
   recap_draft              RecapDraft?
   action_proposals         ActionProposal[]
   adel_flags               AdelFlag[]
+  azimuth_queries          AzimuthQuery[]
 
   @@unique([room_uid], map: "room_uid_idx")
   @@index([room_status], map: "room_status_idx")
@@ -337,4 +338,34 @@ model AdelFlag {
   @@unique([room_id, adel_flag_span_id, adel_flag_detector_id, adel_flag_pack_id], map: "adel_flag_room_id_span_detector_pack_idx")
   @@index([room_id], map: "adel_flag_room_id_idx")
   @@map("adel_flag")
+}
+
+model AzimuthQuery {
+  azimuth_query_id             Int       @id @default(autoincrement())
+  azimuth_query_uid            String    @unique(map: "azimuth_query_uid_idx")
+  room_id                      Int
+  tenant_id                    String
+  agent                        String    @default("azimuth")
+  user_id                      Int
+  transcript_segment_id        String?
+  azimuth_query_question       String
+  azimuth_query_language       String
+  azimuth_query_status         String    @default("pending")
+  azimuth_query_plan           Json?
+  azimuth_query_view_id        String?
+  azimuth_query_grant_id       String?
+  azimuth_query_gate_query_id  String?
+  azimuth_query_row_count      Int       @default(0)
+  azimuth_query_masked_columns Json      @default("[]")
+  azimuth_query_refusal        String?
+  azimuth_query_answer         Json?
+  azimuth_query_duration_ms    Int?
+  created_at                   DateTime  @default(now())
+  answered_at                  DateTime?
+  deleted_at                   DateTime?
+  room                         Room      @relation(fields: [room_id], references: [room_id])
+
+  @@index([room_id, user_id], map: "azimuth_query_room_id_user_id_idx")
+  @@index([deleted_at], map: "azimuth_query_deleted_at_idx")
+  @@map("azimuth_query")
 }

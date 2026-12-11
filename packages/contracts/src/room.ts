@@ -11,6 +11,7 @@ export const room_topic = {
   anis: 'mawiid.anis.v1',
   // Adel (AI agents guideline §8.5): flags, sent by the agents service to the host and moderators.
   adel: 'mawiid.adel.v1',
+  azimuth: 'mawiid.azimuth.v1',
 } as const
 
 export const room_attribute = {
@@ -105,6 +106,7 @@ export const room_stream_event = {
   // The transcript is final: the grace period after room.closed is over (guideline §8.1).
   room_sealed: 'room.sealed',
   anis_question: 'anis.question',
+  azimuth_question: 'azimuth.question',
 } as const
 
 export type type_room_stream_type = (typeof room_stream_event)[keyof typeof room_stream_event]
@@ -125,6 +127,12 @@ export type type_room_stream_transcript_segment = {
 export type type_room_stream_anis_question = {
   room_uid: string
   anis_question_uid: string
+  user_id: number
+}
+
+export type type_room_stream_azimuth_question = {
+  room_uid: string
+  azimuth_query_uid: string
   user_id: number
 }
 
@@ -237,3 +245,25 @@ export type type_room_event_adel_flag = {
 } & type_adel_flag_shape
 
 export type type_room_event_adel = type_room_event_adel_flag
+
+export type type_azimuth_refusal = 'no_view' | 'no_grant' | 'cap' | 'pack_block' | 'not_sure'
+
+export type type_azimuth_answer = {
+  question_id?: string
+  answer: string
+  view_id: string | null
+  grant_id: string | null
+  query_id: string | null
+  row_count: number
+  masked_columns: string[]
+  span: 'none'
+  refusal: type_azimuth_refusal | null
+}
+
+export type type_room_event_azimuth_answer = {
+  type: 'azimuth.answer'
+  room_uid: string
+  azimuth_query_uid: string
+  status: 'answered' | 'failed'
+  view_title: string | null
+} & type_azimuth_answer

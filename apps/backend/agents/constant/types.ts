@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { type_azimuth_refusal } from '@contracts/room';
 
 export const enum_ai_agent = ['anis', 'adel', 'azimuth'] as const;
 export const enum_ai_question_agent = ['anis', 'azimuth'] as const;
@@ -8,14 +9,22 @@ export type type_ai_agent = (typeof enum_ai_agent)[number];
 export type type_ai_question_agent = (typeof enum_ai_question_agent)[number];
 export type type_ai_route_reason = (typeof enum_ai_route_reason)[number];
 
+const ai_router_word = (source: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${source})(?![\\p{L}\\p{N}])`, 'iu');
+
 export const ai_router_name = [
-  { agent: 'anis', pattern: /\banis\b|أنيس/i },
-  { agent: 'azimuth', pattern: /\bazimuth\b|أزيموت/i },
+  { agent: 'anis', pattern: /\banis\b|انيس/i },
+  { agent: 'azimuth', pattern: /\bazimuth?\b|ازيموت|ازيموث/i },
 ] as const;
 
 export const ai_router_meeting_scope = [
   /\b(agenda|goals?|briefing|objectifs?|ordre du jour|did we (cover|forget|miss)|have we covered|avons-nous (couvert|oublié))\b/i,
-  /جدول الأعمال|الأهداف|الأجندة|واش نسينا|هل غطينا/,
+  /جدول الأعمال|جدول الاعمال|الأهداف|الاهداف|الأجندة|الاجندة|واش نسينا|هل غطينا/,
+];
+
+export const ai_router_data_intent = [
+  ai_router_word('how much|how many|totals?|sum|amount|number of|count|average|combien|montant|nombre de|somme|moyenne|chiffres?'),
+  ai_router_word('[qt][1-4]|(?:19|20)\\d{2}'),
+  ai_router_word('شحال|قداش|كم|(?:و|ب|ف|ل)?(?:ال)?(?:مجموع|اجمالي|عدد|ربع)'),
 ];
 
 export type type_ai_route = {
@@ -26,16 +35,48 @@ export type type_ai_route = {
 export type type_ai_agent_input = {
   tenant_id: string;
   meeting_id: string;
+  user_id?: number | null;
   text: string;
+  request_uid?: string | null;
 };
 
-export type type_ai_agent_run = (input: type_ai_agent_input) => Promise<{ text: string }>;
+export type type_ai_agent_context = Map<string | symbol, unknown>;
+
+export const enum_azimuth_refusal = ['no_view', 'no_grant', 'cap', 'pack_block', 'not_sure'] as const satisfies readonly type_azimuth_refusal[];
+export const enum_azimuth_status = ['answered', 'failed'] as const;
+
+export const schema_azimuth_answer = z.object({
+  question_id: z.string().optional(),
+  answer: z.string(),
+  view_id: z.string().nullable(),
+  grant_id: z.string().nullable(),
+  query_id: z.string().nullable(),
+  row_count: z.number().int().min(0),
+  masked_columns: z.array(z.string()),
+  span: z.literal('none'),
+  refusal: z.enum(enum_azimuth_refusal).nullable(),
+});
+
+export const schema_azimuth_reply = schema_azimuth_answer.extend({
+  view_title: z.string().nullable(),
+  status: z.enum(enum_azimuth_status),
+  outcome: z.string(),
+});
+
+export type type_azimuth_answer = z.infer<typeof schema_azimuth_answer>;
+export type type_azimuth_reply = z.infer<typeof schema_azimuth_reply>;
+
+export type type_ai_agent_reply = { text: string; model?: string; azimuth?: type_azimuth_reply | null };
+
+export type type_ai_agent_run = (input: type_ai_agent_input, context?: type_ai_agent_context) => Promise<type_ai_agent_reply>;
 
 export const schema_ai_workflow_input = z.object({
-  tenant_id: z.string().min(1),
-  meeting_id: z.string().min(1),
-  text: z.string().min(1),
-  catalog_term: z.array(z.string()).default([]),
+  tenant_id: z.string().trim().min(1),
+  meeting_id: z.string().trim().min(1),
+  user_id: z.number().int().positive().nullable().default(null),
+  text: z.string().trim().min(1).max(2000),
+  addressed: z.enum(enum_ai_question_agent).nullable().default(null),
+  request_uid: z.string().trim().min(1).nullable().default(null),
 });
 
 export const schema_ai_workflow_result = z.object({
@@ -44,9 +85,10 @@ export const schema_ai_workflow_result = z.object({
   text: z.string(),
   model: z.string(),
   latency_ms: z.number(),
+  azimuth: schema_azimuth_reply.nullable(),
 });
 
-export type type_ai_workflow_input = z.infer<typeof schema_ai_workflow_input>;
+export type type_ai_workflow_input = z.input<typeof schema_ai_workflow_input>;
 export type type_ai_workflow_result = z.infer<typeof schema_ai_workflow_result>;
 
 export const schema_ai_watch_workflow_input = z.object({
@@ -216,3 +258,147 @@ export const schema_adel_flag = z.object({
 })
 
 export type type_adel_flag = z.infer<typeof schema_adel_flag>
+
+export const enum_azimuth_column_type = ['text', 'number', 'money', 'date', 'quarter'] as const
+export const enum_azimuth_filter_op = ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'in', 'between'] as const
+export const enum_azimuth_language = ['en', 'fr', 'ar'] as const
+export const enum_azimuth_planner_refusal = ['no_view', 'not_sure'] as const
+export const enum_azimuth_view_status = ['draft', 'approved'] as const
+export const enum_azimuth_grant_subject = ['department', 'user'] as const
+
+export type type_azimuth_column_type = (typeof enum_azimuth_column_type)[number]
+export type type_azimuth_filter_op = (typeof enum_azimuth_filter_op)[number]
+export type type_azimuth_language = (typeof enum_azimuth_language)[number]
+
+export const azimuth_row_cap = 200
+export const azimuth_filter_values_max = 20
+export const azimuth_speaker_rows_max = 50
+export const azimuth_speaker_text_max = 400
+export const azimuth_answer_max = 1200
+
+const azimuth_ops_all = enum_azimuth_filter_op
+export const azimuth_filter_ops: Record<type_azimuth_column_type, readonly [type_azimuth_filter_op, ...type_azimuth_filter_op[]]> = {
+  text: ['eq', 'ne', 'in'],
+  number: azimuth_ops_all,
+  money: azimuth_ops_all,
+  date: azimuth_ops_all,
+  quarter: azimuth_ops_all,
+}
+
+const azimuth_identifier = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,62}$/)
+
+export const schema_azimuth_column = z.object({
+  name: z.string().regex(/^[a-z][a-z0-9_]{0,62}$/),
+  source: azimuth_identifier.optional(),
+  type: z.enum(enum_azimuth_column_type),
+  unit: z.string().min(1).max(12).nullable().default(null),
+  description: z.string().max(200).default(''),
+  masked: z.boolean().default(false),
+  filterable: z.boolean().default(false),
+  values: z.array(z.string().min(1).max(80)).min(1).max(200).nullable().default(null),
+  tags: z.array(z.string().min(1).max(40)).max(10).default([]),
+})
+
+export const schema_azimuth_view_title = z.object({
+  en: z.string().min(1).max(120),
+  fr: z.string().min(1).max(120).optional(),
+  ar: z.string().min(1).max(120).optional(),
+})
+
+export const schema_azimuth_view_source = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,62}(?:\.[A-Za-z_][A-Za-z0-9_]{0,62})?$/)
+
+export const schema_azimuth_view_terms = z.array(z.string().trim().min(2).max(60)).max(40)
+
+export type type_azimuth_column = z.output<typeof schema_azimuth_column> & { source: string }
+export type type_azimuth_view_title = z.output<typeof schema_azimuth_view_title>
+
+export const schema_azimuth_filter = z.object({
+  column: z.string().min(1).max(63),
+  op: z.enum(enum_azimuth_filter_op),
+  value: z
+    .union([z.string().min(1).max(80), z.array(z.string().min(1).max(80)).min(1).max(azimuth_filter_values_max)])
+    .transform((value) => (Array.isArray(value) ? value : [value])),
+})
+
+export const schema_azimuth_plan = z.object({
+  view_id: z.string().min(1).max(80),
+  columns: z.array(z.string().min(1).max(63)).min(1).max(12),
+  filters: z.array(schema_azimuth_filter).max(6).default([]),
+  order_by: z.object({ column: z.string().min(1).max(63), direction: z.enum(['asc', 'desc']) }).nullable().default(null),
+  limit: z.number().int().min(1),
+  purpose: z.string().trim().min(3).max(200),
+})
+
+export type type_azimuth_plan = z.output<typeof schema_azimuth_plan>
+export type type_azimuth_plan_input = z.input<typeof schema_azimuth_plan>
+
+export type type_azimuth_planner_view = {
+  view_id: string
+  columns: readonly { name: string; type: type_azimuth_column_type; masked: boolean; filterable: boolean; values: readonly string[] | null }[]
+}
+
+export type type_agent_azimuth_planner = {
+  view_id: string | null
+  columns: string[]
+  filters: { column: string; op: type_azimuth_filter_op; value: string[] }[]
+  order_by: { column: string; direction: 'asc' | 'desc' } | null
+  limit: number
+  purpose: string
+  refusal: (typeof enum_azimuth_planner_refusal)[number] | null
+  reason: string | null
+}
+
+function azimuth_unique<T>(items: readonly T[]) {
+  return [...new Set(items)]
+}
+
+function azimuth_enum(values: readonly string[]) {
+  return z.enum(azimuth_unique(values) as [string, ...string[]])
+}
+
+export function schema_agent_azimuth_planner_for(views: readonly type_azimuth_planner_view[]) {
+  const columns = views.flatMap((view) => view.columns)
+  const orderable = columns.filter((column) => !column.masked).map((column) => column.name)
+  const filterable = [
+    ...new Map(
+      columns
+        .filter((column) => column.filterable && !column.masked)
+        .map((column) => [`${column.name}|${column.type}|${(column.values ?? []).join('|')}`, column] as const),
+    ).values(),
+  ]
+  const filters = filterable.map((column) =>
+    z.object({
+      column: azimuth_enum([column.name]),
+      op: z.enum(azimuth_filter_ops[column.type]),
+      value: z
+        .array(column.values?.length ? azimuth_enum(column.values) : z.string().min(1).max(80))
+        .min(1)
+        .max(azimuth_filter_values_max),
+    }),
+  )
+  const filter = filters.length > 1 ? z.union(filters as unknown as [z.ZodTypeAny, z.ZodTypeAny, ...z.ZodTypeAny[]]) : filters[0]
+  return z.object({
+    view_id: azimuth_enum(views.map((view) => view.view_id))
+      .nullable()
+      .describe('The view_id of the one view that answers, copied exactly, or null when you refuse'),
+    columns: z.array(azimuth_enum(columns.map((column) => column.name))).max(12),
+    filters: filter ? z.array(filter).max(6) : z.array(z.string()).max(0),
+    order_by: orderable.length
+      ? z.object({ column: azimuth_enum(orderable), direction: z.enum(['asc', 'desc']) }).nullable()
+      : z.null(),
+    limit: z.number().int().min(1).max(azimuth_row_cap),
+    purpose: z.string().max(200),
+    refusal: z.enum(enum_azimuth_planner_refusal).nullable(),
+    reason: z.string().max(200).nullable(),
+  })
+}
+
+export const schema_agent_azimuth_speaker = z.object({
+  text: z
+    .string()
+    .min(1)
+    .max(azimuth_speaker_text_max)
+    .describe('One or two short sentences, with {rN.column} where each value goes and no figure written out'),
+})
+
+export type type_agent_azimuth_speaker = z.infer<typeof schema_agent_azimuth_speaker>

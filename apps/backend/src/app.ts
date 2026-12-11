@@ -20,6 +20,7 @@ import { controller_feedback } from '@module/main/feedback/feedback.controller';
 import { controller_room as controller_tenant_room } from '@module/tenant/room/room.controller';
 import { controller_anis } from '@module/tenant/anis/anis.controller';
 import { controller_adel } from '@module/tenant/adel/adel.controller';
+import { controller_azimuth } from '@module/tenant/azimuth/azimuth.controller';
 import { cors } from '@elysia/cors';
 
 if (import.meta.main) {
@@ -48,6 +49,7 @@ if (import.meta.main) {
       .use(controller_feedback)
       .use(controller_anis)
       .use(controller_adel)
+      .use(controller_azimuth)
       .onStop(async () => {
         stop_presence();
         redis.close();

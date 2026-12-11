@@ -2,7 +2,7 @@ import type { create_database_client } from '@db/client.db'
 import type { Room } from '@db/generated/tenant/client.ts'
 import type { room_vault } from '@module/main/participants/room.service'
 import { service_anis } from '@module/tenant/anis/anis.service'
-import { clerk_content_words, clerk_wake_query } from '@agents/anis/clerk/clerk.ai'
+import { clerk_agent_question, clerk_content_words } from '@agents/anis/clerk/clerk.ai'
 
 // What the meeting_* tools read (guideline §7.1). Every function takes the room from the call
 // context, never from the model, and reads that room's vault only.
@@ -132,7 +132,7 @@ export const service_anis_meeting = {
         const score = query_words.filter((query) => words.some((word) => same_word(query, word))).length
         return { row, at_ms, score }
       })
-      .filter(({ row, at_ms }) => clerk_wake_query(row.transcript_text) === null && (input.from_ms === undefined || at_ms >= input.from_ms) && (input.to_ms === undefined || at_ms <= input.to_ms))
+      .filter(({ row, at_ms }) => !clerk_agent_question(row.transcript_text) && (input.from_ms === undefined || at_ms >= input.from_ms) && (input.to_ms === undefined || at_ms <= input.to_ms))
       .filter(({ score }) => query_words.length === 0 || score > 0)
     // Best matches first; with no words to match (a time window only), the latest phrases.
     const chosen = query_words.length ? scored.sort((a, b) => b.score - a.score || a.at_ms - b.at_ms).slice(0, limit) : scored.slice(-limit)

@@ -2,6 +2,7 @@ import type { RedisClient } from 'bun';
 import {
   room_stream_event,
   type type_room_stream_anis_question,
+  type type_room_stream_azimuth_question,
   type type_room_stream_room_closed,
   type type_room_stream_room_sealed,
   type type_room_stream_transcript_segment,
@@ -27,7 +28,8 @@ type room_stream_entry =
   | { type: typeof room_stream_event.transcript_segment; data: type_room_stream_transcript_segment }
   | { type: typeof room_stream_event.room_closed; data: type_room_stream_room_closed }
   | { type: typeof room_stream_event.room_sealed; data: type_room_stream_room_sealed }
-  | { type: typeof room_stream_event.anis_question; data: type_room_stream_anis_question };
+  | { type: typeof room_stream_event.anis_question; data: type_room_stream_anis_question }
+  | { type: typeof room_stream_event.azimuth_question; data: type_room_stream_azimuth_question };
 
 // Appends events in order. Errors are thrown, so the caller can fail the request and the
 // sender retries (the transcript save is idempotent; consumers dedupe). `activate: false` for
@@ -71,6 +73,7 @@ export function lib_room_transcript_sealed_at(room_closed_at: Date) {
 // calls (3 × 15 s); without it, POST /anis/ask answers 503 at once instead of a silent wait.
 export const lib_agents_alive_key = 'agents:voice:alive';
 export const lib_agents_alive_ttl_seconds = 60;
+export const lib_azimuth_alive_key = 'agents:azimuth:alive';
 
 // room.sealed goes on the stream once per room, whichever agents process sees the seal first.
 export function lib_room_sealed_marker_key(room_uid: string) {
