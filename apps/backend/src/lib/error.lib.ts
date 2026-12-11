@@ -36,6 +36,11 @@ export const lib_error = {
   llm_not_configured: { status: 503, code: 'llm-not-configured' },
   agents_unavailable: { status: 503, code: 'agents-unavailable' },
   tenant_missing: { status: 500, code: 'tenant-missing' },
+  adel_pack_unknown: { status: 422, code: 'adel-pack-unknown' },
+  adel_pack_not_available: { status: 422, code: 'adel-pack-not-available', message: 'This pack is a hook only in MVP1: its content does not exist yet.' },
+  adel_pack_missing: { status: 500, code: 'adel-pack-missing' },
+  adel_pack_invalid: { status: 500, code: 'adel-pack-invalid' },
+  adel_pack_signature_invalid: { status: 500, code: 'adel-pack-signature-invalid' },
 }
 
 export type lib_error_value = (typeof lib_error)[keyof typeof lib_error]

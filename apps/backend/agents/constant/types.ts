@@ -116,3 +116,103 @@ export const schema_agent_anis_scribe = z.object({
 })
 
 export type type_agent_anis_scribe = z.infer<typeof schema_agent_anis_scribe>
+
+// ---------------------------------------------------------------- Adel
+
+// The packs Adel can load (guideline §6.2). hipaa and hds are hooks only in MVP1: the loader
+// knows their names and refuses them until their content exists.
+export const enum_adel_pack = ['gdpr', 'dora', 'nis2', 'hipaa', 'hds'] as const
+export const enum_adel_pack_ready = ['gdpr', 'dora', 'nis2'] as const
+export const enum_adel_severity = ['info', 'watch', 'high'] as const
+// Every detector a pack clause can name (agents/adel/detect). Rules, no model.
+export const enum_adel_detector = [
+  'email',
+  'phone',
+  'iban',
+  'card',
+  'ma_cin',
+  'health_terms_fr',
+  'health_terms_en',
+  'health_terms_ar',
+  'payment_terms_fr',
+  'payment_terms_en',
+  'payment_terms_ar',
+  // A password, API key, private key or access token said aloud.
+  'secret',
+  // Security incidents (NIS2, GDPR breach) and ICT outages and third-party failures (DORA).
+  'security_incident_fr',
+  'security_incident_en',
+  'security_incident_ar',
+  'ict_disruption_fr',
+  'ict_disruption_en',
+  'ict_disruption_ar',
+] as const
+
+export type type_adel_pack_name = (typeof enum_adel_pack)[number]
+export type type_adel_severity = (typeof enum_adel_severity)[number]
+export type type_adel_detector = (typeof enum_adel_detector)[number]
+
+// A pack file (one JSON file per pack, signed with Ed25519 next to it: <pack>.json.sig).
+export const schema_adel_pack = z
+  .object({
+    // pack.gdpr, pack.dora, pack.nis2, or a client overlay: pack.custom.<tenant>.
+    pack_id: z.string().regex(/^pack\.(?:custom\.)?[a-z0-9_]+$/),
+    pack_version: z.string().min(1).max(40),
+    forbids_sentiment: z.boolean(),
+    clauses: z
+      .array(
+        z.object({
+          clause_id: z.string().regex(/^[a-z0-9_.-]{3,80}$/),
+          title: z.string().min(1).max(200),
+          detectors: z.array(z.enum(enum_adel_detector)).min(1),
+          severity: z.enum(enum_adel_severity),
+        }),
+      )
+      .min(1),
+  })
+  .refine((pack) => new Set(pack.clauses.map((clause) => clause.clause_id)).size === pack.clauses.length, {
+    message: 'clause_id must be unique in a pack',
+  })
+
+export type type_adel_pack = z.infer<typeof schema_adel_pack>
+export type type_adel_clause = type_adel_pack['clauses'][number]
+
+// What the Explainer (Qwen3, profile adel_explainer) returns for one detector hit. vLLM forces
+// it; zod checks it again, then the clause check keeps it only if the clause is real.
+export const adel_statement = 'this pack flags this clause'
+export const adel_note_max = 200
+
+export const schema_agent_adel_explainer = z.object({
+  clause_id: z.string().describe('A clause_id returned by policy_list_clauses'),
+  severity: z.enum(enum_adel_severity),
+  span_ids: z.array(z.string()).min(1),
+  statement: z.literal(adel_statement),
+  note: z.string().max(adel_note_max).describe('One line for the host, without the sensitive value'),
+  certification: z.literal(false),
+})
+
+export type type_agent_adel_explainer = z.infer<typeof schema_agent_adel_explainer>
+
+// The schema sent to vLLM for one call: clause_id can only be one of this hit's candidate
+// clauses, so the model cannot write any other string (the clause check still runs after).
+export function schema_agent_adel_explainer_for(clause_ids: readonly [string, ...string[]]) {
+  return schema_agent_adel_explainer.extend({
+    clause_id: z.enum(clause_ids).describe('One of the candidate clause_ids, copied exactly'),
+  })
+}
+
+// The flag that is saved and sent to the host and moderators (guideline §6.2). Adel flags; he
+// never certifies: certification is false on every flag (red line 4).
+export const schema_adel_flag = z.object({
+  flag_id: z.string().min(1),
+  pack_id: z.string().min(1),
+  pack_version: z.string().min(1),
+  clause_id: z.string().min(1),
+  severity: z.enum(enum_adel_severity),
+  evidence: z.object({ span_ids: z.array(z.string()).min(1) }),
+  statement: z.literal(adel_statement),
+  note: z.string().max(adel_note_max),
+  certification: z.literal(false),
+})
+
+export type type_adel_flag = z.infer<typeof schema_adel_flag>

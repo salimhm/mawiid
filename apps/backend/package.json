@@ -10,6 +10,7 @@
         "test": "bun test src agents",
         "email:check": "bun run --env-file=../../.env scripts/check-email.ts",
         "llm:check": "bun run --env-file=../../.env scripts/check-llm.ts",
+        "adel:check": "bun run --env-file=../../.env scripts/check-adel.ts",
         "db:migrate:main": "bun x prisma migrate dev --config prisma.main.config.ts",
         "db:migrate:tenant": "bun x prisma migrate dev --config prisma.tenant.config.ts",
         "db:generate": "bun x prisma generate --config prisma.main.config.ts && bun x prisma generate --config prisma.tenant.config.ts",
