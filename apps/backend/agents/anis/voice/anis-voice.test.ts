@@ -95,7 +95,9 @@ const send = () => redis.redis as unknown as RedisClient
 
 describe('Anis Voice through the local OpenAI-compatible server', () => {
   test('reads the meeting with its tools, answers in the schema, and the Citation Check drops the invented span', async () => {
-    const uid = await question()
+    // The Clerk saw the point covered: the model's covered claim stands.
+    await fixture.vault.roomAgendaItem.updateMany({ data: { room_agenda_item_state: 'covered', room_agenda_item_covered_span_ids: ['SG_1'] } })
+    const uid = await question('What did we say about the budget?')
 
     const outcome = await anis_voice_answer(room_uid, uid, database, send())
 
@@ -148,7 +150,16 @@ describe('Anis Voice through the local OpenAI-compatible server', () => {
     const outcome = await anis_voice_answer(room_uid, uid, database, send())
 
     expect(outcome?.status).toBe('answered')
-    expect(outcome?.answer).toMatchObject({ question_id: uid, answer: '', uncovered: [{ goal_id: 'p1', title: 'Budget review', evidence: 'no covering span' }] })
+    // A coverage question is answered from the Clerk's state (guideline §7.1), in words too.
+    expect(outcome?.answer).toMatchObject({ question_id: uid, answer: 'Not covered yet: Budget review.', uncovered: [{ goal_id: 'p1', title: 'Budget review', evidence: 'no covering span' }] })
+  })
+
+  test('a point the Clerk has not seen covered is never reported covered (seen with Qwen3)', async () => {
+    const uid = await question()
+
+    const outcome = await anis_voice_answer(room_uid, uid, database, send())
+
+    expect(outcome?.answer).toMatchObject({ answer: 'Not covered yet: Budget review.', covered: [], uncovered: [{ goal_id: 'p1' }] })
   })
 
   test('answers a question once', async () => {

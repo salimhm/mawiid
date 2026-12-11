@@ -91,6 +91,10 @@ describe('ai_citation_check', () => {
     // A short id is removed only as a whole word.
     expect(citation_clean_text('Step p12 and the p1 budget.', ids)).toBe('Step p12 and the budget.')
     expect(citation_clean_text('Yes, the budget was reviewed: costs are fine.', ids)).toBe('Yes, the budget was reviewed: costs are fine.')
+    // The preposition an id leaves behind goes too (seen with Qwen3), and only then.
+    expect(citation_clean_text("We said 'the traffic doesn't work.' This was covered in SG_f95a1d5141d0.", ids)).toBe("We said 'the traffic doesn't work.' This was covered.")
+    expect(citation_clean_text('Le budget est validé dans SG_f95a1d5141d0.', ids)).toBe('Le budget est validé.')
+    expect(citation_clean_text('Please come in.', ids)).toBe('Please come in.')
   })
 
   test('the not_sure placeholder is not shown as an answer', () => {

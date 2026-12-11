@@ -13,6 +13,7 @@ import { ai_error_name } from '@ai/log.ai'
 import { ai_metrics } from '@ai/metrics.ai'
 import { lib_tenant_id } from '@lib/tenant.lib'
 import { agent_anis_voice } from '@agents/anis/voice/anis-voice.agent'
+import { anis_voice_ground } from '@agents/anis/voice/anis-voice.ground.ai'
 import { ai_profile, ai_profile_settings } from '@ai/profile.ai'
 import type { ai_slots } from '@ai/slots.ai'
 
@@ -66,7 +67,8 @@ export async function anis_voice_reply(
   let dropped = 0
   if (result.success) {
     const checked = ai_citation_check(result.data, await service_anis_meeting.citable(scope))
-    answer = checked.answer
+    // Then the facts the platform knows: coverage from the Clerk, presence from LiveKit.
+    answer = anis_voice_ground(text, checked.answer, result.meeting)
     dropped = checked.dropped
   } else {
     answer = ai_answer_not_sure(not_sure_reason[result.reason])

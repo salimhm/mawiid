@@ -85,11 +85,11 @@ export const schema_agent_anis_voice = z.object({
   covered: z
     .array(z.object({ goal_id: z.string(), span_ids: z.array(z.string()).min(1) }))
     .max(12)
-    .describe('Agenda points the spans show as discussed'),
+    .describe('Agenda points whose state is covered, with the spans that covered them'),
   uncovered: z
     .array(z.object({ goal_id: z.string(), title: z.string(), evidence: z.literal('no covering span') }))
     .max(12)
-    .describe('Agenda points no span covers'),
+    .describe('Agenda points whose state is not covered (open or only touched)'),
   not_sure: z.array(z.object({ point: z.string().max(200), reason: z.string().max(200) })).max(6),
 })
 

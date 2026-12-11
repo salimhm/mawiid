@@ -1,7 +1,7 @@
 import type { type_anis_answer } from '@contracts/room'
 import type { type_agent_anis_voice } from '@agents/constant/types'
 
-type citation_answer = Omit<type_anis_answer, 'question_id'>
+export type citation_answer = Omit<type_anis_answer, 'question_id'>
 
 // The Citation Check (guideline §5.3 layer 5, red line 7). Runs on every model answer before
 // it is saved or sent: a span_id must be a phrase of this meeting, a goal_id a point of its
@@ -23,7 +23,7 @@ export function citation_clean_text(text: string, ids: Iterable<string>) {
   // Quotes around an id, French guillemets included: « p1 ».
   const one = `(?:['"\u2018\u2019\u201c\u201d\u00ab\u2039]\\s*)?${id}(?:\\s*['"\u2018\u2019\u201c\u201d\u00bb\u203a])?`
   const list = `${one}(?:\\s*(?:,|and|et)\\s*${one})*`
-  return text
+  const cleaned = text
     // "(goal_id: p1)", "(span_id SG_1, SG_2)"
     .replace(new RegExp(`\\s*\\(\\s*(?:${label}\\s*[:=]?\\s*)?${list}\\s*\\)`, 'gi'), '')
     // "with the span_id SG_1", "avec le goal_id 'p1'", "cited by span_id: SG_1"
@@ -32,6 +32,12 @@ export function citation_clean_text(text: string, ids: Iterable<string>) {
     .replace(new RegExp(`\\s*${one}`, 'g'), '')
     .replace(/\s+([.,;:!?])/g, '$1')
     .replace(/\s{2,}/g, ' ')
+    .trim()
+  if (cleaned === text.trim()) return cleaned
+  // An id taken out can leave its preposition behind: "This was covered in." (seen with Qwen3).
+  return cleaned
+    .replace(/\s+(?:in|under|from|by|with|at|see|on|of|dans|sous|par|avec|selon|de|du|des)(?=\s*(?:[.,;:!?)]|$))/gi, '')
+    .replace(/\s+([.,;:!?])/g, '$1')
     .trim()
 }
 
