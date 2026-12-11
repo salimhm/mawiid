@@ -111,13 +111,24 @@ export async function lib_livekit_ensure(room: {
       // caption agent's, so it never takes a person's place (it can be dispatched at any time).
       maxParticipants: room.room_max_participants > 0 ? room.room_max_participants + 1 : 0,
       metadata: room.room_metadata,
-      agents: room.room_translation_enabled ? [lib_livekit_translator(room.room_uid)] : undefined,
+      // Agents mode: the caption worker joins at room start so Anis has a transcript to read.
+      agents: room.room_translation_enabled || lib_livekit_agents_mode() ? [lib_livekit_translator(room.room_uid)] : undefined,
     }),
   )
 }
 
+// Agents mode (guideline §8.1 step 2, §8.2): the AI agents (Anis) work from the saved transcript,
+// so the caption worker is dispatched when the room starts and, told {agents: true}, transcribes
+// and saves speech even while nobody has captions on. Captions still reach only those who turn
+// them on. MAWIID_AGENTS_MODE=0 turns it off: speech is then transcribed only while someone has
+// captions on, and Anis hears nothing otherwise.
+export function lib_livekit_agents_mode() {
+  return process.env.MAWIID_AGENTS_MODE !== '0'
+}
+
 export function lib_livekit_translator(room_uid: string) {
-  return new RoomAgentDispatch({ agentName: translator_agent, metadata: JSON.stringify({ room_uid }) })
+  const metadata = lib_livekit_agents_mode() ? { room_uid, agents: true } : { room_uid }
+  return new RoomAgentDispatch({ agentName: translator_agent, metadata: JSON.stringify(metadata) })
 }
 
 async function lib_livekit_translator_dispatch(room_uid: string) {

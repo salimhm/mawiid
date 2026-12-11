@@ -55,6 +55,13 @@ In the panel (`useAnis`, host only): a point shows the further of the browser's 
 state (a manual mark wins), so points covered while the host's captions were off still show.
 Each alert kind shows once, whichever of the page or the server is first.
 
+Where the transcript comes from: the caption worker (`services/ai`) in agents mode (guideline
+§8.1). The backend dispatches it when the LiveKit room is created (`lib_livekit_translator`,
+metadata `{room_uid, agents: true}`), and it saves what signed-in people say even while nobody
+has captions on (finished phrases only, no partials, no translation unless someone reads
+captions in another language). `MAWIID_AGENTS_MODE=0` turns this off: Anis then hears only
+what is said while someone has captions on.
+
 ## Anis Voice (`agents/anis/voice/`, `agents/tools/anis_tool/`)
 
 | Endpoint | Who | Does |

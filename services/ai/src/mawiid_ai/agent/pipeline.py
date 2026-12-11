@@ -187,8 +187,12 @@ class RoomPipeline:
         stage_timings: bool = False,
         executor: Executor | None = None,
         name: str = "",
+        agents: bool = False,
     ) -> None:
         """Without a translator (no translation model on this machine), only the originals are sent.
+        ``agents``: the room has an AI agent (agents mode, guideline §8.1 step 2). Speech is then
+        transcribed and saved even while nobody has captions on, since the agents read the saved
+        transcript; captions are still sent only to those who switched them on.
         ``executor`` runs this room's speech-to-text calls (default: asyncio's shared pool). Give each
         speech-to-text model its own, so threads waiting on one model's lock never hold up another's."""
         self._router = router
@@ -210,8 +214,9 @@ class RoomPipeline:
         self._languages: dict[str, str | None] = {}
         # The language they speak, when they picked one. None: detected, starting from the one they read.
         self._spoken_languages: dict[str, str | None] = {}
-        # Who switched captions on. Nobody: nothing is transcribed, sent or saved.
+        # Who switched captions on. Nobody (and no agents): nothing is transcribed, sent or saved.
         self._captions: set[str] = set()
+        self._agents = agents
 
     def set_language(self, identity: str, code: str | None, spoken_code: str | None = None) -> None:
         """Record a participant's language attributes; a speaker's stream follows the spoken one."""
@@ -233,11 +238,27 @@ class RoomPipeline:
             self._captions.add(identity)
         else:
             self._captions.discard(identity)
+        self._apply_level()
 
     def remove(self, identity: str) -> None:
         self._captions.discard(identity)
         self._languages.pop(identity, None)
         self._spoken_languages.pop(identity, None)
+        self._apply_level()
+
+    def _transcribing(self) -> bool:
+        return bool(self._captions) or self._agents
+
+    def _stream_level(self) -> int:
+        """The compute level for the speech-to-text streams: the load-shedding level, and at least
+        1 (no partial transcripts) when only the agents listen: they read finished phrases only."""
+        return self.shed_level if self._captions else max(self.shed_level, 1)
+
+    def _apply_level(self) -> None:
+        level = self._stream_level()
+        for speaker in self._speakers:
+            if speaker.stream is not None:
+                speaker.stream.degrade(level)
 
     def listeners(self) -> dict[str, list[str]]:
         """Identities with captions on, per Mawiid language."""
@@ -266,7 +287,7 @@ class RoomPipeline:
         try:
             async for chunk in audio:
                 self._observe_backlog(speaker, audio)
-                if not self._captions:
+                if not self._transcribing():
                     await self._close(speaker)
                     continue
                 picked = self._spoken_languages.get(identity)
@@ -329,9 +350,7 @@ class RoomPipeline:
             "%s: captions %s to level %d to keep up with the load (worst speaker backlog %.1f s)",
             self._name, "reduced" if level > previous else "restored", level, worst,
         )
-        for speaker in self._speakers:
-            if speaker.stream is not None:
-                speaker.stream.degrade(level)
+        self._apply_level()
         if self._captions:
             self._spawn_status(sorted(self._captions))
 
@@ -360,8 +379,8 @@ class RoomPipeline:
             return False
         try:
             speaker.stream = await self._stt(self._router.open_stream, language, detect)
-            if self.shed_level:
-                speaker.stream.degrade(self.shed_level)
+            if self._stream_level():
+                speaker.stream.degrade(self._stream_level())
         except Exception:
             log.exception("could not open speech-to-text for %s (%s)", speaker.identity, language)
             speaker.retry_at = self._clock() + OPEN_RETRY_S
@@ -409,7 +428,7 @@ class RoomPipeline:
             await self._emit(speaker, result)
 
     async def _emit(self, speaker: _Speaker, result: Transcript) -> None:
-        if not self._captions:
+        if not self._transcribing():
             return
         if speaker.segment_id is not None and speaker.segment_language != result.language:
             # The final heard another language than the partials: other people get it, so it starts
