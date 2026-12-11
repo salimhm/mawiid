@@ -52,7 +52,7 @@ export const tool_meeting_search_transcript = createTool({
 
 export const tool_meeting_get_roster = createTool({
   name: 'meeting_get_roster',
-  description: 'The people of this meeting: user_id, speaker_label (as in spans), display name and role.',
+  description: 'The people of this meeting: user_id, speaker_label (as in spans), display name, role, and in_room (in the meeting now; false if they left or never came).',
   parameters: dto_tool_meeting.none,
   execute: async (_input, options) => {
     const context = await lib_tool_check_context(options, 'meeting_get_roster')

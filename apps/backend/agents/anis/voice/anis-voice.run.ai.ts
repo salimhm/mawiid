@@ -100,7 +100,7 @@ export async function anis_voice_answer(
     if (!question || question.anis_question_status !== 'pending') return null
     const room = await vault.room.findFirst({ where: { room_id: question.room_id } })
     if (!room) return null
-    const scope = { vault, room, database }
+    const scope = { vault, room, database, redis }
     const reply = await anis_voice_reply(scope, question.anis_question_text, {
       ...options,
       user_id: question.user_id,

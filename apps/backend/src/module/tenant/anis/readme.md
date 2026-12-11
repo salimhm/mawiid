@@ -87,7 +87,10 @@ guess. Each tool call is audited (`ai.tool.call` / `ai.tool.denied`, ids only).
 
 The tools (`meeting_get_agenda`, `_goals`, `_briefing`, `_search_transcript`, `_roster`, `_clock`)
 are read-only and take the room from the platform context, never from the model. Search is
-keyword scoring over the spoken text and its saved translations, at most 20 spans.
+keyword scoring over the spoken text and its saved translations, at most 20 spans. The roster
+marks each person `in_room` from the LiveKit webhook (`participant_joined` / `participant_left`,
+guideline §8.2), kept in Redis at `room:{uid}:present` (one field per LiveKit participant, so
+two tabs count once) and cleared when the room closes.
 
 In the panel, a question goes to Voice; the page answers from what it heard when Voice is not
 running or has not answered in 10 s. Cited phrases this page heard show as quotes.

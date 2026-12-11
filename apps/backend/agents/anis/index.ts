@@ -53,7 +53,7 @@ export const agent_anis: type_ai_agent_run = async ({ tenant_id, meeting_id, tex
   return await service_vault_migration.run(meeting_id, database, async () => {
     const room = await vault.room.findFirst({ where: { room_uid: meeting_id } });
     if (!room) return { text: 'Anis could not find this meeting.' };
-    const reply = await anis_voice_reply({ vault, room, database }, text, { user_id: null });
+    const reply = await anis_voice_reply({ vault, room, database, redis }, text, { user_id: null });
     if (!reply.result.success) {
       // Ids, the reason and the error's name only (red line 11).
       console.error('Anis Voice failed', meeting_id, reply.result.reason, ai_error_name(reply.result.error));
