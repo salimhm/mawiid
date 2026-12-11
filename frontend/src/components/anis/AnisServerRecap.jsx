@@ -4,14 +4,23 @@ import AnisMark from './AnisMark'
 import { api, errorMessage } from '../../services/api'
 import { notify } from '../../services/notifications'
 
-// Scribe drafts within a couple of minutes of the end; the page checks every 10 s meanwhile.
-const POLL_MS = 10000
-const POLL_MAX = 30
+// The room closes about 20 s after the last person leaves and Scribe drafts within seconds to a
+// minute; the page checks every 5 s meanwhile (at most POLL_MAX times).
+const POLL_MS = 5000
+const POLL_MAX = 60
 
+// While the page is still checking (waiting) and once it has stopped. 'none' means the room is
+// still open: it closes about 20 s after the last person leaves. 'pending' that never ends means
+// Scribe had nothing to draft (no captions, so no transcript) or the model failed.
 const STATUS_TEXT = {
-  pending: 'Anis is writing the recap from the meeting transcript…',
+  none: 'Anis writes the recap once everyone has left the meeting. Stay on this page: it updates by itself.',
+  pending: 'Anis is writing the recap from the meeting transcript… This takes a few seconds.',
   draft: 'The host is reviewing the recap Anis drafted.',
   discarded: 'The host discarded the recap.',
+}
+const STOPPED_TEXT = {
+  none: 'The meeting is still going. Anis writes the recap once everyone has left.',
+  pending: 'Anis could not write a recap for this meeting. Captions may have been off, so nothing was transcribed.',
 }
 
 // The recap Anis Scribe drafted from the saved transcript (GET /anis/recap). The host reviews
@@ -20,6 +29,7 @@ export default function AnisServerRecap({ roomCode }) {
   const [data, setData] = useState(null)
   const [keep, setKeep] = useState({})
   const [busy, setBusy] = useState(false)
+  const [waiting, setWaiting] = useState(true)
 
   useEffect(() => {
     if (!roomCode)
@@ -34,13 +44,18 @@ export default function AnisServerRecap({ roomCode }) {
           return
         setData(next)
         setKeep((prev) => Object.fromEntries((next.recap?.action_items || []).map((item) => [item.key, prev[item.key] ?? item.status !== 'discarded'])))
-        // Members keep checking while the host reviews the draft: the recap is theirs to read
-        // as soon as it is confirmed.
-        const waiting = next.status === 'pending' || (next.status === 'draft' && !next.can_confirm)
-        if (waiting && ++polls < POLL_MAX)
+        // 'none' right after leaving: the room closes about 20 s after the last person leaves
+        // (LiveKit departureTimeout), then Scribe drafts. Members keep checking while the host
+        // reviews the draft: the recap is theirs to read as soon as it is confirmed.
+        const again = next.status === 'none' || next.status === 'pending' || (next.status === 'draft' && !next.can_confirm)
+        if (again && ++polls < POLL_MAX)
           timer = setTimeout(load, POLL_MS)
+        else
+          setWaiting(false)
       } catch {
         // No recap to show (not signed in, not a member, or the backend is away).
+        if (!cancelled)
+          setData(null)
       }
     }
     load()
@@ -50,7 +65,7 @@ export default function AnisServerRecap({ roomCode }) {
     }
   }, [roomCode])
 
-  if (!data || data.status === 'none')
+  if (!data)
     return null
   const recap = data.recap
   const name = (id) => (id === null || id === undefined ? null : data.people?.[String(id)] || `Member ${id}`)
@@ -91,13 +106,17 @@ export default function AnisServerRecap({ roomCode }) {
   return (
     <section aria-labelledby='anis-server-recap-title' className='w-full mt-10 rounded-[20px] border border-white/10 bg-white/[0.02] p-4 sm:p-5 text-left'>
       <div className='flex items-center gap-3'>
-        <AnisMark size={32} live={data.status === 'pending'} />
+        <AnisMark size={32} live={waiting && (data.status === 'none' || data.status === 'pending')} />
         <div className='flex-1 min-w-0'>
           <h2 id='anis-server-recap-title' className='font-montserrat text-[14px] font-semibold text-white'>
             Meeting recap{data.status === 'draft' && data.can_confirm ? ' · draft' : ''}
           </h2>
-          <p className='font-inter text-[12px] text-white/45'>
-            {data.status === 'confirmed' ? 'Confirmed by the host' : data.can_confirm ? 'Drafted by Anis. Check it before you confirm: nothing is shared until you do.' : STATUS_TEXT[data.status]}
+          <p aria-live='polite' className='font-inter text-[12px] text-white/45'>
+            {data.status === 'confirmed'
+              ? 'Confirmed by the host'
+              : data.can_confirm
+                ? 'Drafted by Anis. Check it before you confirm: nothing is shared until you do.'
+                : (!waiting && STOPPED_TEXT[data.status]) || STATUS_TEXT[data.status]}
           </p>
         </div>
       </div>

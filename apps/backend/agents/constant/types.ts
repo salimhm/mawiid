@@ -101,7 +101,9 @@ const anis_scribe_line = z.string().min(1).max(300)
 const anis_scribe_spans = z.array(z.string()).min(1).max(20)
 
 export const schema_agent_anis_scribe = z.object({
-  summary: z.array(z.object({ text: anis_scribe_line, span_ids: anis_scribe_spans })).max(8),
+  // At least one line: with the schema forced, vLLM often lets Qwen3 close an optional list at
+  // once ("summary": [ ]), even when the part has phrases. A chunk always has phrases.
+  summary: z.array(z.object({ text: anis_scribe_line, span_ids: anis_scribe_spans })).min(1).max(8),
   decisions: z.array(z.object({ text: anis_scribe_line, span_ids: anis_scribe_spans })).max(8),
   action_items: z
     .array(

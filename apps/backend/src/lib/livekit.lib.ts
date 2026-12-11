@@ -144,12 +144,20 @@ export async function lib_livekit_translator_stop(room_uid: string) {
 }
 
 export async function lib_livekit_broadcast(room_uid: string, topic: string, event: unknown, identities?: string[]) {
-  return await lib_livekit_call(() =>
-    lib_livekit_room.sendData(room_uid, encoder.encode(JSON.stringify(event)), DataPacket_Kind.RELIABLE, {
-      topic,
-      destinationIdentities: identities,
-    }),
-  )
+  return await lib_livekit_call(async () => {
+    try {
+      return await lib_livekit_room.sendData(room_uid, encoder.encode(JSON.stringify(event)), DataPacket_Kind.RELIABLE, {
+        topic,
+        destinationIdentities: identities,
+      })
+    } catch (error) {
+      // LiveKit answers 503 "no response from servers" when no node hosts the room: it has
+      // closed (the recap events come after the meeting). Nobody is there to receive it, so
+      // it is the same as not found. A LiveKit that is down fails to connect instead.
+      if (error instanceof ServerError && error.status === 503 && /no response from servers/i.test(error.message)) return null
+      throw error
+    }
+  })
 }
 
 export async function lib_livekit_participant(room_uid: string, user_id: number) {

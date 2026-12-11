@@ -118,7 +118,9 @@ redis:
 
 # Host networking so the WebRTC UDP ports are reachable; --dev uses devkey/secret,
 # which matches postman/.env.postman. infra/livekit.dev.yaml sends webhooks to the
-# backend on :3000, so participants who bypass a ban or removal are disconnected.
+# backend on :3000 (room_finished closes the room and starts the recap; participants who
+# bypass a ban or removal are disconnected). Linux has no host.docker.internal unless
+# --add-host maps it to the host, as Docker Desktop does.
 # The container is recreated each time so config changes always apply.
 # Inside Docker, LiveKit would announce its container address (172.17.x.x) for media,
 # which only this machine can reach: other devices on the LAN connect, then drop.
@@ -128,6 +130,7 @@ NODE_IP ?= $(shell hostname -I 2>/dev/null | tr ' ' '\n' | grep -m1 -E '^[0-9]+\
 livekit:
 	@docker rm -f $(LIVEKIT_CONTAINER) >/dev/null 2>&1 || true
 	@docker run -d --name $(LIVEKIT_CONTAINER) \
+		--add-host=host.docker.internal:host-gateway \
 		-p 7880:7880/tcp \
 		-p 7881:7881/tcp \
 		-p 7882:7882/udp \
