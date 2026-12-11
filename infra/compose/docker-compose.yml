@@ -52,11 +52,14 @@ services:
     restart: unless-stopped
     env_file:
       - .env.production
+      - path: .env.agents
+        required: false
     environment:
       REDIS_URL: redis://redis:6379
       LIVEKIT_URL: http://livekit:7880
       LOCAL_LLM_BASE_URL: http://172.17.0.1:8001/v1
       LOCAL_LLM_MODEL: qwen3-30b-a3b
+      MAWIID_GATE_URL: http://gate:3100
       # GET /health and /metrics (apps/backend/src/ai/metrics.ai.ts). Set
       # AGENTS_HEALTH_HOST=0.0.0.0 for Prometheus to scrape it from another container.
       AGENTS_HEALTH_PORT: "3200"
@@ -73,6 +76,45 @@ services:
       retries: 3
       start_period: 30s
 
+  gate:
+    profiles: ["azimuth"]
+    build:
+      context: ../..
+      dockerfile: infra/compose/Dockerfile.backend
+    command: ["bun", "run", "src/gate.ts"]
+    restart: unless-stopped
+    env_file:
+      - .env.production
+      - .env.gate
+    environment:
+      GATE_HOST: 0.0.0.0
+      GATE_PORT: "3100"
+    expose:
+      - "3100"
+    depends_on:
+      warehouse:
+        condition: service_healthy
+        required: false
+    healthcheck:
+      test: ["CMD", "bun", "-e", "const r = await fetch('http://127.0.0.1:3100/health'); process.exit(r.ok ? 0 : 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+  warehouse:
+    profiles: ["azimuth-demo"]
+    image: postgres:17-alpine
+    restart: unless-stopped
+    env_file:
+      - .env.warehouse
+    volumes:
+      - ./warehouse-demo/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - warehouse_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
   redis:
     image: redis:7-alpine
     restart: unless-stopped
@@ -129,3 +171,4 @@ volumes:
   caddy_config:
   caddy_data:
   redis_data:
+  warehouse_data:

@@ -3,6 +3,9 @@
 .env.*
 !.env.example
 !.env.production.example
+!.env.gate.example
+!.env.agents.example
+!.env.warehouse.example
 !.env.postman
 .secrets/
 certificates/
@@ -51,3 +54,4 @@ infra/compose/runtime/
 
 # Generated test reports (scripts/test_report.py)
 reports/
+"output/" 

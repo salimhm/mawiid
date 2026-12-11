@@ -9,6 +9,9 @@ export const room_topic = {
   caption_status: 'mawiid.captions.status.v1',
   // Anis (AI agents guideline §8.5): sent by the agents service, to the host only.
   anis: 'mawiid.anis.v1',
+  // Adel (AI agents guideline §8.5): flags, sent by the agents service to the host and moderators.
+  adel: 'mawiid.adel.v1',
+  azimuth: 'mawiid.azimuth.v1',
 } as const
 
 export const room_attribute = {
@@ -103,6 +106,7 @@ export const room_stream_event = {
   // The transcript is final: the grace period after room.closed is over (guideline §8.1).
   room_sealed: 'room.sealed',
   anis_question: 'anis.question',
+  azimuth_question: 'azimuth.question',
 } as const
 
 export type type_room_stream_type = (typeof room_stream_event)[keyof typeof room_stream_event]
@@ -123,6 +127,12 @@ export type type_room_stream_transcript_segment = {
 export type type_room_stream_anis_question = {
   room_uid: string
   anis_question_uid: string
+  user_id: number
+}
+
+export type type_room_stream_azimuth_question = {
+  room_uid: string
+  azimuth_query_uid: string
   user_id: number
 }
 
@@ -209,3 +219,51 @@ export type type_room_event_anis =
   | type_room_event_anis_items
   | type_room_event_anis_answer
   | type_room_event_anis_recap
+
+// mawiid.adel.v1. Adel flags; he never certifies (architecture red line 4): the statement is
+// fixed and certification is always false. Every flag cites a clause_id of a loaded pack
+// version, and its evidence is phrases of this meeting (span_id = transcript_segment_id). The
+// note never repeats the sensitive value.
+export type type_adel_flag_shape = {
+  flag_id: string
+  pack_id: string
+  pack_version: string
+  clause_id: string
+  severity: 'info' | 'watch' | 'high'
+  evidence: { span_ids: string[] }
+  statement: 'this pack flags this clause'
+  note: string
+  certification: false
+}
+
+export type type_room_event_adel_flag = {
+  type: 'adel.flag'
+  room_uid: string
+  // Which detector hit, for the panel's icon: card, iban, secret, health_terms_fr...
+  detector_id: string
+  created_at: string
+} & type_adel_flag_shape
+
+export type type_room_event_adel = type_room_event_adel_flag
+
+export type type_azimuth_refusal = 'no_view' | 'no_grant' | 'cap' | 'pack_block' | 'not_sure'
+
+export type type_azimuth_answer = {
+  question_id?: string
+  answer: string
+  view_id: string | null
+  grant_id: string | null
+  query_id: string | null
+  row_count: number
+  masked_columns: string[]
+  span: 'none'
+  refusal: type_azimuth_refusal | null
+}
+
+export type type_room_event_azimuth_answer = {
+  type: 'azimuth.answer'
+  room_uid: string
+  azimuth_query_uid: string
+  status: 'answered' | 'failed'
+  view_title: string | null
+} & type_azimuth_answer

@@ -8,7 +8,7 @@ import { service_room_route } from '@module/main/participants/room-route.service
 import { service_vault_migration } from '@module/main/vault/vault-migration.service'
 import { service_anis_meeting } from '@module/tenant/anis/anis-meeting.service'
 import { ai_model_id } from '@agents/registery'
-import { clerk_normalize, clerk_wake_query } from '@agents/anis/clerk/clerk.ai'
+import { clerk_agent_question, clerk_normalize } from '@agents/anis/clerk/clerk.ai'
 import { clerk_room } from '@agents/anis/clerk/clerk-room.ai'
 import { agent_anis_scribe, type scribe_chunk_input } from '@agents/anis/scribe/anis-scribe.agent'
 import { ai_audit_append } from '@ai/audit.ai'
@@ -80,7 +80,7 @@ export async function anis_scribe_draft(
         translations: { where: { deleted_at: null }, select: { translation_language: true, translation_text: true } },
       },
     })
-    const spoken = rows.filter((row) => clerk_wake_query(row.transcript_text) === null)
+    const spoken = rows.filter((row) => !clerk_agent_question(row.transcript_text))
     if (!spoken.length) return { status: 'empty' as const }
 
     const [brief, roster] = await Promise.all([service_anis_meeting.brief(scope), service_anis_meeting.roster(scope)])

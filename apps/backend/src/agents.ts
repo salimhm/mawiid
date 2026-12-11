@@ -2,18 +2,24 @@ import '@lib/env.lib'
 import { hostname } from 'node:os'
 import { create_database_client } from '@db/client.db'
 import { lib_tenant_id } from '@lib/tenant.lib'
-import { lib_agents_alive_key, lib_agents_alive_ttl_seconds } from '@lib/room-stream.lib'
+import { lib_agents_alive_key, lib_agents_alive_ttl_seconds, lib_azimuth_alive_key } from '@lib/room-stream.lib'
 import { create_redis_client } from '@storage/redis.storage'
 import { ai_model_id } from '@agents/registery'
 import { clerk_deliver, create_clerk_loop, create_scribe_loop, create_voice_loop } from '@agents/anis'
+import { adel_pack_selection, create_adel_loop } from '@agents/adel'
+import { create_azimuth_loop } from '@agents/azimuth/azimuth-loop.ai'
+import { azimuth_gate_config } from '@agents/azimuth/gate/gate-client.ai'
+import { lib_error, type lib_error_value } from '@lib/error.lib'
 import { create_ai_slots } from '@ai/slots.ai'
 import { ai_agents_serve, ai_metrics, ai_model_probe } from '@ai/metrics.ai'
 import { ai_error_name } from '@ai/log.ai'
 
 // The agents service (guideline §5.1, §8.6): same image as the backend, its own process.
 //   bun run src/agents.ts
-// Three loops: the Clerk (rules, no model), Anis Voice and Anis Scribe (Qwen3). Voice and
-// Scribe run only when LOCAL_LLM_* is set; the Clerk runs either way (sign-off check 3).
+// Four loops: the Clerk (rules, no model), Anis Voice and Anis Scribe (Qwen3), and Adel
+// (detectors and rules, with the Explainer on Qwen3). Voice and Scribe run only when
+// LOCAL_LLM_* is set; the Clerk and Adel run either way (sign-off check 3; Adel then flags with
+// the default note).
 const agents_poll_ms = Number(process.env.AGENTS_POLL_MS) || 1000
 // How often the local model is asked for its model list (health and mawiid_agents_model_up).
 const agents_model_probe_ms = 30_000
@@ -47,6 +53,7 @@ function agents_preflight() {
   // with these keys, so they must not be set for this process.
   const cloud = ['VOLTAGENT_PUBLIC_KEY', 'VOLTAGENT_SECRET_KEY'].filter((name) => process.env[name])
   if (cloud.length) throw new Error(`Unset ${cloud.join(' and ')}: agent telemetry must stay inside the install (red line 2)`)
+  if (process.env.AZIMUTH_WAREHOUSE_URL) throw new Error('Unset AZIMUTH_WAREHOUSE_URL: only the Purpose Gate holds the warehouse credential (red line 5)')
   // Every AI record carries tenant_id (architecture §8); missing outside dev is a hard stop.
   lib_tenant_id()
 }
@@ -76,6 +83,16 @@ if (import.meta.main) {
   const slots = create_ai_slots(3)
   const voice = voice_configured() ? create_voice_loop(database, redis, { consumer, slots }) : null
   const scribe = voice ? create_scribe_loop(database, redis, { slots }) : null
+  // Adel's packs, loaded once (guideline §6.2). A failed signature or a missing pack stops Adel
+  // only: he flags nothing and audits why in each room; the other loops run.
+  const adel_packs = await adel_pack_selection().catch((error: unknown) => {
+    const known = typeof error === 'object' && error !== null && 'code' in error && 'status' in error
+    console.error('Adel packs not loaded:', known ? (error as lib_error_value).code : ai_error_name(error))
+    return { error: known ? (error as lib_error_value) : lib_error.adel_pack_invalid }
+  })
+  const adel = create_adel_loop(database, redis, { consumer, packs: adel_packs, use_model: Boolean(voice), slots })
+  const gate = azimuth_gate_config()
+  const azimuth = voice && gate ? create_azimuth_loop(database, redis, { consumer, gate, slots }) : null
 
   let stopping = false
   const is_stopping = () => stopping
@@ -98,6 +115,12 @@ if (import.meta.main) {
     )
   }
   console.log(`agents service started (clerk${voice ? ', anis voice, anis scribe' : '; anis voice and scribe off: LOCAL_LLM_* not set'}, poll ${agents_poll_ms} ms)`)
+  console.log(
+    'error' in adel_packs
+      ? `adel off: packs not loaded (${adel_packs.error.code})`
+      : `adel on: ${adel_packs.map((pack) => `${pack.pack_id} ${pack.pack_version}${pack.signature === 'verified' ? '' : ' (unsigned, dev)'}`).join(', ')}; explainer ${voice ? 'on Qwen3' : 'off, rules only'}`,
+  )
+  console.log(azimuth ? `azimuth on: gate ${gate!.url}` : `azimuth off: ${voice ? 'MAWIID_GATE_URL or GATE_SERVICE_TOKEN not set' : 'LOCAL_LLM_* not set'}`)
 
   await Promise.all([
     every(agents_poll_ms, is_stopping, 'Clerk', () => clerk.tick()),
@@ -106,6 +129,14 @@ if (import.meta.main) {
       ? every(agents_poll_ms, is_stopping, 'Anis Voice', async () => {
           await redis.send('SET', [lib_agents_alive_key, consumer, 'EX', String(lib_agents_alive_ttl_seconds)])
           await voice.tick()
+        })
+      : Promise.resolve(),
+    // Adel: detectors on every new phrase, the Explainer within the shared model slots.
+    every(agents_poll_ms, is_stopping, 'Adel', () => adel.tick()),
+    azimuth
+      ? every(agents_poll_ms, is_stopping, 'Azimuth', async () => {
+          await redis.send('SET', [lib_azimuth_alive_key, consumer, 'EX', String(lib_agents_alive_ttl_seconds)])
+          await azimuth.tick()
         })
       : Promise.resolve(),
     // Last in priority (guideline §5.5): one recap at a time, checked every 5 s.

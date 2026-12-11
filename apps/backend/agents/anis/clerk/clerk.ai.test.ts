@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { clerk_analyze, clerk_due_alerts, clerk_wake_query, type clerk_brief, type clerk_segment } from '@agents/anis/clerk/clerk.ai'
+import { clerk_analyze, clerk_azimuth_query, clerk_due_alerts, clerk_wake_query, type clerk_brief, type clerk_segment } from '@agents/anis/clerk/clerk.ai'
 // The browser Clerk the server one was ported from: both must agree.
 const browser_path = '../../../../../frontend/src/lib/anis.js'
 const browser = (await import(browser_path)) as {
@@ -61,6 +61,13 @@ describe('clerk_analyze', () => {
   test('a question to Anis is not meeting content', () => {
     const only_question = clerk_analyze(brief, [{ id: 'q', speaker_id: 1, text: 'Anis, did we cover the budget review?', at: 5 }], 5)
     expect(only_question.items[0]!.state).toBe('open')
+  })
+
+  test('a question to Azimuth is not meeting content either', () => {
+    for (const text of ['Azimuth, what was the budget review in Q3?', 'Hey Azimut, budget review?', 'أزيموت شحال budget review'])
+      expect(clerk_analyze(brief, [{ id: 'q', speaker_id: 1, text, at: 5 }], 5).items[0]!.state).toBe('open')
+    expect(clerk_azimuth_query('Azimut, combien de ventes ?')).toBe('combien de ventes ?')
+    expect(clerk_azimuth_query('the azimuth of the antenna')).toBeNull()
   })
 
   test('finds a point through a translation saved with the phrase', () => {

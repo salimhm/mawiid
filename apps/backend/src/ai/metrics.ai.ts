@@ -6,6 +6,7 @@ import type { ai_slots } from '@ai/slots.ai'
 // Labels are outcomes, kinds and loop names only: never a room, a question or meeting text.
 
 const voice_buckets_s = [0.5, 1, 2, 4, 6, 8, 10, 15]
+const azimuth_buckets_s = [1, 2, 4, 6, 8, 10, 15, 30]
 
 type counter = Map<string, number>
 const counters = {
@@ -15,8 +16,10 @@ const counters = {
   clerk_alerts: new Map() as counter,
   voice_answers: new Map() as counter,
   scribe_runs: new Map() as counter,
+  azimuth_answers: new Map() as counter,
 }
 const voice_latency = { buckets: Array<number>(voice_buckets_s.length).fill(0), count: 0, sum: 0 }
+const azimuth_latency = { buckets: Array<number>(azimuth_buckets_s.length).fill(0), count: 0, sum: 0 }
 const loop_last_ok_ms = new Map<string, number>()
 let model: { up: boolean | null; checked_ms: number | null; latency_ms: number | null } = { up: null, checked_ms: null, latency_ms: null }
 
@@ -44,6 +47,15 @@ export const ai_metrics = {
   scribe_run(status: string) {
     add(counters.scribe_runs, status)
   },
+  azimuth_answer(outcome: string, latency_ms: number) {
+    add(counters.azimuth_answers, outcome)
+    const seconds = latency_ms / 1000
+    azimuth_buckets_s.forEach((bucket, index) => {
+      if (seconds <= bucket) azimuth_latency.buckets[index]!++
+    })
+    azimuth_latency.count++
+    azimuth_latency.sum += seconds
+  },
   model_checked(up: boolean, latency_ms: number | null, now_ms = Date.now()) {
     model = { up, checked_ms: now_ms, latency_ms }
   },
@@ -52,6 +64,9 @@ export const ai_metrics = {
     voice_latency.buckets.fill(0)
     voice_latency.count = 0
     voice_latency.sum = 0
+    azimuth_latency.buckets.fill(0)
+    azimuth_latency.count = 0
+    azimuth_latency.sum = 0
     loop_last_ok_ms.clear()
     model = { up: null, checked_ms: null, latency_ms: null }
   },
@@ -78,6 +93,12 @@ export const ai_metrics = {
     rows.push(`mawiid_agents_anis_voice_seconds_sum ${voice_latency.sum}`, `mawiid_agents_anis_voice_seconds_count ${voice_latency.count}`)
     family('mawiid_agents_anis_scribe_runs_total', 'counter', 'Anis Scribe runs by status (draft, failed, exists, empty, no_room).')
     labelled('mawiid_agents_anis_scribe_runs_total', 'status', counters.scribe_runs)
+    family('mawiid_agents_azimuth_answers_total', 'counter', 'Azimuth answers by outcome (answered, answered_template, no_rows, no_view, no_grant, cap, not_sure, timeout, ...).')
+    labelled('mawiid_agents_azimuth_answers_total', 'outcome', counters.azimuth_answers)
+    family('mawiid_agents_azimuth_seconds', 'histogram', 'Azimuth answer time from the question (target: 10 s).')
+    azimuth_buckets_s.forEach((bucket, index) => rows.push(`mawiid_agents_azimuth_seconds_bucket{le="${bucket}"} ${azimuth_latency.buckets[index]}`))
+    rows.push(`mawiid_agents_azimuth_seconds_bucket{le="+Inf"} ${azimuth_latency.count}`)
+    rows.push(`mawiid_agents_azimuth_seconds_sum ${azimuth_latency.sum}`, `mawiid_agents_azimuth_seconds_count ${azimuth_latency.count}`)
     family('mawiid_agents_model_up', 'gauge', '1 when the local model answered the last check, 0 when not, -1 before the first check or when it is off.')
     rows.push(`mawiid_agents_model_up ${model.up === null ? -1 : model.up ? 1 : 0}`)
     if (slots) {

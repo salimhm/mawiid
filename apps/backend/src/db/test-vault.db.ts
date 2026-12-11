@@ -9,6 +9,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PrismaLibSql } from '@prisma/adapter-libsql'
+import { PrismaClient as MainClient } from '@db/generated/main/client.ts'
 import { PrismaClient as TenantClient } from '@db/generated/tenant/client.ts'
 import { apply_migration } from '@db/utils.db'
 
@@ -22,6 +23,20 @@ export async function create_test_vault() {
     vault,
     async close() {
       await vault.$disconnect()
+      await rm(directory, { recursive: true, force: true })
+    },
+  }
+}
+
+export async function create_test_main_db() {
+  const directory = await mkdtemp(join(tmpdir(), 'mawiid-main-'))
+  const url = `file:${join(directory, 'main.db')}`
+  await apply_migration(url, join(import.meta.dir, '../../prisma/main/migrations'), '')
+  const main_db = new MainClient({ adapter: new PrismaLibSql({ url }) })
+  return {
+    main_db,
+    async close() {
+      await main_db.$disconnect()
       await rm(directory, { recursive: true, force: true })
     },
   }

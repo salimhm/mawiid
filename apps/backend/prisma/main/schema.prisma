@@ -9,11 +9,12 @@ datasource db {
 }
 
 model Organization {
-  organization_id   Int          @id @default(autoincrement())
+  organization_id   Int           @id @default(autoincrement())
   organization_name String
-  created_at        DateTime     @default(now())
+  created_at        DateTime      @default(now())
   deleted_at        DateTime?
   departments       Department[]
+  azimuth_views     AzimuthView[]
 
   @@index([organization_name], map: "organization_name_idx")
   @@index([deleted_at], map: "organization_deleted_at_idx")
@@ -102,4 +103,47 @@ model RoomRoute {
   @@index([vault_id], map: "room_route_vault_id_idx")
   @@index([deleted_at], map: "room_route_deleted_at_idx")
   @@map("room_route")
+}
+
+model AzimuthView {
+  azimuth_view_id          Int            @id @default(autoincrement())
+  azimuth_view_uid         String
+  organization_id          Int
+  azimuth_view_title       Json
+  azimuth_view_description String         @default("")
+  azimuth_view_grain       String
+  azimuth_view_terms       Json           @default("[]")
+  azimuth_view_source      String
+  azimuth_view_columns     Json           @default("[]")
+  azimuth_view_status      String         @default("draft")
+  azimuth_view_version     Int            @default(1)
+  azimuth_view_approved_by Int?
+  created_at               DateTime       @default(now())
+  deleted_at               DateTime?
+  organization             Organization   @relation(fields: [organization_id], references: [organization_id])
+  azimuth_grants           AzimuthGrant[]
+
+  @@unique([azimuth_view_uid], map: "azimuth_view_uid_idx", where: { deleted_at: null })
+  @@index([organization_id], map: "azimuth_view_organization_id_idx")
+  @@index([azimuth_view_status], map: "azimuth_view_status_idx")
+  @@index([deleted_at], map: "azimuth_view_deleted_at_idx")
+  @@map("azimuth_view")
+}
+
+model AzimuthGrant {
+  azimuth_grant_id           Int         @id @default(autoincrement())
+  azimuth_grant_uid          String
+  azimuth_view_id            Int
+  azimuth_grant_subject_type String
+  azimuth_grant_subject_id   Int
+  azimuth_grant_granted_by   Int?
+  created_at                 DateTime    @default(now())
+  deleted_at                 DateTime?
+  azimuth_view               AzimuthView @relation(fields: [azimuth_view_id], references: [azimuth_view_id])
+
+  @@unique([azimuth_grant_uid], map: "azimuth_grant_uid_idx")
+  @@unique([azimuth_view_id, azimuth_grant_subject_type, azimuth_grant_subject_id], map: "azimuth_grant_view_subject_idx", where: { deleted_at: null })
+  @@index([azimuth_grant_subject_type, azimuth_grant_subject_id], map: "azimuth_grant_subject_idx")
+  @@index([deleted_at], map: "azimuth_grant_deleted_at_idx")
+  @@map("azimuth_grant")
 }

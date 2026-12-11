@@ -6,11 +6,11 @@
 - `workflow/router.ts`: picks the agent with no model call, in the contract's order:
   1. a name addressed (Anis or Azimuth) → that agent;
   2. agenda, goals, briefing or "did we cover" (English, French, Arabic, Darija) → Anis;
-  3. a catalog term → Azimuth;
+  3. a data question (how much, combien, montant, شحال, قداش, كم, a quarter or a year…) with a term of an approved catalog view → Azimuth;
   4. else Anis.
-- `workflow/index.ts`: VoltAgent workflow `ai_workflow`, for questions: `route`, then `agent` (Anis or Azimuth). It returns `{ agent, reason, text, model, latency_ms }`.
+- `workflow/index.ts`: VoltAgent workflow `ai_workflow`, for questions: `route`, then `agent` (Anis or Azimuth). Input `{ tenant_id, meeting_id, user_id, text, addressed, request_uid }`: `addressed` skips the router (the Azimuth loop sends `azimuth`), `request_uid` is the question's uid; the `route` step refuses another tenant. It returns `{ agent, reason, text, model, latency_ms, azimuth }`, where `azimuth` is Azimuth's full answer (or `null`).
 - `workflow/watch.ts`: VoltAgent workflow `ai_watch_workflow`, for Adel only. It takes one finished transcript span `{ tenant_id, meeting_id, span_id, text }`. Adel never answers questions and is never routed.
-- `adel/`, `azimuth/`: placeholders. Each sends the text to Qwen3 as-is: no prompt, tools or output schema yet.
+- `adel/` and `azimuth/`: see their sections below.
 - `constant/types.ts`: all constants, types and schemas, including Anis's output schemas (`schema_agent_anis_voice`, `schema_agent_anis_scribe`).
 
 ## Anis (Saad)
@@ -25,13 +25,70 @@
 
 Shared by all three agents, in `src/ai/`: profiles (`profile.ai.ts`), Tool Broker, Citation Check, audit chain, model slots, room stream, log and metrics. The HTTP API is `src/module/tenant/anis/` (its readme has the details).
 
+## Adel (Abdellah)
+
+Rules first, the model only after a hit (guideline §6.2): no hit, no model call. Adel flags; he never certifies.
+
+- `adel/pack/pack.ai.ts`: the pack loader. One JSON file per pack (`<name>.json`) with its Ed25519 signature next to it (`<name>.json.sig`, base64, over the file's exact bytes). Folder: `ADEL_PACKS_DIR` (the read-only `/packs` volume in production), else `adel/packs/`. Public key: `ADEL_PACK_PUBLIC_KEY` (PEM or base64 DER). A signature that does not verify is a hard stop; without a key, packs load unsigned in dev only. `adel_pack_selection` loads the packs named in `ADEL_PACKS` (comma-separated, default `gdpr`) and the tenant overlay named in `ADEL_PACK_OVERLAY` (`custom.<tenant>.json`, signed like the rest). Clause ids must be unique across the loaded packs. `hipaa` and `hds` are hooks only and are refused. Agents only read packs (red line 9).
+- `adel/packs/`: `gdpr.json`, `dora.json`, `nis2.json`, all **drafts** (`2026.12.0-draft`, real article numbers) until Sagin approves the clause content and signs them.
+- `adel/detect/detect.ai.ts`: the detectors, no model. Card (Luhn), IBAN (mod 97), email, phone, Moroccan CIN, secrets (password said with its value, API keys, private keys), and health, payment, security-incident and ICT-disruption words in French, English and Arabic (with Darija). Words with a business meaning are left out or need their context ("hack", "compromised", "surgery", "diagnosed", "downtime", اختراق alone). French and English lists run on phrases of their own language; Arabic lists run on every phrase and French lists also on Arabic ones (mixed Darija and French). Every match is kept, so every one is masked before the model.
+- `adel/flag/flag.ai.ts`: from hits to flags. **One draft per phrase, detector and pack**, with that pack's candidate clauses ("this pack flags this clause": GDPR does not hide NIS2's or DORA's duty). The clause check refuses a `clause_id` that is not in a loaded pack version or not a candidate for the hit. The flag is always built by code: `certification: false`, fixed statement, the clause's severity, evidence limited to this meeting's phrases. The model's note is replaced by the default note when it holds a value (digits, email, key), a verdict word (compliant, illegal, violation, conforme, مخالف…) or a participant's name; health flags always get the default note. `adel_flag_by_rules` builds the same flag without the model.
+- `adel/explainer/`: the Explainer (profile `adel_explainer`, Qwen3, temperature 0, 200 tokens, 10 s). It reads the candidate clauses through the Tool Broker (`tools/adel_tool/policy.tool.ts`, `policy_list_clauses`, audited), gets the phrase **masked** (values and participants' names), and must answer in a schema built for each call: `clause_id` is an enum of that hit's candidates, so vLLM cannot write another one.
+- `adel/adel.run.ai.ts`: one room's new phrases: detect, then the Explainer (or the rules if the model is off or fails), the clause check, then the `adel_flag` row, its audit row (ids only) and an `ai_usage` row for a model call. When the model fails, times out or its answer is rejected (audited as `adel.model.rejected`), the rules write the flag: a model mistake never hides a real hit. A phrase, detector and pack is flagged once (unique index).
+- `adel/adel-loop.ai.ts`: consumer group `adel` on each room stream, in the agents service (`src/agents.ts`). Sends each flag on `mawiid.adel.v1` to the active host and moderators only. First time it sees a room: audit `adel.pack.loaded` (or `adel.pack.refused` with the reason, and no flags).
+- `adel/index.ts`: exports the loop; `agent_adel` (watch workflow) runs the detectors and rules only, no model, nothing saved. **Omar's placeholder was replaced.**
+- `GET /adel/flag?room_uid=` (`src/module/tenant/adel/`): the meeting's flags, host and active moderators only.
+- Table `adel_flag` (tenant migration `20261210120000_add_adel_flag`). Contract: `room_topic.adel`, `type_room_event_adel_flag` in `packages/contracts/src/room.ts`.
+- Tests (`bun test agents/adel`): labelled phrases (clear, context, security; 25 ordinary phrases with no flag), signatures, pack selection, clause check, and the full run against a fake Qwen3 server (masking, clause enum, rules fallback, one flag per pack, dedupe, loop, delivery, endpoint roles), plus the review's false positives (10 Dec) as no-flag phrases.
+
+Not done: the frontend panel, the tenant-admin pack setting (env vars for now), Sagin's approved and signed packs.
+
+### Testing Adel with Qwen3
+
+From `apps/backend`, with `LOCAL_LLM_BASE_URL` (with `http://`), `LOCAL_LLM_MODEL` and `LOCAL_LLM_BASE_API_KEY` in the root `.env`, and `ENV=dev` (the draft packs are unsigned):
+
+1. `bun run llm:check`: Qwen3 answers.
+2. `ENV=dev ADEL_PACKS=gdpr,dora,nis2 bun run adel:check`: 14 sample phrases (fr, en, Darija, mixed Darija and French, one prompt injection, two with no hit) through the real pipeline on a throwaway local vault. Each flag shows its pack, clause, severity, `by model` or `by rules (model: <why>)`, and the note. Expected: one flag per pack that covers the hit, all `by model`, no value, name or verdict in any note, the last two phrases `no flag`. `bun run adel:check "<your phrase>"` tries one phrase; `--rules` runs without the model.
+3. In a real meeting: start the agents service; speak a card number or "we had a ransomware attack"; the host gets `mawiid.adel.v1`, and `GET /adel/flag?room_uid=` lists the flag.
+
+## Azimuth (Omar, Salim)
+
+Questions on company figures, answered only from approved views, through the Purpose Gate, with the asker's own grants. The model never writes SQL and never writes a figure: code fills every number from the gate's rows. An answer always names its source, and a refusal is said plainly (`no_view`, `no_grant`, `cap`, `not_sure`).
+
+- `azimuth/index.ts`: `agent_azimuth`, the entry the workflow calls. It needs the runtime the loop puts in the workflow context (vault, room, saved question, gate client); without it, or for another question, it answers `not_sure` with no model call.
+- `azimuth/azimuth.run.ai.ts`: one question, one deadline (10 s from the question, `AI_AZIMUTH_TIMEOUT_MS`):
+  1. the asker's catalog through the Tool Broker (`catalog_list_views`, then `catalog_describe_view` for up to 12 views, audited);
+  2. term match on all approved views: if the question only matches views the asker cannot read, `no_grant`; no granted view at all, `no_view`. No model call for either;
+  3. the Planner (profile `azimuth_planner`, Qwen3, temperature 0) writes one plan in a schema built for each call: `view_id`, columns, filter columns and text values are enums of the asker's views, so vLLM cannot name anything else. It can refuse (`no_view`, `not_sure` with what is missing);
+  4. the gate checks the plan (`/gate/propose`) and runs it (`/gate/execute`); its refusals become the answer;
+  5. no rows: a fixed sentence with the conditions, never "zero sales";
+  6. the Speaker (profile `azimuth_speaker`, temperature 0.2) writes one sentence with placeholders such as `{r0.total_sales_mad}`. The figure check refuses any number that is not a placeholder (numbers from the question are allowed), then code fills the placeholders in the asker's format (`4 812 300 MAD`, `4,812,300 MAD`). If the Speaker fails or is refused, a plain template gives the same figures;
+  7. the source line (`Source : Ventes par ville et trimestre · 1 ligne.`), then the answer is saved once with its `ai_usage` rows and the audit row (ids only).
+  For an Arabic question spoken in the meeting, the phrase's saved French (or English) translation is added for the term match and the Planner.
+- `azimuth/planner/`, `azimuth/speaker/`: prompts (drafts `draft-2026-12-11`, for Sagin to approve) and agents. `azimuth/answer/`: language, the fixed sentences in en, fr and ar, number formats, the figure check and the template. `azimuth/catalog/`: catalog read and the router's terms (cached 60 s). `azimuth/gate/`: the gate client.
+- `azimuth/azimuth-loop.ai.ts`: consumer group `azimuth` on each room stream, in the agents service (`src/agents.ts`), 3 questions at a time. Each answer goes on `mawiid.azimuth.v1` to the asker only. The loop starts only with `LOCAL_LLM_*`, `MAWIID_GATE_URL` and `GATE_SERVICE_TOKEN` set (log `azimuth on: gate <url>`), and keeps `agents:azimuth:alive` fresh so `POST /azimuth/ask` answers 503 when it is off. The agents service refuses to start if it sees `AZIMUTH_WAREHOUSE_URL`.
+- `tools/azimuth_tool/`: `catalog_list_views` and `catalog_describe_view` (columns without their warehouse `source`). The user always comes from the call context, never from the model.
+- `anis/clerk/clerk.ai.ts`: a question to Azimuth is not meeting content for Anis's goal coverage (`clerk_agent_question`).
+- HTTP and data: `POST /azimuth/ask` and `GET /azimuth/ask` (`src/module/tenant/azimuth/`), the gate (`src/module/main/gate/`, its own process `src/gate.ts`), the catalog (`src/module/main/azimuth/`). Each has its `implementation.md`. Tables `azimuth_view`, `azimuth_grant` (main) and `azimuth_query` (vault). Contract: `room_topic.azimuth`, `type_azimuth_answer`, `type_room_event_azimuth_answer` in `packages/contracts/src/room.ts`. Metrics: `mawiid_agents_azimuth_answers_total{outcome}`, `mawiid_agents_azimuth_seconds`.
+- Tests (`bun test agents/azimuth agents/tools/azimuth_tool src/module/main/gate src/module/tenant/azimuth`): the run through `ai_workflow` against a fake Qwen3 server (answer shape, enums, the figure check, masked values nowhere, zero rows, refusals, model or gate down, the deadline, Darija with its translation, delivery to the asker only, no double answer), the gate, the tools and the endpoint.
+
+Not done: the frontend (the "Azimuth, …" wake words, the answer card, the listener), `pack_block` and Adel on Azimuth answers (later), Sagin's approval of the prompts and of the demo view.
+
+### Testing Azimuth with Qwen3
+
+From `apps/backend`, with `LOCAL_LLM_BASE_URL`, `LOCAL_LLM_MODEL` and `LOCAL_LLM_BASE_API_KEY` in the root `.env`:
+
+1. `bun run llm:check`: Qwen3 answers.
+2. `bun run azimuth:check`: 11 questions (French, English, Arabic, Darija, a ranking, a comparison, a masked client, payroll without a grant, a city that is not in the data, a prompt injection) through the real pipeline, with an in-process gate and a throwaway SQLite warehouse. Each shows the status, outcome, plan and answer, then `as expected` or not. Expected: the right figures, `no_grant` for payroll, no figure for Agadir, and never the masked client name (the script exits with an error if it leaks). `bun run azimuth:check "<your question>"` tries one question.
+3. In a real meeting: see `src/module/tenant/azimuth/implementation.md`.
+
 ## Missing
 
-- Adel and Azimuth: prompt, tools and output schema in each placeholder.
 - Calling `ai_watch_workflow` for each finished transcript span (from the transcript save or the room stream).
 
 ## How to test
 
 - Router and agents, with no model needed: run `bun test agents`.
+- Azimuth with Qwen3: `bun run azimuth:check` (above).
 - Qwen3 answers: run `bun run llm:check` from `apps/backend`, with the `LOCAL_LLM_*` values filled in the root `.env`. Expected output: `[llm] model { text: "ok", ... }`.
 - Full workflow with Qwen3 on a real room: `bun run llm:check <room_uid>`. Expected output: `[llm] completed { agent: "anis", reason: "name", text: <Anis's answer>, ... }`.
