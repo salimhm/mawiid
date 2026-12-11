@@ -45,6 +45,13 @@ describe('adel_flag_drafts', () => {
     expect(card.clauses.map((clause) => clause.clause_id)).toEqual(['gdpr.art32.financial', 'gdpr.art4.contact'])
   })
 
+  test('detectors pointing at the same clause in one phrase and pack are one draft', () => {
+    const [draft, ...rest] = adel_flag_drafts(adel_detect_run([{ span_id: 'x', text: 'My card number is 4111 1111 1111 1111', language: 'en-US' }]), packs)
+    expect(rest).toEqual([])
+    expect(draft).toMatchObject({ detector_id: 'card', detector_ids: ['card', 'payment_terms_en'] })
+    expect(draft!.clauses.map((clause) => clause.clause_id)).toEqual(['gdpr.art32.financial', 'gdpr.art4.contact'])
+  })
+
   test('a detector no clause names gives no draft', () => {
     expect(adel_flag_drafts(adel_detect_run([{ span_id: 'x', text: 'mail me at a@b.co' }]), [{ ...pack, clauses: [pack.clauses[0]!] }])).toEqual([])
   })

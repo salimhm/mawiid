@@ -15,7 +15,7 @@ import { adel_statement, schema_adel_flag } from '@agents/constant/types'
 import { adel_pack_selection, type adel_pack_loaded } from '@agents/adel/pack/pack.ai'
 import { adel_room_run } from '@agents/adel/adel.run.ai'
 import { adel_deliver, create_adel_loop } from '@agents/adel/adel-loop.ai'
-import { agent_adel } from '@agents/adel'
+import { adel_watch_span } from '@agents/adel'
 
 // A fake OpenAI-compatible server stands in for Qwen3 (vLLM), as in the Anis tests: the
 // Explainer goes through the real registry, HTTP call and schema parsing.
@@ -359,21 +359,69 @@ describe('GET /adel/flag', () => {
 })
 
 describe('agent_adel (watch workflow entry)', () => {
-  test('lists the clauses a span raises, without the value and without a model call', async () => {
-    // The draft packs are unsigned: they load in dev only.
-    const saved = { env: process.env.ENV, key: process.env.ADEL_PACK_PUBLIC_KEY }
+  // The draft packs are unsigned: they load in dev only.
+  const saved = { env: process.env.ENV, key: process.env.ADEL_PACK_PUBLIC_KEY, packs: process.env.ADEL_PACKS }
+  beforeAll(() => {
     process.env.ENV = 'dev'
+    process.env.ADEL_PACKS = 'gdpr'
     delete process.env.ADEL_PACK_PUBLIC_KEY
-    try {
-      const { text } = await agent_adel({ tenant_id: 'test-tenant', meeting_id: 'SG_x', text: 'My card is 4111 1111 1111 1111' })
-      expect(text).toContain('gdpr.art32.security')
-      expect(text).not.toContain('4111')
-      expect(requests).toHaveLength(0)
-      expect((await agent_adel({ tenant_id: 'other', meeting_id: 'SG_x', text: 'x' })).text).toBe('Adel cannot watch another company.')
-    } finally {
-      if (saved.env === undefined) delete process.env.ENV
-      else process.env.ENV = saved.env
-      if (saved.key !== undefined) process.env.ADEL_PACK_PUBLIC_KEY = saved.key
-    }
+  })
+  afterAll(() => {
+    for (const [name, value] of [['ENV', saved.env], ['ADEL_PACK_PUBLIC_KEY', saved.key], ['ADEL_PACKS', saved.packs]] as const)
+      if (value === undefined) delete process.env[name]
+      else process.env[name] = value
+  })
+  const watch = (input: Partial<Parameters<typeof adel_watch_span>[0]>, use_model = false) =>
+    adel_watch_span({ tenant_id: 'test-tenant', meeting_id: room_uid, span_id: '', text: '', ...input }, { database, redis: redis.redis as never }, { use_model })
+
+  test('the same run as the loop: the phrase is read from the vault, saved, audited and sent', async () => {
+    const span = await say('My card is 4111 1111 1111 1111')
+
+    const reply = await watch({ span_id: span, text: 'whatever the caller sends' })
+
+    expect(reply).toMatchObject({ model: 'rules', flags: 1 })
+    expect(reply.text).toContain('gdpr.art32.security')
+    expect(reply.text).not.toContain('4111')
+    const row = await fixture.vault.adelFlag.findFirstOrThrow()
+    // The flag points at the phrase, not at the meeting.
+    expect(row.adel_flag_span_id).toBe(span)
+    expect(await fixture.vault.audit.count({ where: { audit_action: 'adel.flag' } })).toBe(1)
+    expect(broadcast).toHaveBeenCalledTimes(1)
+    // The loop seeing the same phrase later flags nothing new.
+    expect((await watch({ span_id: span })).text).toBe('Already flagged.')
+  })
+
+  test('with Qwen3 on, the model field names the model', async () => {
+    const span = await say('My card is 4111 1111 1111 1111')
+    answer = explained(span)
+    const reply = await watch({ span_id: span }, true)
+    expect(reply).toMatchObject({ model: 'qwen3-30b-a3b', flags: 1 })
+  })
+
+  test('another tenant, an empty phrase id or an unknown meeting are refused', async () => {
+    expect((await watch({ tenant_id: 'other', span_id: 'SG_1' })).text).toBe('Adel cannot watch another company.')
+    expect((await watch({ span_id: '' })).text).toBe('Adel needs the meeting and the phrase id.')
+    expect((await watch({ meeting_id: ' ', span_id: 'SG_1' })).text).toBe('Adel needs the meeting and the phrase id.')
+    route_find.mockRejectedValueOnce(lib_error.room_not_found)
+    expect((await watch({ span_id: 'SG_1' })).text).toBe('Adel could not find this meeting.')
+    expect(await fixture.vault.adelFlag.count()).toBe(0)
+  })
+})
+
+describe('one flag per phrase, pack and clause', () => {
+  test('a card number said with the words "card number" is one flag, named after the number', async () => {
+    const span = await say('My card number is 4111 1111 1111 1111')
+    const result = await run([span], { use_model: false })
+    expect(result!.flags.map((flag) => [flag.pack_id, flag.clause_id, flag.detector_id])).toEqual([['pack.gdpr', 'gdpr.art32.security', 'card']])
+  })
+
+  test('the same word in two languages is one flag', async () => {
+    const mixed = await say('Karim est مريض, il a un cancer', 'fr-FR')
+    const untagged = await say('We had a ransomware attack', '')
+    const result = await run([mixed, untagged], { use_model: false })
+    const keys = result!.flags.map((flag) => `${flag.evidence.span_ids[0]} ${flag.pack_id} ${flag.clause_id}`)
+    expect(keys).toEqual([...new Set(keys)])
+    expect(keys.filter((key) => key.startsWith(mixed))).toEqual([`${mixed} pack.gdpr gdpr.art9.health`])
+    expect(keys.filter((key) => key.startsWith(untagged))).toHaveLength(3)
   })
 })
