@@ -22,8 +22,12 @@ their device. The browser analysis remains the instant preview.
 
 - `clerk.ai.ts`: `clerk_analyze`, `clerk_due_alerts`, `clerk_wake_query`, ported from
   `frontend/src/lib/anis.js` with the same thresholds. `clerk.ai.test.ts` checks both agree.
-- `clerk-room.ai.ts`: one run for one room. Reads the brief and the whole saved transcript
-  (spoken text and its translations) from the vault, skips questions to Anis, writes each
+- `clerk-room.ai.ts`: one run for one room. Reads the brief and the saved transcript (spoken
+  text and its translations) from the vault: the whole transcript the first time, then only the
+  phrases saved since the last run (counts kept in memory per room, `clerk_tally`), so long
+  meetings and many rooms cost the same per tick. It reads everything again after a restart,
+  when a point's title or hints change, when a counted phrase was removed, and for the last run
+  of a closed room. It skips questions to Anis, writes each
   point's `state`, `hits`, `covered_span_ids` (transcript_segment_id) and `covered_at`, and saves
   due time alerts (`halfway`, `closing`, `overtime`) for the host in `anis_alert`, once per kind.
   `closing` ("X minutes left") names every goal still open, critical ones first.

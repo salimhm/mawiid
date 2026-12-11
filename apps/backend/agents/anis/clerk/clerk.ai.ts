@@ -152,31 +152,79 @@ export function clerk_wake_query(text: unknown) {
     .trim()
 }
 
-// Compares the transcript with the brief. Cheap enough to run on every new batch.
-export function clerk_analyze(brief: clerk_brief, transcript: clerk_segment[], now = 0): clerk_analysis {
-  const phrases = transcript
-    .filter((segment) => clerk_wake_query(segment.text) === null)
-    .map((segment) => ({ segment, words: clerk_content_words(segment.text) }))
-  const items = brief.items.map((item) => {
-    const keywords = clerk_item_keywords(item)
-    const hits = keywords.length ? phrases.filter((phrase) => mentions(item, phrase.words)).map((phrase) => phrase.segment) : []
-    const speakers = new Set(hits.map((hit) => hit.speaker_id))
+// What the Clerk counts for one agenda point, phrase by phrase. Kept between runs so a long
+// meeting is not re-read every 30 s: only the phrases saved since the last run are added
+// (clerk_tally with `from`). span_ids and hit_ats can be bounded: the run keeps what it saves.
+export type clerk_tally = {
+  hits: number
+  speakers: number[]
+  span_ids: string[]
+  first_at: number | null
+  last_at: number | null
+  hit_ats: number[]
+}
+// signature: the brief's words the counts depend on. Another title or hint starts over.
+export type clerk_progress = { signature: string; tallies: clerk_tally[] }
+export type clerk_tally_limits = { span_ids?: number; hit_ats?: number }
+
+export function clerk_brief_signature(brief: clerk_brief) {
+  return JSON.stringify(brief.items.map((item) => [item.key, item.title, item.hints]))
+}
+
+const empty_tally = (): clerk_tally => ({ hits: 0, speakers: [], span_ids: [], first_at: null, last_at: null, hit_ats: [] })
+
+// Adds phrases to the counts (from scratch without `from`, or when the brief's words changed).
+export function clerk_tally(
+  brief: clerk_brief,
+  transcript: clerk_segment[],
+  from?: clerk_progress,
+  limits: clerk_tally_limits = {},
+): clerk_progress {
+  const signature = clerk_brief_signature(brief)
+  const tallies =
+    from && from.signature === signature && from.tallies.length === brief.items.length
+      ? from.tallies.map((tally) => ({ ...tally, speakers: [...tally.speakers], span_ids: [...tally.span_ids], hit_ats: [...tally.hit_ats] }))
+      : brief.items.map(empty_tally)
+  const matchers = brief.items.map((item) => ({ item, any: clerk_item_keywords(item).length > 0 }))
+  for (const segment of transcript) {
+    if (clerk_wake_query(segment.text) !== null) continue
+    const phrase_words = clerk_content_words(segment.text)
+    for (const [index, { item, any }] of matchers.entries()) {
+      if (!any || !mentions(item, phrase_words)) continue
+      const tally = tallies[index]!
+      tally.hits++
+      if (!tally.speakers.includes(segment.speaker_id)) tally.speakers.push(segment.speaker_id)
+      tally.span_ids.push(segment.id)
+      tally.hit_ats.push(segment.at)
+      if (limits.span_ids !== undefined && tally.span_ids.length > limits.span_ids) tally.span_ids.splice(0, tally.span_ids.length - limits.span_ids)
+      if (limits.hit_ats !== undefined && tally.hit_ats.length > limits.hit_ats) tally.hit_ats.splice(0, tally.hit_ats.length - limits.hit_ats)
+      tally.first_at = tally.first_at === null ? segment.at : Math.min(tally.first_at, segment.at)
+      tally.last_at = tally.last_at === null ? segment.at : Math.max(tally.last_at, segment.at)
+    }
+  }
+  return { signature, tallies }
+}
+
+// The coverage of the brief from the counts, at meeting second `now`.
+export function clerk_result(brief: clerk_brief, progress: clerk_progress, now = 0): clerk_analysis {
+  const items = brief.items.map((item, index) => {
+    const tally = progress.tallies[index] ?? empty_tally()
     const state: clerk_state =
-      hits.length === 0
+      tally.hits === 0
         ? 'open'
-        : hits.length >= clerk_covered_hits || (hits.length >= 2 && speakers.size >= 2)
+        : tally.hits >= clerk_covered_hits || (tally.hits >= 2 && tally.speakers.length >= 2)
           ? 'covered'
           : 'touched'
     return {
       ...item,
-      keywords,
+      keywords: clerk_item_keywords(item),
       state,
-      hits: hits.length,
-      speakers: speakers.size,
-      span_ids: hits.map((hit) => hit.id),
-      first_at: hits[0]?.at ?? null,
-      last_at: hits.at(-1)?.at ?? null,
-      recent: hits.filter((hit) => now - hit.at <= clerk_current_window_s).length,
+      hits: tally.hits,
+      speakers: tally.speakers.length,
+      span_ids: [...tally.span_ids],
+      first_at: tally.first_at,
+      last_at: tally.last_at,
+      recent: tally.hit_ats.filter((at) => now - at <= clerk_current_window_s).length,
     }
   })
 
@@ -187,6 +235,11 @@ export function clerk_analyze(brief: clerk_brief, transcript: clerk_segment[], n
   const open = items.filter((item) => item.state !== 'covered')
   const critical_open = open.filter((item) => item.critical)
   return { items, current, covered, open, critical_open, progress: items.length ? covered.length / items.length : 0 }
+}
+
+// Compares the whole transcript with the brief (the browser's analyze()).
+export function clerk_analyze(brief: clerk_brief, transcript: clerk_segment[], now = 0): clerk_analysis {
+  return clerk_result(brief, clerk_tally(brief, transcript), now)
 }
 
 const minutes_text = (minutes: number) => `${minutes} minute${minutes === 1 ? '' : 's'}`

@@ -10,8 +10,11 @@ import { service_vault_migration } from '@module/main/vault/vault-migration.serv
 import { service_anis } from '@module/tenant/anis/anis.service'
 import { lib_room_transcript_sealed_at } from '@lib/room-stream.lib'
 import {
-  clerk_analyze,
+  clerk_brief_signature,
   clerk_due_alerts,
+  clerk_result,
+  clerk_tally,
+  type clerk_progress,
   type clerk_alert,
   type clerk_alert_kind,
   type clerk_brief,
@@ -24,6 +27,22 @@ const clerk_lock_ttl_ms = 30_000
 const clerk_lock_release = "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end"
 // Span ids kept per point: enough to cite, bounded for long meetings.
 const clerk_span_ids_max = 50
+// Phrase times kept per point for "now discussing" (last two minutes): far more than two
+// minutes of speech.
+const clerk_hit_ats_max = 200
+
+// Per room, the counts so far and the last transcript row they include. Many rooms run at once
+// for hours: each run adds only the phrases saved since the last one instead of re-reading the
+// whole transcript every 30 s. In memory: after a restart, or on another agents instance, the
+// first run reads the room once. Started over when the brief's words change, when a phrase
+// already counted was removed, and for the last run of a closed room.
+type clerk_cache_entry = { progress: clerk_progress; cursor: number; rows: number; last_at: number | null }
+const clerk_cache = new Map<string, clerk_cache_entry>()
+const clerk_cache_max_rooms = 2_000
+
+export function clerk_cache_clear() {
+  clerk_cache.clear()
+}
 
 export type clerk_saved_alert = clerk_alert & { anis_alert_id: number; recipient_user_id: number; created_at: Date }
 // transcript_sealed_at: when the room's transcript is (or was) sealed, from the vault; null
@@ -66,8 +85,9 @@ async function clerk_host(vault: room_vault, room: Room) {
 }
 
 export const clerk_room = {
-  // Recomputes coverage from the whole saved transcript, writes the item states, and saves
-  // any time alert that is due. Safe to run any number of times.
+  // Updates coverage with the phrases saved since the last run (the whole transcript the first
+  // time), writes the item states, and saves any time alert that is due. Safe to run any
+  // number of times.
   async run(
     room_uid: string,
     database: ReturnType<typeof create_database_client>,
@@ -114,12 +134,22 @@ export const clerk_room = {
       })),
     }
 
+    const closed = room.room_status === 'closed'
+    let cached = closed ? undefined : clerk_cache.get(room_uid)
+    if (cached && cached.progress.signature !== clerk_brief_signature(brief)) cached = undefined
+    if (cached) {
+      const still = await vault.transcript.count({ where: { room_id: room.room_id, deleted_at: null, transcript_id: { lte: cached.cursor } } })
+      if (still !== cached.rows) cached = undefined
+    }
+
     // The spoken text and its saved translations: a French brief still finds a point that
-    // was discussed in English or Darija when a translation was saved.
+    // was discussed in English or Darija when a translation was saved. Only new rows when the
+    // counts so far are kept.
     const rows = await vault.transcript.findMany({
-      where: { room_id: room.room_id, deleted_at: null },
-      orderBy: [{ created_at: 'asc' }, { transcript_started_ms: 'asc' }],
+      where: { room_id: room.room_id, deleted_at: null, ...(cached ? { transcript_id: { gt: cached.cursor } } : {}) },
+      orderBy: { transcript_id: 'asc' },
       select: {
+        transcript_id: true,
         transcript_segment_id: true,
         user_id: true,
         transcript_text: true,
@@ -135,9 +165,18 @@ export const clerk_room = {
       at: clerk_at(room, row.created_at, row.transcript_started_ms),
     }))
 
-    const running = room.room_started_at !== null && room.room_status !== 'closed'
+    const progress = clerk_tally(brief, transcript, cached?.progress, { span_ids: clerk_span_ids_max, hit_ats: clerk_hit_ats_max })
+    const last_at = transcript.length ? transcript.at(-1)!.at : (cached?.last_at ?? null)
+    if (closed) clerk_cache.delete(room_uid)
+    else {
+      clerk_cache.delete(room_uid) // re-inserted last: the oldest room is the first key
+      if (clerk_cache.size >= clerk_cache_max_rooms) clerk_cache.delete(clerk_cache.keys().next().value!)
+      clerk_cache.set(room_uid, { progress, cursor: rows.at(-1)?.transcript_id ?? cached?.cursor ?? 0, rows: (cached?.rows ?? 0) + rows.length, last_at })
+    }
+
+    const running = room.room_started_at !== null && !closed
     const elapsed = running ? Math.max(0, Math.floor((now.getTime() - room.room_started_at!.getTime()) / 1000)) : null
-    const analysis = clerk_analyze(brief, transcript, elapsed ?? transcript.at(-1)?.at ?? 0)
+    const analysis = clerk_result(brief, progress, elapsed ?? last_at ?? 0)
 
     let changed_items = 0
     for (const [index, item] of found.items.entries()) {

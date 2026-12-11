@@ -107,6 +107,19 @@ describe('service_anis_meeting', () => {
     expect(window.spans.map((span) => span.span_id)).toEqual(['SG_2'])
   })
 
+  test("a question's searches share one read of the transcript", async () => {
+    let reads = 0
+    const vault = { transcript: { findMany: (args: never) => (reads++, fixture.vault.transcript.findMany(args)) } }
+    const counted = { ...scope, vault: vault as never }
+    const [matched, latest] = await Promise.all([
+      service_anis_meeting.search_transcript(counted, { query: 'budget' }),
+      service_anis_meeting.search_transcript(counted, { query: '' }),
+    ])
+    expect(reads).toBe(1)
+    expect(matched.spans.length).toBeGreaterThan(0)
+    expect(latest.spans.length).toBeGreaterThan(0)
+  })
+
   test('roster from the room members and their names', async () => {
     expect((await service_anis_meeting.roster(scope)).people.map((person) => [person.user_id, person.display_name, person.role])).toEqual([
       [1, 'Sara Alaoui', 'host'],

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { clerk_analyze, clerk_due_alerts, clerk_wake_query, type clerk_brief, type clerk_segment } from '@agents/anis/clerk/clerk.ai'
+import { clerk_analyze, clerk_due_alerts, clerk_result, clerk_tally, clerk_wake_query, type clerk_brief, type clerk_segment } from '@agents/anis/clerk/clerk.ai'
 // The browser Clerk the server one was ported from: both must agree.
 const browser_path = '../../../../../frontend/src/lib/anis.js'
 const browser = (await import(browser_path)) as {
@@ -117,5 +117,48 @@ describe('clerk_due_alerts', () => {
     expect(clerk_due_alerts(open_brief, analysis, null)).toEqual([])
     expect(clerk_due_alerts({ ...open_brief, minutes: 0 }, analysis, 2000)).toEqual([])
     expect(clerk_due_alerts({ ...open_brief, items: [] }, clerk_analyze({ ...open_brief, items: [] }, [], 0), 2000)).toEqual([])
+  })
+})
+
+describe('clerk_tally: counting run by run gives the same coverage as reading everything', () => {
+  // A long meeting: many speakers, the points coming back again and again.
+  const lines = [
+    'the budget costs went up again',
+    'spending on the cloud doubled',
+    'we need a hiring plan for the mobile team',
+    'le lancement du produit reste en mars',
+    'something else entirely, the coffee machine',
+    'Anis, did we cover the budget?',
+    'release date for the product launch',
+    'more hiring on the mobile side of the team',
+  ]
+  const long: clerk_segment[] = Array.from({ length: 600 }, (_, i) => ({ id: `s${i}`, speaker_id: 1 + (i % 5), text: lines[(i * 7) % lines.length]!, at: i * 3 }))
+
+  test('in pieces of any size', () => {
+    const whole = clerk_analyze(brief, long, 1800)
+    for (const size of [1, 7, 50, 599]) {
+      let progress = clerk_tally(brief, [])
+      for (let start = 0; start < long.length; start += size) progress = clerk_tally(brief, long.slice(start, start + size), progress)
+      expect(clerk_result(brief, progress, 1800)).toEqual(whole)
+    }
+  })
+
+  test('bounded lists keep the latest ids and the same states', () => {
+    let progress = clerk_tally(brief, [], undefined, { span_ids: 50, hit_ats: 200 })
+    for (let start = 0; start < long.length; start += 40) progress = clerk_tally(brief, long.slice(start, start + 40), progress, { span_ids: 50, hit_ats: 200 })
+    const bounded = clerk_result(brief, progress, 1800)
+    const whole = clerk_analyze(brief, long, 1800)
+    expect(bounded.items.map((item) => [item.state, item.hits, item.speakers, item.recent, item.first_at, item.last_at])).toEqual(
+      whole.items.map((item) => [item.state, item.hits, item.speakers, item.recent, item.first_at, item.last_at]),
+    )
+    expect(bounded.items.map((item) => item.span_ids)).toEqual(whole.items.map((item) => item.span_ids.slice(-50)))
+  })
+
+  test('a new title or hint starts the count over; the critical flag does not', () => {
+    const progress = clerk_tally(brief, long.slice(0, 100))
+    const renamed = { ...brief, items: brief.items.map((item, index) => (index === 1 ? { ...item, title: 'Recruitment' } : item)) }
+    expect(clerk_tally(renamed, [], progress)).toEqual(clerk_tally(renamed, []))
+    const flagged = { ...brief, items: brief.items.map((item) => ({ ...item, critical: !item.critical })) }
+    expect(clerk_tally(flagged, [], progress).tallies).toEqual(progress.tallies)
   })
 })
