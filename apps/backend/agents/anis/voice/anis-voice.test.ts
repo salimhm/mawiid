@@ -134,7 +134,7 @@ describe('Anis Voice through the local OpenAI-compatible server', () => {
     // Red line 11: neither the usage row nor the audit holds the question or the answer.
     const audits = await fixture.vault.audit.findMany()
     // Each read is a tool call through the Tool Broker, audited like one the model makes.
-    expect(audits.filter((audit) => audit.audit_action === 'ai.tool.call')).toHaveLength(6)
+    expect(audits.filter((audit) => audit.audit_action === 'ai.tool.call')).toHaveLength(7)
     expect(audits.filter((audit) => audit.audit_action === 'anis.answer')).toHaveLength(1)
     const anis_audit = audits.find((audit) => audit.audit_action === 'anis.answer')!
     expect(anis_audit.audit_metadata).toMatchObject({ outcome: 'answered', dropped: 1 })

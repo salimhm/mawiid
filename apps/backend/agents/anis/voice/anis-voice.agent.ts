@@ -32,8 +32,10 @@ export async function anis_voice_meeting(question: string, context: Omit<ai_tool
     // A refused or failed read gives the model nothing, never an error text to repeat.
     return result && result.success !== false ? result : null
   }
-  const [agenda, briefing, clock, roster, matched, recent] = await Promise.all([
+  const [agenda, goals, briefing, clock, roster, matched, recent] = await Promise.all([
     read('meeting_get_agenda'),
+    // The goals the meeting must reach: its critical points (all points when none is critical).
+    read('meeting_get_goals'),
     read('meeting_get_briefing'),
     read('meeting_get_clock'),
     read('meeting_get_roster'),
@@ -48,6 +50,7 @@ export async function anis_voice_meeting(question: string, context: Omit<ai_tool
     brief: briefing,
     clock,
     people: roster?.people ?? [],
+    goals: ((goals?.goals as { goal_id: string; title: string }[]) ?? []).map((goal) => ({ goal_id: goal.goal_id, title: goal.title })),
     // goal_id is what the answer cites; critical points are the goals that must be covered.
     agenda: items.map((item) => ({
       goal_id: item.item_id,
