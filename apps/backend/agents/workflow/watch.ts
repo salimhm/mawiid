@@ -18,12 +18,14 @@ export const ai_watch_workflow = createWorkflowChain({
     const result = await agent_adel({
       tenant_id: data.tenant_id,
       meeting_id: data.meeting_id,
+      span_id: data.span_id,
       text: data.text,
     });
     return {
       span_id: data.span_id,
       text: result.text,
-      model: process.env.LOCAL_LLM_MODEL!,
+      // The Qwen3 model id, or "rules" when no model was called.
+      model: result.model,
       latency_ms: Date.now() - begin,
     };
   },
