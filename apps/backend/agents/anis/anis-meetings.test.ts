@@ -7,7 +7,7 @@ import { lib_error } from '@lib/error.lib'
 import { service_room } from '@module/main/participants/room.service'
 import { service_room_route } from '@module/main/participants/room-route.service'
 import { service_anis_recap } from '@module/tenant/anis/anis-recap.service'
-import { clerk_room } from '@agents/anis/clerk/clerk-room.ai'
+import { clerk_cache_clear, clerk_room } from '@agents/anis/clerk/clerk-room.ai'
 import { ai_audit_verify } from '@ai/audit.ai'
 import { anis_voice_answer } from '@agents/anis/voice/anis-voice.run.ai'
 import { anis_scribe_draft } from '@agents/anis/scribe/anis-scribe.run.ai'
@@ -213,6 +213,7 @@ const meeting_text = (meeting: meeting) => [
 ]
 
 beforeEach(async () => {
+  clerk_cache_clear()
   requests.length = 0
   process.env.MAWIID_TENANT_ID = 'acme'
   fixture = await create_test_vault()

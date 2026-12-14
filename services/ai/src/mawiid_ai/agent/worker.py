@@ -2,6 +2,11 @@
 (agent name mawiid-translator, when a participant turns captions on) and stays until the
 room ends, working only while someone has captions on.
 
+Agents mode (guideline §8.1 step 2): when the dispatch metadata says {"agents": true}, the
+backend dispatched it at room start for the AI agents (Anis). It then transcribes and saves
+every signed-in speaker even while nobody has captions on, without partial transcripts unless
+someone reads captions. Captions still go only to those who switched them on.
+
     python -m mawiid_ai.agent dev     # development: reloads on code changes
     python -m mawiid_ai.agent start   # production
 
@@ -26,6 +31,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import json
 import logging
 import logging.handlers
 import os
@@ -159,6 +165,15 @@ async def pump(stream: rtc.AudioStream, out: BoundedAudio) -> None:
         out.end()
 
 
+def agents_mode(metadata: str | None) -> bool:
+    """Whether the backend dispatched this job for the AI agents (lib_livekit_translator)."""
+    try:
+        value = json.loads(metadata or "{}")
+    except ValueError:
+        return False
+    return isinstance(value, dict) and value.get("agents") is True
+
+
 def make_uploader(room_uid: str, session: aiohttp.ClientSession) -> TranscriptUploader | None:
     url = os.environ.get("MAWIID_BACKEND_URL")
     token = os.environ.get("INTERNAL_SERVICE_TOKEN")
@@ -224,6 +239,7 @@ async def entrypoint(ctx: JobContext) -> None:
     instance = models.acquire()
     caption_active_rooms.inc()
     room = ctx.room
+    agents = agents_mode(ctx.job.metadata)
     session = aiohttp.ClientSession()
     uploader = make_uploader(room.name, session)
     upload_loop: asyncio.Task[None] | None = None  # runs until cancelled, so it is not in tasks
@@ -246,6 +262,7 @@ async def entrypoint(ctx: JobContext) -> None:
         stage_timings=os.environ.get("MAWIID_STAGE_TIMINGS") == "1",  # load tests only
         executor=instance.executor,
         name=room.name,
+        agents=agents,
     )
 
     def spawn(coroutine) -> None:
@@ -327,9 +344,12 @@ async def entrypoint(ctx: JobContext) -> None:
     ctx.add_shutdown_callback(cleanup)
     await ctx.connect(auto_subscribe=AutoSubscribe.AUDIO_ONLY)
     log.info(
-        "captioning %s (translation %s, speech-to-text copy %d of %d)",
+        "captioning %s (translation %s, speech-to-text copy %d of %d%s)",
         room.name, "on" if models.translator else "unavailable", models.stt.index(instance) + 1, len(models.stt),
+        ", agents mode: transcribing without captions" if agents else "",
     )
+    if agents and uploader is None:
+        log.warning("agents mode in %s but the transcript cannot be saved: the agents will hear nothing", room.name)
     for participant in room.remote_participants.values():
         follow(participant)
         for publication in participant.track_publications.values():

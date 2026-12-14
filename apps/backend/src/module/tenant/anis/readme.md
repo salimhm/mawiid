@@ -22,8 +22,12 @@ their device. The browser analysis remains the instant preview.
 
 - `clerk.ai.ts`: `clerk_analyze`, `clerk_due_alerts`, `clerk_wake_query`, ported from
   `frontend/src/lib/anis.js` with the same thresholds. `clerk.ai.test.ts` checks both agree.
-- `clerk-room.ai.ts`: one run for one room. Reads the brief and the whole saved transcript
-  (spoken text and its translations) from the vault, skips questions to Anis, writes each
+- `clerk-room.ai.ts`: one run for one room. Reads the brief and the saved transcript (spoken
+  text and its translations) from the vault: the whole transcript the first time, then only the
+  phrases saved since the last run (counts kept in memory per room, `clerk_tally`), so long
+  meetings and many rooms cost the same per tick. It reads everything again after a restart,
+  when a point's title or hints change, when a counted phrase was removed, and for the last run
+  of a closed room. It skips questions to Anis, writes each
   point's `state`, `hits`, `covered_span_ids` (transcript_segment_id) and `covered_at`, and saves
   due time alerts (`halfway`, `closing`, `overtime`) for the host in `anis_alert`, once per kind.
   `closing` ("X minutes left") names every goal still open, critical ones first.
@@ -55,6 +59,13 @@ In the panel (`useAnis`, host only): a point shows the further of the browser's 
 state (a manual mark wins), so points covered while the host's captions were off still show.
 Each alert kind shows once, whichever of the page or the server is first.
 
+Where the transcript comes from: the caption worker (`services/ai`) in agents mode (guideline
+§8.1). The backend dispatches it when the LiveKit room is created (`lib_livekit_translator`,
+metadata `{room_uid, agents: true}`), and it saves what signed-in people say even while nobody
+has captions on (finished phrases only, no partials, no translation unless someone reads
+captions in another language). `MAWIID_AGENTS_MODE=0` turns this off: Anis then hears only
+what is said while someone has captions on.
+
 ## Anis Voice (`agents/anis/voice/`, `agents/tools/anis_tool/`)
 
 | Endpoint | Who | Does |
@@ -80,7 +91,10 @@ guess. Each tool call is audited (`ai.tool.call` / `ai.tool.denied`, ids only).
 
 The tools (`meeting_get_agenda`, `_goals`, `_briefing`, `_search_transcript`, `_roster`, `_clock`)
 are read-only and take the room from the platform context, never from the model. Search is
-keyword scoring over the spoken text and its saved translations, at most 20 spans.
+keyword scoring over the spoken text and its saved translations, at most 20 spans. The roster
+marks each person `in_room` from the LiveKit webhook (`participant_joined` / `participant_left`,
+guideline §8.2), kept in Redis at `room:{uid}:present` (one field per LiveKit participant, so
+two tabs count once) and cleared when the room closes.
 
 In the panel, a question goes to Voice; the page answers from what it heard when Voice is not
 running or has not answered in 10 s. Cited phrases this page heard show as quotes.

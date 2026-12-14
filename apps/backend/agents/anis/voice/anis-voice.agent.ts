@@ -14,7 +14,14 @@ const anis_voice_recent_spans = 20
 const anis_voice_spans_max = 30
 
 export type agent_anis_voice_result =
-  | { success: true; data: type_agent_anis_voice; tokens_in: number; tokens_out: number }
+  | {
+      success: true
+      data: type_agent_anis_voice
+      tokens_in: number
+      tokens_out: number
+      // What the model was given: the platform checks the answer against it afterwards.
+      meeting: Awaited<ReturnType<typeof anis_voice_meeting>>
+    }
   | { success: false; reason: 'timeout' | 'invalid' | 'error'; error: unknown }
 
 type voice_span = { span_id: string; at_seconds: number } & Record<string, unknown>
@@ -32,8 +39,10 @@ export async function anis_voice_meeting(question: string, context: Omit<ai_tool
     // A refused or failed read gives the model nothing, never an error text to repeat.
     return result && result.success !== false ? result : null
   }
-  const [agenda, briefing, clock, roster, matched, recent] = await Promise.all([
+  const [agenda, goals, briefing, clock, roster, matched, recent] = await Promise.all([
     read('meeting_get_agenda'),
+    // The goals the meeting must reach: its critical points (all points when none is critical).
+    read('meeting_get_goals'),
     read('meeting_get_briefing'),
     read('meeting_get_clock'),
     read('meeting_get_roster'),
@@ -47,7 +56,8 @@ export async function anis_voice_meeting(question: string, context: Omit<ai_tool
   return {
     brief: briefing,
     clock,
-    people: roster?.people ?? [],
+    people: (roster?.people as { user_id: number; display_name: string; role: string; in_room: boolean | null }[] | undefined) ?? [],
+    goals: ((goals?.goals as { goal_id: string; title: string }[]) ?? []).map((goal) => ({ goal_id: goal.goal_id, title: goal.title })),
     // goal_id is what the answer cites; critical points are the goals that must be covered.
     agenda: items.map((item) => ({
       goal_id: item.item_id,
@@ -99,6 +109,7 @@ export async function agent_anis_voice(
       data: parsed.data,
       tokens_in: result.usage?.inputTokens ?? 0,
       tokens_out: result.usage?.outputTokens ?? 0,
+      meeting,
     }
   } catch (error) {
     const name = (error as { name?: string })?.name

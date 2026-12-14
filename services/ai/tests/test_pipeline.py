@@ -110,7 +110,8 @@ class Sent:
 
 class Room:
     def __init__(
-        self, translate: bool = True, partials: bool = False, router=None, hold_s: float = 60.0, stage_timings: bool = False
+        self, translate: bool = True, partials: bool = False, router=None, hold_s: float = 60.0, stage_timings: bool = False,
+        agents: bool = False,
     ) -> None:
         self.router = router or FakeRouter()
         self.engine = FakeEngine()
@@ -120,7 +121,7 @@ class Room:
         self.segments: list[Segment] = []
         self.pipeline = RoomPipeline(
             self.router, self.translator, self.publish, self.segments.append, clock=lambda: 0.0, hold_s=hold_s,
-            stage_timings=stage_timings,
+            stage_timings=stage_timings, agents=agents,
         )
 
         # Everyone has captions on unless a test says otherwise.
@@ -254,6 +255,38 @@ def test_nothing_is_transcribed_sent_or_saved_while_nobody_has_captions_on():
     assert room.router.streams == []
     assert room.sent == []
     assert room.segments == []
+
+
+def test_agents_mode_saves_speech_while_nobody_has_captions_on_and_sends_nothing():
+    room = Room(agents=True)
+    room.router.punctuate = True
+    room.pipeline.set_language("user_1", "fr")
+    room.pipeline.set_captions("user_1", False)
+
+    room.speak("user_1", PHRASE_CHUNKS * 2)
+
+    assert [segment.text for segment in room.segments] == ["fr-FR final 1.", "fr-FR final 2."]
+    assert room.segments[0].translations == {}  # nobody reads another language
+    assert room.sent == []
+    assert room.engine.calls == []
+    [stream] = room.router.streams
+    assert stream.degraded == 1  # only the agents listen: finished phrases, no partials
+
+
+def test_agents_mode_turns_partials_back_on_when_someone_switches_captions_on():
+    room = Room(agents=True)
+    room.pipeline.set_language("user_1", "fr")
+    room.pipeline.set_captions("user_1", False)
+
+    def switch(chunk: int) -> None:
+        if chunk == 1:
+            room.pipeline.set_captions("user_1", True)
+
+    room.speak("user_1", PHRASE_CHUNKS, between=switch)
+
+    [stream] = room.router.streams
+    assert stream.degraded == 0
+    assert room.topic(TRANSCRIPTION_TOPIC)  # the reader now gets captions
 
 
 def test_captions_reach_only_the_people_who_switched_them_on():

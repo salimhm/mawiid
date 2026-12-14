@@ -5,7 +5,7 @@ import type { Room } from '@db/generated/tenant/client.ts'
 import { create_test_redis, create_test_vault } from '@db/test-vault.db'
 import { lib_error } from '@lib/error.lib'
 import { service_room_route } from '@module/main/participants/room-route.service'
-import { clerk_room } from '@agents/anis/clerk/clerk-room.ai'
+import { clerk_cache_clear, clerk_room } from '@agents/anis/clerk/clerk-room.ai'
 import { ai_audit_verify } from '@ai/audit.ai'
 
 const route_find = spyOn(service_room_route, 'find')
@@ -67,6 +67,7 @@ const items = async () =>
   }))
 
 beforeEach(async () => {
+  clerk_cache_clear()
   fixture = await create_test_vault()
   redis = create_test_redis()
   room = await fixture.vault.room.create({
@@ -90,6 +91,34 @@ afterEach(async () => {
 })
 
 describe('clerk_room.run', () => {
+  test('a later run reads only the phrases saved since the last one (long meetings, many rooms)', async () => {
+    await brief([{ key: 'p1', title: 'Budget review', hints: 'costs' }])
+    const s1 = await say(1, 'Let us look at the budget.', 60)
+    expect(await run(70)).toMatchObject({ items: [{ state: 'touched', hits: 1 }] })
+    // Proof that counted rows are not read again: one is changed in place (phrases are never
+    // edited in Mawiid), and the run keeps its earlier count while adding the new phrases.
+    await fixture.vault.transcript.updateMany({ where: { transcript_segment_id: s1 }, data: { transcript_text: 'Nothing to do with it.' } })
+    await say(2, 'The costs of cloud doubled.', 90)
+    await say(1, 'Costs again, then we stop.', 100)
+
+    expect(await run(110)).toMatchObject({ ran: true, items: [{ key: 'p1', state: 'covered', hits: 3 }] })
+
+    // A fresh agents service reads the room once, from the start.
+    clerk_cache_clear()
+    expect(await run(120)).toMatchObject({ items: [{ key: 'p1', state: 'covered', hits: 2 }] })
+  })
+
+  test('reads everything again when a counted phrase was removed', async () => {
+    await brief([{ key: 'p1', title: 'Budget review', hints: 'costs' }])
+    const s1 = await say(1, 'Let us look at the budget.', 60)
+    await say(2, 'The costs of cloud doubled.', 90)
+    expect(await run(100)).toMatchObject({ items: [{ state: 'covered', hits: 2 }] })
+
+    await fixture.vault.transcript.updateMany({ where: { transcript_segment_id: s1 }, data: { deleted_at: new Date() } })
+
+    expect(await run(110)).toMatchObject({ items: [{ state: 'touched', hits: 1 }] })
+  })
+
   test('marks points from the saved transcript and cites their phrases', async () => {
     await brief([
       { key: 'p1', title: 'Budget review', hints: 'costs' },

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test'
 import type { create_database_client } from '@db/client.db'
 import type { Room } from '@db/generated/tenant/client.ts'
-import { create_test_vault } from '@db/test-vault.db'
+import { create_test_redis, create_test_vault } from '@db/test-vault.db'
+import { lib_room_presence_join, lib_room_presence_leave } from '@lib/room-stream.lib'
 import type { ToolExecuteOptions } from '@voltagent/core'
 import { ai_tool_context_map } from '@agents/tools/utils'
 import { ai_tool } from '@agents/tools'
@@ -106,11 +107,41 @@ describe('service_anis_meeting', () => {
     expect(window.spans.map((span) => span.span_id)).toEqual(['SG_2'])
   })
 
+  test("a question's searches share one read of the transcript", async () => {
+    let reads = 0
+    const vault = { transcript: { findMany: (args: never) => (reads++, fixture.vault.transcript.findMany(args)) } }
+    const counted = { ...scope, vault: vault as never }
+    const [matched, latest] = await Promise.all([
+      service_anis_meeting.search_transcript(counted, { query: 'budget' }),
+      service_anis_meeting.search_transcript(counted, { query: '' }),
+    ])
+    expect(reads).toBe(1)
+    expect(matched.spans.length).toBeGreaterThan(0)
+    expect(latest.spans.length).toBeGreaterThan(0)
+  })
+
   test('roster from the room members and their names', async () => {
     expect((await service_anis_meeting.roster(scope)).people.map((person) => [person.user_id, person.display_name, person.role])).toEqual([
       [1, 'Sara Alaoui', 'host'],
       [2, 'Omar Bennani', 'member'],
     ])
+    // Presence unknown without Redis: not guessed.
+    expect((await service_anis_meeting.roster(scope)).people.map((person) => person.in_room)).toEqual([null, null])
+  })
+
+  test('in_room follows LiveKit joins and leaves, one entry per tab (guideline §8.2)', async () => {
+    const { redis } = create_test_redis()
+    const present = async () =>
+      (await service_anis_meeting.roster({ ...scope, redis: redis as never })).people.map((person) => [person.user_id, person.in_room])
+    await lib_room_presence_join(redis as never, room_uid, 'PA_sara', 1)
+    await lib_room_presence_join(redis as never, room_uid, 'PA_omar_1', 2)
+    await lib_room_presence_join(redis as never, room_uid, 'PA_omar_2', 2)
+    expect(await present()).toEqual([[1, true], [2, true]])
+
+    await lib_room_presence_leave(redis as never, room_uid, 'PA_omar_1')
+    expect(await present()).toEqual([[1, true], [2, true]]) // still in his second tab
+    await lib_room_presence_leave(redis as never, room_uid, 'PA_omar_2')
+    expect(await present()).toEqual([[1, true], [2, false]])
   })
 })
 

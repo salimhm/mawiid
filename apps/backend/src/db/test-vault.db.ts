@@ -104,6 +104,15 @@ export function create_test_redis() {
         hashes.set(key, hash)
         return hash.get(field)
       }
+      case 'HSET': {
+        const [key, field, value] = args as [string, string, string]
+        const hash = hashes.get(key) ?? new Map<string, number>()
+        hash.set(field, Number(value))
+        hashes.set(key, hash)
+        return 1
+      }
+      case 'HVALS':
+        return [...(hashes.get(args[0]!)?.values() ?? [])].map(String)
       case 'HDEL':
         return Number(hashes.get(args[0]!)?.delete(args[1]!) ?? false)
       case 'DEL':
@@ -113,7 +122,11 @@ export function create_test_redis() {
     }
   }
   return {
-    redis: { send, del: async (key: string) => Number(strings.delete(key)), exists: async (key: string) => strings.has(key) },
+    redis: {
+      send,
+      del: async (key: string) => Number(strings.delete(key) || hashes.delete(key)),
+      exists: async (key: string) => strings.has(key),
+    },
     strings,
     sets,
     zsets,

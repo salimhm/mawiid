@@ -1,4 +1,6 @@
+import type { RedisClient } from 'bun'
 import type { create_database_client } from '@db/client.db'
+import { lib_room_presence } from '@lib/room-stream.lib'
 import type { Room } from '@db/generated/tenant/client.ts'
 import type { room_vault } from '@module/main/participants/room.service'
 import { service_anis } from '@module/tenant/anis/anis.service'
@@ -10,9 +12,43 @@ export type anis_meeting_scope = {
   vault: room_vault
   room: Room
   database: ReturnType<typeof create_database_client>
+  // Who is in the room now (LiveKit webhook). Without it, in_room is null: not known.
+  redis?: RedisClient
 }
 
 export const anis_search_limit_max = 20
+
+// One read of the transcript per question: Voice runs its searches (words of the question, the
+// latest phrases) at the same time on the same scope, so they share the rows. Short-lived, so
+// a scope used again later reads the phrases saved since.
+const anis_rows_ttl_ms = 2_000
+const anis_rows = new WeakMap<anis_meeting_scope, { at: number; rows: ReturnType<typeof anis_read_rows> }>()
+
+function anis_read_rows(scope: anis_meeting_scope) {
+  return scope.vault.transcript.findMany({
+    where: { room_id: scope.room.room_id, deleted_at: null },
+    orderBy: [{ created_at: 'asc' }, { transcript_started_ms: 'asc' }],
+    select: {
+      transcript_segment_id: true,
+      user_id: true,
+      transcript_language: true,
+      transcript_text: true,
+      transcript_started_ms: true,
+      created_at: true,
+      translations: { where: { deleted_at: null }, select: { translation_language: true, translation_text: true } },
+    },
+  })
+}
+
+function anis_transcript_rows(scope: anis_meeting_scope) {
+  const cached = anis_rows.get(scope)
+  if (cached && Date.now() - cached.at < anis_rows_ttl_ms) return cached.rows
+  const rows = anis_read_rows(scope)
+  anis_rows.set(scope, { at: Date.now(), rows })
+  // A failed read is not kept: the next search tries again.
+  rows.catch(() => anis_rows.delete(scope))
+  return rows
+}
 const anis_span_text_max = 400
 
 function anis_ids(value: unknown): string[] {
@@ -78,8 +114,11 @@ export const service_anis_meeting = {
     }
   },
 
-  // Who was in the room: user ids and names from the roster, never guessed from voices.
+  // The room's people: user ids and names from the roster, never guessed from voices. in_room:
+  // in the meeting now (participant_joined / participant_left, guideline §8.2); false for people
+  // invited who never came or who have left; null when presence is not known.
   async roster(scope: anis_meeting_scope) {
+    const present = scope.redis ? await lib_room_presence(scope.redis, scope.room.room_uid) : null
     const members = await scope.vault.roomMember.findMany({
       where: { room_id: scope.room.room_id, deleted_at: null, room_member_banned_at: null },
       select: { user_id: true, room_member_role: true, room_member_status: true },
@@ -98,6 +137,7 @@ export const service_anis_meeting = {
         display_name: names.get(member.user_id) || `User ${member.user_id}`,
         role: member.room_member_role,
         status: member.room_member_status,
+        in_room: present ? present.has(member.user_id) : null,
       })),
     }
   },
@@ -111,19 +151,7 @@ export const service_anis_meeting = {
     const query_words = [...new Set(clerk_content_words(input.query))]
     const limit = Math.min(Math.max(1, input.limit ?? 10), anis_search_limit_max)
     const started = scope.room.room_started_at
-    const rows = await scope.vault.transcript.findMany({
-      where: { room_id: scope.room.room_id, deleted_at: null },
-      orderBy: [{ created_at: 'asc' }, { transcript_started_ms: 'asc' }],
-      select: {
-        transcript_segment_id: true,
-        user_id: true,
-        transcript_language: true,
-        transcript_text: true,
-        transcript_started_ms: true,
-        created_at: true,
-        translations: { where: { deleted_at: null }, select: { translation_language: true, translation_text: true } },
-      },
-    })
+    const rows = await anis_transcript_rows(scope)
     const scored = rows
       .map((row) => {
         const at_ms = started ? Math.max(0, row.created_at.getTime() - started.getTime()) : row.transcript_started_ms

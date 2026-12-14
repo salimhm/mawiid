@@ -127,11 +127,11 @@ export const schema_agent_anis_voice = z.object({
   covered: z
     .array(z.object({ goal_id: z.string(), span_ids: z.array(z.string()).min(1) }))
     .max(12)
-    .describe('Agenda points the spans show as discussed'),
+    .describe('Agenda points whose state is covered, with the spans that covered them'),
   uncovered: z
     .array(z.object({ goal_id: z.string(), title: z.string(), evidence: z.literal('no covering span') }))
     .max(12)
-    .describe('Agenda points no span covers'),
+    .describe('Agenda points whose state is not covered (open or only touched)'),
   not_sure: z.array(z.object({ point: z.string().max(200), reason: z.string().max(200) })).max(6),
 })
 
@@ -143,7 +143,9 @@ const anis_scribe_line = z.string().min(1).max(300)
 const anis_scribe_spans = z.array(z.string()).min(1).max(20)
 
 export const schema_agent_anis_scribe = z.object({
-  summary: z.array(z.object({ text: anis_scribe_line, span_ids: anis_scribe_spans })).max(8),
+  // At least one line: with the schema forced, vLLM often lets Qwen3 close an optional list at
+  // once ("summary": [ ]), even when the part has phrases. A chunk always has phrases.
+  summary: z.array(z.object({ text: anis_scribe_line, span_ids: anis_scribe_spans })).min(1).max(8),
   decisions: z.array(z.object({ text: anis_scribe_line, span_ids: anis_scribe_spans })).max(8),
   action_items: z
     .array(

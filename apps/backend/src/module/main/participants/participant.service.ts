@@ -16,6 +16,7 @@ import {
   lib_livekit_user_id,
   lib_livekit_webhook,
 } from '@lib/livekit.lib'
+import { lib_room_presence_join, lib_room_presence_leave } from '@lib/room-stream.lib'
 import { room_attribute } from '@contracts/room'
 import { service_audit } from '@module/main/participants/audit.service'
 import { dto_participant } from '@module/main/participants/participant.dto'
@@ -231,6 +232,12 @@ export const service_participant = {
       // LiveKit ends the room after everyone left (departureTimeout) or nobody came (emptyTimeout).
       if (event.event === 'room_finished' && event.room) await service_room_close.finish(event.room.name, 'empty', database, redis)
       const removed = event.event === 'participant_joined' ? await service_participant.join(event, database, redis) : false
+      // Who is in the room now, for Anis's roster (guideline §8.2). People only: agents have no user id.
+      const user_id = event.participant?.identity ? lib_livekit_user_id(event.participant.identity) : null
+      if (event.room && event.participant?.sid && user_id) {
+        if (event.event === 'participant_joined' && !removed) await lib_room_presence_join(redis, event.room.name, event.participant.sid, user_id)
+        if (event.event === 'participant_left') await lib_room_presence_leave(redis, event.room.name, event.participant.sid)
+      }
       return { data: { duplicate: false, removed } }
     } catch (error) {
       await redis.del(key)

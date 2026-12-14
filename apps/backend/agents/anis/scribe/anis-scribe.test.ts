@@ -23,7 +23,7 @@ let server: ReturnType<typeof Bun.serve>
 function user_input(messages: { role: string; content: unknown }[]): chunk {
   const content = messages.find((message) => message.role === 'user')?.content
   const text = typeof content === 'string' ? content : (content as { text?: string }[]).map((part) => part.text ?? '').join('')
-  return JSON.parse(text) as chunk
+  return JSON.parse(text.slice(text.indexOf('{'))) as chunk
 }
 
 beforeAll(() => {

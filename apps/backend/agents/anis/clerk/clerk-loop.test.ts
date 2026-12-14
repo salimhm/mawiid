@@ -4,7 +4,7 @@ import type { create_database_client } from '@db/client.db'
 import { create_test_redis } from '@db/test-vault.db'
 import { lib_room_stream_active_key } from '@lib/room-stream.lib'
 import { ai_stream, ai_stream_parse, type ai_stream_entry } from '@ai/stream.ai'
-import { clerk_room } from '@agents/anis/clerk/clerk-room.ai'
+import { clerk_cache_clear, clerk_room } from '@agents/anis/clerk/clerk-room.ai'
 import { clerk_tick_ms, create_clerk_loop } from '@agents/anis/clerk/clerk-loop.ai'
 
 const ensure_group = spyOn(ai_stream, 'ensure_group').mockResolvedValue(undefined)
@@ -21,6 +21,7 @@ let redis: ReturnType<typeof create_test_redis>
 let loop: ReturnType<typeof create_clerk_loop>
 
 beforeEach(async () => {
+  clerk_cache_clear()
   ;[ensure_group, read, ack, run].forEach((spy) => spy.mockClear())
   read.mockResolvedValue([])
   run.mockResolvedValue({ ran: true, transcript_sealed_at: null, host_user_id: 1, changed_items: 0, items: [], alerts: [] })
