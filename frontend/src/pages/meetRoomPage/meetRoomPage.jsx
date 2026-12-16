@@ -4,10 +4,13 @@ import MeetControls from './components/MeetControls'
 import MeetCaptions from './components/MeetCaptions'
 import MeetTimer from './components/MeetTimer'
 import { AnisNudge, AnisLeaveCheck } from './components/AnisNudge'
+import AdelAlert from './components/AdelAlert'
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useRoom } from '../../hooks/useRoom'
 import { useAnis } from '../../hooks/useAnis'
+import { useAdel } from '../../hooks/useAdel'
+import { ADEL_ROLES } from '../../lib/adel'
 import { createColorAllocator } from '../../lib/participantColor'
 
 // The layout someone picked (grid or speaker), kept for their next meetings.
@@ -54,6 +57,14 @@ export default function MeetRoomPage() {
         initialBrief: location.state?.anisBrief,
         isHost: room.localUser.role === 'host',
         subscribeAnis: room.subscribeAnis,
+    })
+    // Adel's flags: host and moderators only (architecture §8.5).
+    const adel = useAdel({
+        roomCode: urlRoomCode,
+        enabled: room.status === 'connected' && ADEL_ROLES.includes(room.localUser.role),
+        subscribeAdel: room.subscribeAdel,
+        captions: room.captions,
+        timer: room.timer,
     })
     const [leaveCheck, setLeaveCheck] = useState(false)
 
@@ -141,6 +152,7 @@ export default function MeetRoomPage() {
                 colorOf={colorOf}
                 roomCode={room.roomCode}
                 anis={anis}
+                adel={adel}
                 onEnableListening={room.localUser.translationEnabled ? undefined : room.toggleTranslation}
             />
             <MeetTimer timer={room.timer} />
@@ -191,8 +203,18 @@ export default function MeetRoomPage() {
                 </div>
             )}
 
-            {(room.knocks.length > 0 || anis.nudge) && (
+            {(room.knocks.length > 0 || anis.nudge || (adel.enabled && adel.alert)) && (
                 <div className='fixed top-16 left-1/2 -translate-x-1/2 z-[60] flex flex-col gap-2 w-[calc(100vw-32px)] max-w-sm pointer-events-none [&>*]:pointer-events-auto'>
+                    {adel.enabled && (
+                        <AdelAlert
+                            flag={adel.alert}
+                            onOpen={() => {
+                                adel.dismissAlert()
+                                adel.requestOpen()
+                            }}
+                            onDismiss={adel.dismissAlert}
+                        />
+                    )}
                     <AnisNudge
                         nudge={anis.nudge}
                         onOpen={() => {

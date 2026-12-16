@@ -7,6 +7,8 @@ import { copyText } from '../../../lib/utils';
 import { notify } from '../../../services/notifications';
 import AnisMark from '../../../components/anis/AnisMark';
 import AnisPanel from './AnisPanel';
+import AdelMark from '../../../components/adel/AdelMark';
+import AdelPanel from './AdelPanel';
 
 const ROLE_LABELS = { host: 'Host', moderator: 'Moderator', member: 'Member', viewer: 'Viewer' };
 
@@ -224,7 +226,7 @@ function HeaderButton({ active, label, icon, children, buttonRef, onClick })
       onClick={onClick}
       aria-label={label}
       aria-expanded={active}
-      className={`h-9 sm:h-10 flex items-center gap-2 px-3 sm:px-3.5 rounded-full font-montserrat font-semibold text-[13px] transition-colors cursor-pointer ${active
+      className={`h-9 sm:h-10 shrink-0 flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 rounded-full font-montserrat font-semibold text-[13px] transition-colors cursor-pointer ${active
         ? 'bg-primary-white text-primary-black'
         : 'bg-white/[0.08] text-white/85 hover:bg-white/[0.14] hover:text-white backdrop-blur-md'}`}
     >
@@ -294,7 +296,7 @@ function PersonRow({ participant, color, actions, open, onToggle })
   );
 }
 
-export default function MeetHeader({ fullScreen, participants = [], localRole = '', isStaff = false, moderation, settings, onUpdateSettings, typing = [], onTyping, messages = [], roomEvents = [], hasOlderMessages = false, joinedAtMessageId = 0, loadingOlderMessages = false, onSendMessage, onRetryMessage, onLoadOlderMessages, colorOf = () => NEUTRAL_COLOR, roomCode = '', anis = null, onEnableListening })
+export default function MeetHeader({ fullScreen, participants = [], localRole = '', isStaff = false, moderation, settings, onUpdateSettings, typing = [], onTyping, messages = [], roomEvents = [], hasOlderMessages = false, joinedAtMessageId = 0, loadingOlderMessages = false, onSendMessage, onRetryMessage, onLoadOlderMessages, colorOf = () => NEUTRAL_COLOR, roomCode = '', anis = null, adel = null, onEnableListening })
 {
   const [actionsFor, setActionsFor] = useState(null);
   const [panelOpen, setPanelOpen] = useState(false);
@@ -309,6 +311,7 @@ export default function MeetHeader({ fullScreen, participants = [], localRole = 
   const peopleButtonRef = useRef(null);
   const anisButtonRef = useRef(null);
   const anisInputRef = useRef(null);
+  const adelButtonRef = useRef(null);
   const chatInputRef = useRef(null);
   const panelRef = useRef(null);
   const timeline = chatTimeline(messages, roomEvents);
@@ -351,7 +354,7 @@ export default function MeetHeader({ fullScreen, participants = [], localRole = 
     const focusWasInside = panelRef.current?.contains(document.activeElement);
     setPanelOpen(false);
     if (focusWasInside)
-      ({ chat: chatButtonRef, users: peopleButtonRef, anis: anisButtonRef }[panelPage] || chatButtonRef).current?.focus();
+      ({ chat: chatButtonRef, users: peopleButtonRef, anis: anisButtonRef, adel: adelButtonRef }[panelPage] || chatButtonRef).current?.focus();
   }, [panelPage]);
 
   // "Hey Anis", or a click on one of its nudges, brings its tab up.
@@ -364,6 +367,22 @@ export default function MeetHeader({ fullScreen, participants = [], localRole = 
   }, [anisSignal]);
 
   const anisVisible = panelOpen && panelPage === 'anis';
+
+  // A high flag's "Review flag" brings Adel's tab up.
+  const adelSignal = adel?.openSignal || 0;
+  useEffect(() => {
+    if (!adelSignal)
+      return;
+    setPanelPage('adel');
+    setPanelOpen(true);
+  }, [adelSignal]);
+  const showAdel = Boolean(adel?.enabled);
+  const adelVisible = panelOpen && panelPage === 'adel';
+  // Someone who stops being host or moderator loses the tab; the panel falls back to the chat.
+  useEffect(() => {
+    if (!showAdel && panelPage === 'adel')
+      setPanelPage('chat');
+  }, [showAdel, panelPage]);
   // With a mouse, opening Anis puts the cursor in its question box, as for the chat.
   useEffect(() => {
     if (anisVisible && window.matchMedia('(pointer: fine)').matches)
@@ -486,7 +505,8 @@ export default function MeetHeader({ fullScreen, participants = [], localRole = 
   };
 
   // Left and right arrows move between the tabs.
-  const pages = anis ? ['chat', 'users', 'anis'] : ['chat', 'users'];
+  const pages = ['chat', 'users', ...(anis ? ['anis'] : []), ...(showAdel ? ['adel'] : [])];
+  const fourTabs = pages.length === 4;
   const handleTabKeys = (e) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')
       return;
@@ -497,7 +517,7 @@ export default function MeetHeader({ fullScreen, participants = [], localRole = 
     e.currentTarget.querySelector(`[data-page='${nextPage}']`)?.focus();
   };
 
-  const tabClass = (active) => `h-9 flex items-center justify-center gap-1.5 rounded-full font-montserrat font-semibold text-[13px] transition-colors cursor-pointer ${active
+  const tabClass = (active) => `h-9 flex items-center justify-center gap-1.5 rounded-full font-montserrat font-semibold ${fourTabs ? 'text-[12px]' : 'text-[13px]'} transition-colors cursor-pointer ${active
     ? 'bg-white/[0.14] text-white'
     : 'text-white/55 hover:text-white'}`;
 
@@ -510,11 +530,11 @@ export default function MeetHeader({ fullScreen, participants = [], localRole = 
           <img
             src={dark_logo}
             alt="Mawiid"
-            className="h-7 sm:h-8 md:h-10 lg:h-12 w-auto"
+            className="h-7 sm:h-8 md:h-10 lg:h-12 w-auto min-w-0 shrink object-contain object-left"
           />
         )}
 
-        <div className='ml-auto flex items-center gap-2'>
+        <div className='ml-auto pl-2 shrink-0 flex items-center gap-1.5 sm:gap-2'>
           <HeaderButton
             buttonRef={chatButtonRef}
             active={chatVisible}
@@ -531,7 +551,7 @@ export default function MeetHeader({ fullScreen, participants = [], localRole = 
             icon={icons.usersIcon(18, 18, 1.8)}
             onClick={() => togglePanel('users')}
           >
-            <span className='tabular-nums'>{participants.length}</span>
+            <span className={`tabular-nums ${showAdel ? 'hidden min-[360px]:inline' : ''}`}>{participants.length}</span>
           </HeaderButton>
           {anis && (
             <HeaderButton
@@ -544,29 +564,49 @@ export default function MeetHeader({ fullScreen, participants = [], localRole = 
               <span className='hidden sm:inline'>Anis</span>
             </HeaderButton>
           )}
+          {showAdel && (
+            <HeaderButton
+              buttonRef={adelButtonRef}
+              active={adelVisible}
+              label={adel.open ? `Adel, ${adel.open} flag${adel.open > 1 ? 's' : ''} to review` : 'Adel'}
+              icon={<AdelMark size={20} flagged={adel.open > 0} high={adel.counts.high > 0 && adel.open > 0} pulse={adel.pulse} alert={adel.unseen > 0 && !adelVisible} />}
+              onClick={() => togglePanel('adel')}
+            >
+              <span className='hidden sm:inline'>Adel</span>
+              {adel.open > 0 && <span className={`tabular-nums ${adelVisible ? 'text-black/55' : 'text-amber-400'}`}>{adel.open}</span>}
+            </HeaderButton>
+          )}
         </div>
       </header>
 
       {/* Not a dialog: the controls stay usable while it is open. */}
       <aside
         ref={panelRef}
-        aria-label={{ chat: 'Chat', users: 'People', anis: 'Anis' }[panelPage]}
+        aria-label={{ chat: 'Chat', users: 'People', anis: 'Anis', adel: 'Adel' }[panelPage]}
         inert={!panelOpen}
         className={`fixed z-50 inset-0 sm:inset-auto sm:top-16 sm:bottom-24 sm:right-3 lg:right-5 sm:w-[380px] flex flex-col bg-[#0b0b0b] sm:rounded-[20px] sm:border sm:border-white/10 sm:shadow-[0_16px_48px_rgba(0,0,0,0.6)] text-white transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${panelOpen ? 'translate-x-0 opacity-100' : 'translate-x-[calc(100%+24px)] opacity-0 pointer-events-none'}`}
       >
         <div className='shrink-0 flex items-center gap-2 p-3'>
-          <div role='tablist' aria-label='Panel' onKeyDown={handleTabKeys} className={`flex-1 grid ${anis ? 'grid-cols-3' : 'grid-cols-2'} p-1 rounded-full bg-white/[0.06]`}>
+          <div role='tablist' aria-label='Panel' onKeyDown={handleTabKeys} className={`flex-1 grid ${['', '', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4'][pages.length]} p-1 rounded-full bg-white/[0.06]`}>
             <button type='button' role='tab' data-page='chat' aria-selected={panelPage === 'chat'} tabIndex={panelPage === 'chat' ? 0 : -1} className={tabClass(panelPage === 'chat')} onClick={() => setPanelPage('chat')}>
               <span className='relative'>Chat<UnreadBadge count={panelPage !== 'chat' ? unreadCount : 0} /></span>
             </button>
             <button type='button' role='tab' data-page='users' aria-selected={panelPage === 'users'} tabIndex={panelPage === 'users' ? 0 : -1} className={tabClass(panelPage === 'users')} onClick={() => setPanelPage('users')}>
-              People <span className='tabular-nums text-white/45'>{participants.length}</span>
+              People <span className={`tabular-nums text-white/45 ${fourTabs ? 'hidden sm:inline' : ''}`}>{participants.length}</span>
             </button>
             {anis && (
               <button type='button' role='tab' data-page='anis' aria-selected={panelPage === 'anis'} tabIndex={panelPage === 'anis' ? 0 : -1} className={tabClass(panelPage === 'anis')} onClick={() => setPanelPage('anis')}>
                 <span className='relative'>
                   Anis
                   {anis.unseen && panelPage !== 'anis' && <span className='absolute -top-0.5 -right-2 w-1.5 h-1.5 rounded-full bg-primary-red_accent' />}
+                </span>
+              </button>
+            )}
+            {showAdel && (
+              <button type='button' role='tab' data-page='adel' aria-selected={panelPage === 'adel'} tabIndex={panelPage === 'adel' ? 0 : -1} className={tabClass(panelPage === 'adel')} onClick={() => setPanelPage('adel')}>
+                <span className='relative'>
+                  Adel
+                  {adel.unseen > 0 && panelPage !== 'adel' && <span className='absolute -top-0.5 -right-2 w-1.5 h-1.5 rounded-full bg-amber-400' />}
                 </span>
               </button>
             )}
@@ -678,6 +718,10 @@ export default function MeetHeader({ fullScreen, participants = [], localRole = 
                 </div>
               </form>
             </div>
+          )}
+
+          {panelPage === 'adel' && showAdel && (
+            <AdelPanel adel={adel} visible={adelVisible} />
           )}
 
           {panelPage === 'anis' && anis && (

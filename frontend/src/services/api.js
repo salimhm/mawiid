@@ -304,6 +304,9 @@ export const api = {
     apiFetch(`/anis/recap/export?${new URLSearchParams({ room_uid })}`),
   getAnisAnswer: (room_uid, anis_question_uid) =>
     apiFetch(`/anis/ask?${new URLSearchParams({ room_uid, anis_question_uid })}`),
+  // Adel: every flag of a meeting, oldest first (host and moderators only).
+  getAdelFlags: (room_uid) =>
+    apiFetch(`/adel/flag?${new URLSearchParams({ room_uid })}`),
   sendMessage: (room_uid, message_client_id, message_text) =>
     apiFetch('/message', {
       method: 'POST',

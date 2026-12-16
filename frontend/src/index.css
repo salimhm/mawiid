@@ -222,3 +222,24 @@
   40% { opacity: 1; }
 }
 .anis-dot { animation: anisDot 1.1s ease-in-out infinite; }
+
+/* Adel: a slow light sweeps down his shield while he watches; a new flag rings it once. */
+@keyframes adelSweep {
+  0% { transform: translateY(-4px); opacity: 0; }
+  15% { opacity: 1; }
+  70% { opacity: 1; }
+  100% { transform: translateY(18px); opacity: 0; }
+}
+.adel-sweep { animation: adelSweep 3.2s ease-in-out infinite; }
+
+@keyframes adelRing {
+  from { transform: scale(1); opacity: 0.9; }
+  to { transform: scale(1.9); opacity: 0; }
+}
+.adel-ring { animation: adelRing 0.9s ease-out forwards; pointer-events: none; }
+
+@keyframes adelIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.adel-in { animation: adelIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) backwards; }

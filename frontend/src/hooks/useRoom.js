@@ -168,6 +168,12 @@ export function useRoom(roomUid, {
         anisListeners.current.add(listener)
         return () => anisListeners.current.delete(listener)
     }, [])
+    // Adel's flags (mawiid.adel.v1) go to whoever subscribed: useAdel on a host's or moderator's page.
+    const adelListeners = useRef(new Set())
+    const subscribeAdel = useCallback((listener) => {
+        adelListeners.current.add(listener)
+        return () => adelListeners.current.delete(listener)
+    }, [])
     const streamCache = useRef(new Map())
     // The caption language just picked, until the worker sees it: translations still on their
     // way in the previous language are dropped instead of mixed in.
@@ -397,6 +403,10 @@ export function useRoom(roomUid, {
             onAnis: (event) => {
                 if (event.room_uid === roomUid)
                     anisListeners.current.forEach((listener) => listener(event))
+            },
+            onAdel: (event) => {
+                if (event.room_uid === roomUid)
+                    adelListeners.current.forEach((listener) => listener(event))
             },
         })
         signalRef.current = signal
@@ -909,6 +919,7 @@ export function useRoom(roomUid, {
         roomCode: roomUid,
         timer,
         subscribeAnis,
+        subscribeAdel,
         sendTyping,
         sendReaction,
         moderation,
