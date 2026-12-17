@@ -19,6 +19,11 @@ REDIS_IMAGE       := redis:7
 LIVEKIT_CONTAINER := mawiid-livekit
 LIVEKIT_IMAGE     := livekit/livekit-server
 LIVEKIT_CONFIG    ?= infra/livekit.dev.yaml
+WAREHOUSE_CONTAINER := mawiid-warehouse
+WAREHOUSE_IMAGE     := postgres:17-alpine
+WAREHOUSE_PORT      ?= 55432
+# 3100 is the frontend, so the gate takes 3110.
+GATE_PORT           ?= 3110
 
 # make dev starts scripts/test_report.py in the background: it waits for the servers, runs the tests,
 # security probes and load tests, and writes reports/<timestamp>/report.md and .html (reports/latest).
@@ -28,10 +33,13 @@ REPORT_PROFILE ?= quick
 
 # make dev AI_MODELS=0 skips the model conversion on machines without the disk or RAM for it.
 AI_MODELS ?= 1
+# make dev CAPTIONS=dgx runs the caption worker on a GPU server instead of this machine's CPU
+# (the dgx-* targets; the server is set in .env: DGX_SSH, DGX_SSH_PORT, DGX_WORKER_DIR).
+CAPTIONS ?= local
 # Darija is switched off (services/ai/README.md); convert its model by hand when turning it back on.
 AI_MODEL_FILES := $(AI)/data/models/madlad400-3b-mt-ct2/model.bin
 
-.PHONY: agents mawiid azure mawiid-status mawiid-logs mawiid-down setup seed-if-missing ai-models ai-models-darija certs help install ai-install infra redis livekit infra-down infra-logs seed backend frontend ai dev stop users \
+.PHONY: agents warehouse gate azimuth-seed mawiid azure mawiid-status mawiid-logs mawiid-down setup seed-if-missing ai-models ai-models-darija certs help install ai-install infra redis livekit infra-down infra-logs seed backend frontend ai dgx-captions dgx-tunnel dgx-worker dgx-sync dgx-stop dev stop users \
         tokens typecheck build test-unit test-ai check smoke test_bot loadtest report test clean
 
 help: ## Show this help
@@ -109,7 +117,7 @@ ai-models-darija: ## Convert the Darija speech model if missing (needed while ar
 infra: redis livekit ## Start Redis and LiveKit (Docker) and wait until they answer
 	@for i in $$(seq 1 30); do \
 		docker exec $(REDIS_CONTAINER) redis-cli ping >/dev/null 2>&1 && curl -sf -o /dev/null http://localhost:7880 && exit 0; \
-		sleep 1; done; echo "Redis or LiveKit did not start: see docker logs $(LIVEKIT_CONTAINER)"; exit 1
+		sleep 1; done; echo "Redis or LiveKit did not start: see docker logs $(LIVEKIT_CONTAINER)$(if $(TURN_DOMAIN), or $(LIVEKIT_LOG))"; exit 1
 
 redis:
 	@docker start $(REDIS_CONTAINER) >/dev/null 2>&1 || \
@@ -125,25 +133,76 @@ redis:
 # Inside Docker, LiveKit would announce its container address (172.17.x.x) for media,
 # which only this machine can reach: other devices on the LAN connect, then drop.
 # It announces this machine's LAN address instead (override: make livekit NODE_IP=…).
-NODE_IP ?= $(shell hostname -I 2>/dev/null | tr ' ' '\n' | grep -m1 -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$$' || echo 127.0.0.1)
+# Linux: hostname -I. macOS has no hostname -I: the address of the default-route interface
+# (a VPN tunnel, utun*, is skipped), else en0 or en1. 127.0.0.1 only if none is found,
+# and then other devices cannot get audio or video.
+NODE_IP ?= $(shell { hostname -I 2>/dev/null || ipconfig getifaddr "$$(route -n get default 2>/dev/null | awk '/interface:/ && $$2 !~ /^utun/ {print $$2}')" 2>/dev/null || ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null; } | tr ' ' '\n' | grep -m1 -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$$' || echo 127.0.0.1)
+
+# Guests outside this network (the app shared through a public link such as Tailscale
+# Funnel) cannot reach NODE_IP, so their audio and video never connect. TURN_DOMAIN=<public
+# host> turns on LiveKit's TURN relay for them. LiveKit always tells browsers
+# turns:<TURN_DOMAIN>:443, with TLS ended in front of it, so the public link must forward
+# TLS-terminated TCP on <TURN_DOMAIN>:443 to this machine's port 5349, for example:
+#   tailscale funnel --bg --tls-terminated-tcp=443 tcp://127.0.0.1:5349
+# (127.0.0.1, not localhost: over IPv6 (::1) the relay refuses with 508.)
+# The app itself then needs another public port (Funnel: --https=8443).
+# The relay hands a guest's media to the media server at NODE_IP. LiveKit's relay refuses
+# private addresses by default (403), so the config allows NODE_IP/32 and nothing else.
+# With the relay, LiveKit runs outside Docker (livekit-server, e.g. brew install livekit):
+# in a Docker Desktop container the relay's ports are not published and the relay reaches
+# NODE_IP only by looping back through Docker's network. Logs: .secrets/livekit.log.
+# Outside Docker, LiveKit lists this machine's own addresses (no --node-ip), 127.0.0.1
+# included (enable_loopback_candidate). A machine that reaches this one only through an SSH
+# tunnel, such as a GPU server running the caption worker, then connects its media over TCP
+# with -R 127.0.0.1:7881:127.0.0.1:7881 next to -R 7880 (its own WebRTC library does not
+# trust the relay's Let's Encrypt certificate, so the relay is no use to it).
+TURN_DOMAIN ?=
+LIVEKIT_RUN_CONFIG := $(CURDIR)/.secrets/livekit.yaml
+LIVEKIT_PID        := $(CURDIR)/.secrets/livekit.pid
+LIVEKIT_LOG        := $(CURDIR)/.secrets/livekit.log
+
+# Stops the LiveKit started outside Docker, if its pid file still names a livekit-server.
+# The first signal only drains (LiveKit waits for open meetings to end, keeping its ports),
+# so after 3 s it gets a second one, which quits, then SIGKILL if it is still there.
+define livekit_native_stop
+@pid=$$(cat "$(LIVEKIT_PID)" 2>/dev/null); \
+		if [ -n "$$pid" ] && ps -p "$$pid" -o comm= 2>/dev/null | grep -q livekit-server; then \
+		for signal in TERM TERM KILL; do kill -s $$signal "$$pid" 2>/dev/null || break; \
+		for i in $$(seq 1 15); do kill -0 "$$pid" 2>/dev/null || break 2; sleep 0.2; done; done; fi; \
+		rm -f "$(LIVEKIT_PID)"
+endef
 
 livekit:
+	@mkdir -p "$(dir $(LIVEKIT_RUN_CONFIG))"
+	@cp "$(LIVEKIT_CONFIG)" "$(LIVEKIT_RUN_CONFIG)"
+	@[ -z "$(TURN_DOMAIN)" ] || printf '\nturn:\n  enabled: true\n  domain: %s\n  tls_port: 5349\n  external_tls: true\n  relay_range_start: 30000\n  relay_range_end: 30200\n  allow_restricted_peer_cidrs:\n    - %s/32\nrtc:\n  enable_loopback_candidate: true\n' "$(TURN_DOMAIN)" "$(NODE_IP)" >> "$(LIVEKIT_RUN_CONFIG)"
 	@docker rm -f $(LIVEKIT_CONTAINER) >/dev/null 2>&1 || true
-	@docker run -d --name $(LIVEKIT_CONTAINER) \
-		--add-host=host.docker.internal:host-gateway \
-		-p 7880:7880/tcp \
-		-p 7881:7881/tcp \
-		-p 7882:7882/udp \
-		-v "$(CURDIR)/infra/livekit.dev.yaml:/etc/livekit.yaml:ro" \
-		$(LIVEKIT_IMAGE) \
-		--config /etc/livekit.yaml --dev --bind 0.0.0.0 --node-ip $(NODE_IP) >/dev/null
-	@echo "LiveKit ws://localhost:7880"
+	$(livekit_native_stop)
+	@if [ -n "$(TURN_DOMAIN)" ]; then \
+		command -v livekit-server >/dev/null || { echo "TURN_DOMAIN runs LiveKit outside Docker: install livekit-server first (brew install livekit)"; exit 1; }; \
+		sed -i.bak 's#host\.docker\.internal#localhost#' "$(LIVEKIT_RUN_CONFIG)" && rm -f "$(LIVEKIT_RUN_CONFIG).bak"; \
+		mkdir -p "$(dir $(LIVEKIT_LOG))"; \
+		nohup livekit-server --config "$(LIVEKIT_RUN_CONFIG)" --dev --bind 0.0.0.0 > "$(LIVEKIT_LOG)" 2>&1 & \
+		echo $$! > "$(LIVEKIT_PID)"; \
+	else \
+		docker run -d --name $(LIVEKIT_CONTAINER) \
+			--add-host=host.docker.internal:host-gateway \
+			-p 7880:7880/tcp \
+			-p 7881:7881/tcp \
+			-p 7882:7882/udp \
+			-v "$(LIVEKIT_RUN_CONFIG):/etc/livekit.yaml:ro" \
+			$(LIVEKIT_IMAGE) \
+			--config /etc/livekit.yaml --dev --bind 0.0.0.0 --node-ip $(NODE_IP) >/dev/null; \
+	fi
+	@echo "LiveKit ws://localhost:7880$(if $(TURN_DOMAIN), (outside Docker; logs $(LIVEKIT_LOG)))"
 	@echo "LiveKit TCP RTC $(NODE_IP):7881"
 	@echo "LiveKit UDP RTC $(NODE_IP):7882"
+	@[ -z "$(TURN_DOMAIN)" ] || echo "LiveKit TURN relay turns:$(TURN_DOMAIN):443 (TLS ended in front, to port 5349)"
 
 
 infra-down: ## Stop Redis and LiveKit
 	-docker stop $(LIVEKIT_CONTAINER) $(REDIS_CONTAINER)
+	$(livekit_native_stop)
 
 infra-logs: ## Follow the LiveKit logs
 	docker logs -f $(LIVEKIT_CONTAINER)
@@ -200,7 +259,7 @@ backend: ## Run the local backend with the public LiveKit configuration
 		LOCAL_LLM_MODEL="$$LOCAL_LLM_MODEL" \
 		bun run postman:dev
 
-agents: ## Run the agents service (Anis Clerk, Voice, Scribe) on the same database and Redis as `make backend`
+agents: ## Run the agents service (Anis, Adel, Azimuth) on the same database and Redis as `make backend`
 	@pkill -f '[b]un run --watch src/agents.ts' && echo "Stopped the agents service already running." && sleep 1 || true
 	@shell_llm_url="$$LOCAL_LLM_BASE_URL"; shell_llm_key="$$LOCAL_LLM_BASE_API_KEY"; shell_llm_model="$$LOCAL_LLM_MODEL"; \
 		set -a; . $(BACKEND)/postman/.env.postman; set +a; \
@@ -221,6 +280,9 @@ agents: ## Run the agents service (Anis Clerk, Voice, Scribe) on the same databa
 		LOCAL_LLM_MODEL="$${shell_llm_model:-$$LOCAL_LLM_MODEL}" \
 		MAWIID_TENANT_ID="$${MAWIID_TENANT_ID:-dev}" \
 		ANIS_LANGUAGE="$$ANIS_LANGUAGE" \
+		ADEL_PACKS="$$ADEL_PACKS" \
+		MAWIID_GATE_URL="$${MAWIID_GATE_URL:-http://127.0.0.1:$(GATE_PORT)}" \
+		GATE_SERVICE_TOKEN="$$GATE_SERVICE_TOKEN" \
 		TURSODB_URL="$$postman_turso_url" \
 		TURSODB_TOKEN="$$postman_turso_token" \
 		TURSODB_DB="$$postman_turso_db" \
@@ -232,6 +294,63 @@ agents: ## Run the agents service (Anis Clerk, Voice, Scribe) on the same databa
 		LIVEKIT_API_KEY="$$LIVEKIT_API_KEY" \
 		LIVEKIT_API_SECRET="$$LIVEKIT_API_SECRET" \
 		bun run --watch src/agents.ts
+
+# Azimuth in dev: make warehouse (once), make azimuth-seed USER_ID=<id> (once), then make gate and make agents.
+# GATE_SERVICE_TOKEN comes from .env; the warehouse credential stays in .env.gate, read only by the gate.
+warehouse: ## Start the demo sales warehouse for Azimuth (Postgres in Docker); writes .env.gate on first run
+	@if docker ps -a --format '{{.Names}}' | grep -qx '$(WAREHOUSE_CONTAINER)'; then \
+		docker start $(WAREHOUSE_CONTAINER) >/dev/null && echo "Demo warehouse running on 127.0.0.1:$(WAREHOUSE_PORT)"; exit 0; \
+	fi; \
+	if [ -f .env.gate ]; then echo ".env.gate exists but the $(WAREHOUSE_CONTAINER) container does not. Remove .env.gate to start a new demo warehouse."; exit 1; fi; \
+	ro=$$(openssl rand -hex 16); \
+	(umask 077; printf 'AZIMUTH_WAREHOUSE_URL=postgres://mawiid_gate_ro:%s@127.0.0.1:%s/postgres\n' "$$ro" "$(WAREHOUSE_PORT)" > .env.gate); \
+	docker run -d --name $(WAREHOUSE_CONTAINER) \
+		-e POSTGRES_PASSWORD="$$(openssl rand -hex 16)" -e WAREHOUSE_RO_PASSWORD="$$ro" \
+		-v $(CURDIR)/infra/compose/warehouse-demo/init.sql:/docker-entrypoint-initdb.d/init.sql:ro \
+		-p 127.0.0.1:$(WAREHOUSE_PORT):5432 $(WAREHOUSE_IMAGE) >/dev/null && \
+	echo "Started the demo warehouse on 127.0.0.1:$(WAREHOUSE_PORT) and wrote .env.gate"
+
+gate: ## Run the Purpose Gate for Azimuth on 127.0.0.1:3110, same database as `make backend` (make warehouse first)
+	@pkill -f '[b]un run --watch src/gate.ts' && echo "Stopped the gate already running." && sleep 1 || true
+	@[ -f .env.gate ] || { echo "No .env.gate: run make warehouse first."; exit 1; }
+	@set -a; . $(BACKEND)/postman/.env.postman; set +a; \
+		postman_turso_url="$$TURSODB_URL"; \
+		postman_turso_token="$$TURSODB_TOKEN"; \
+		postman_turso_db="$$TURSODB_DB"; \
+		postman_turso_org="$$TURSODB_ORG"; \
+		postman_turso_group_name="$$TURSODB_GROUP_NAME"; \
+		postman_turso_group_token="$$TURSODB_GROUP_TOKEN"; \
+		. ./.env; \
+		gate_token="$$GATE_SERVICE_TOKEN"; \
+		set -a; . ./.env.gate; set +a; \
+		if [ $${#gate_token} -lt 32 ]; then echo "Set GATE_SERVICE_TOKEN in .env (openssl rand -hex 32)."; exit 1; fi; \
+		cd $(BACKEND) && \
+		ENV=dev \
+		MAWIID_TENANT_ID="$${MAWIID_TENANT_ID:-dev}" \
+		GATE_SERVICE_TOKEN="$$gate_token" \
+		GATE_PORT=$(GATE_PORT) \
+		TURSODB_URL="$$postman_turso_url" \
+		TURSODB_TOKEN="$$postman_turso_token" \
+		TURSODB_DB="$$postman_turso_db" \
+		TURSODB_ORG="$$postman_turso_org" \
+		TURSODB_GROUP_NAME="$$postman_turso_group_name" \
+		TURSODB_GROUP_TOKEN="$$postman_turso_group_token" \
+		bun run --watch src/gate.ts
+
+azimuth-seed: ## Approve the demo sales view for one user: make azimuth-seed USER_ID=<id> (see make users) [ORG=<id>]
+	@[ -n "$(USER_ID)" ] || { echo "Usage: make azimuth-seed USER_ID=<id> [ORG=<id>]   (make users lists the ids)"; exit 1; }
+	@cd $(BACKEND) && org="$(ORG)"; \
+		if [ -z "$$org" ]; then \
+			org=$$(bun -e " \
+				const { createClient } = require('@libsql/client'); \
+				const db = createClient({ url: 'file:postman/data/main.db' }); \
+				let row = (await db.execute('select organization_id from organization where deleted_at is null order by organization_id limit 1')).rows[0]; \
+				if (!row) { await db.execute(\"insert into organization (organization_name) values ('Demo company')\"); row = (await db.execute('select max(organization_id) as organization_id from organization')).rows[0]; } \
+				console.log(row.organization_id);"); \
+		fi; \
+		set -a; . ./postman/.env.postman; set +a; \
+		ENV=dev MAWIID_TENANT_ID="$${MAWIID_TENANT_ID:-dev}" \
+		bun run scripts/azimuth-seed.ts --organization "$$org" --user "$(USER_ID)"
 
 # Same LiveKit server as `make backend`, and the backend's internal token from postman/.env.postman.
 # Model settings (MAWIID_STT_*, MAWIID_MT_*) come from .env. The first run downloads Whisper.
@@ -250,6 +369,57 @@ ai: ## Run the AI translation worker on its own (make ai-install first)
 		MAWIID_LOG_FILE="$${MAWIID_LOG_FILE:-data/logs/worker.log}" \
 		bash scripts/run-with-cuda.sh .venv/bin/python -m mawiid_ai.agent dev
 
+# ---------------------------------------------------------------- captions on a GPU server
+# make dev CAPTIONS=dgx: the caption worker runs on a GPU server (DGX_SSH in .env) instead of
+# this machine's CPU. That server cannot open connections to this machine (a Tailscale node
+# shared with you can only be reached), so this machine keeps one SSH connection to it that
+# forwards LiveKit signaling (-R 7880), the backend for transcripts (-R 3000), LiveKit media
+# over TCP (-R 7881, needs TURN_DOMAIN, see livekit) and the server's LLM for the agents
+# (-L 8001). On the server the worker runs in tmux from $DGX_WORKER_DIR/run.sh, which loads
+# its settings (LiveKit key and secret, INTERNAL_SERVICE_TOKEN, GPUs) and the code dgx-sync copies.
+DGX_SESSION := caption-worker-mac
+DGX_ENV = set -a; . ./.env; set +a; \
+	[ -n "$$DGX_SSH" ] && [ -n "$$DGX_WORKER_DIR" ] || { echo "Set DGX_SSH (user@host), DGX_SSH_PORT and DGX_WORKER_DIR in .env"; exit 1; }; \
+	dgx_ssh="ssh -o BatchMode=yes -o ConnectTimeout=10 -p $${DGX_SSH_PORT:-22}"
+# Used inside a double-quoted remote command, so $$DGX_WORKER_DIR comes from this machine's .env.
+DGX_START = tmux new -d -s $(DGX_SESSION) 'env -u LD_LIBRARY_PATH -u LD_PRELOAD -u PYTHONHOME $$DGX_WORKER_DIR/run.sh'
+
+dgx-captions: ## Caption worker on the GPU server: copy the code, start it, keep the tunnel open
+	@$(MAKE) --no-print-directory dgx-sync
+	@$(MAKE) --no-print-directory dgx-tunnel
+
+dgx-sync: ## Copy services/ai code to the GPU server; restart its caption worker if it changed
+	@$(DGX_ENV); \
+		changed=$$(rsync -ai --delete --exclude __pycache__ -e "$$dgx_ssh" $(AI)/src/ "$$DGX_SSH:$$DGX_WORKER_DIR/services/ai/src/" | grep -c '^[<>ch*]') || true; \
+		if [ "$$changed" -gt 0 ]; then \
+			$$dgx_ssh "$$DGX_SSH" "tmux kill-session -t $(DGX_SESSION) 2>/dev/null; $(DGX_START)" && echo "DGX caption worker restarted with the new code"; \
+		else \
+			$(MAKE) --no-print-directory dgx-worker; \
+		fi
+
+dgx-worker: ## Start the caption worker on the GPU server if it is not running
+	@$(DGX_ENV); \
+		$$dgx_ssh "$$DGX_SSH" "tmux has-session -t $(DGX_SESSION) 2>/dev/null && echo 'DGX caption worker running' || { $(DGX_START) && echo 'DGX caption worker started'; }"
+
+dgx-stop: ## Stop the caption worker on the GPU server
+	@$(DGX_ENV); $$dgx_ssh "$$DGX_SSH" "tmux kill-session -t $(DGX_SESSION) 2>/dev/null && echo 'DGX caption worker stopped' || echo 'DGX caption worker was not running'"
+
+dgx-tunnel: ## Keep the SSH tunnel to the GPU server open, reopening it if it drops (Ctrl+C closes it)
+	@$(DGX_ENV); \
+		echo "DGX tunnel to $$DGX_SSH: LiveKit 7880 and 7881, backend 3000, LLM 8001"; \
+		err="$(CURDIR)/.secrets/dgx-tunnel.err"; mkdir -p "$(dir $(LIVEKIT_LOG))"; last=""; \
+		while true; do \
+			$$dgx_ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
+				-L 127.0.0.1:8001:127.0.0.1:8001 -R 127.0.0.1:7880:127.0.0.1:7880 \
+				-R 127.0.0.1:3000:127.0.0.1:3000 -R 127.0.0.1:7881:127.0.0.1:7881 "$$DGX_SSH" 2>"$$err"; \
+			reason=$$(grep -m1 -iE 'already in use|cannot listen|refused|timed out|denied|resolve' "$$err" || tail -1 "$$err"); \
+			if [ "$$reason" != "$$last" ]; then \
+				echo "DGX tunnel closed: $${reason:-connection lost}. Reopening every 10 s (the same error is not repeated)."; \
+				case "$$reason" in *"in use"*|*"cannot listen"*) echo "  Another tunnel to $$DGX_SSH holds the port: close it (ps ax | grep 'ssh.*$$DGX_SSH')."; esac; \
+			fi; \
+			last=$$reason; sleep 10; \
+		done
+
 certs: ## Create the self-signed development HTTPS certificate if needed
 	@sh infra/dev-tls.sh $(DEV_TLS_DIR)
 
@@ -257,12 +427,13 @@ frontend: certs ## Build and run the frontend on https://:3100, or FRONTEND_PORT
 	cd $(FRONTEND) && bun run build && PORT=$(FRONTEND_PORT) TLS_CERT_FILE=$(DEV_TLS_DIR)/cert.pem TLS_KEY_FILE=$(DEV_TLS_DIR)/key.pem BACKEND_URL=$(BACKEND_URL) bun run start
 
 dev: stop setup infra seed-if-missing ## Set up and run everything: Redis, LiveKit, backend, agents, frontend, AI worker (Ctrl+C stops the servers)
-	@echo "Mawiid   https://localhost:$(FRONTEND_PORT) and https://$$(hostname -I | cut -d' ' -f1):$(FRONTEND_PORT)"
+	@echo "Mawiid   https://localhost:$(FRONTEND_PORT) and https://$(NODE_IP):$(FRONTEND_PORT)"
 	@trap 'kill 0' INT TERM EXIT; \
 		$(MAKE) --no-print-directory backend & \
 		$(MAKE) --no-print-directory agents & \
 		$(MAKE) --no-print-directory frontend & \
-		{ [ "$(AI_MODELS)" != 1 ] || $(MAKE) --no-print-directory ai-models; MAWIID_STAGE_TIMINGS=$${MAWIID_STAGE_TIMINGS:-$(REPORT)} $(MAKE) --no-print-directory ai; } & \
+		if [ "$(CAPTIONS)" = dgx ]; then $(MAKE) --no-print-directory dgx-captions & \
+		else { [ "$(AI_MODELS)" != 1 ] || $(MAKE) --no-print-directory ai-models; MAWIID_STAGE_TIMINGS=$${MAWIID_STAGE_TIMINGS:-$(REPORT)} $(MAKE) --no-print-directory ai; } & fi; \
 		{ [ "$(REPORT)" != 1 ] || $(PYTHON) scripts/test_report.py --profile $(REPORT_PROFILE) --quiet; } & \
 		wait
 

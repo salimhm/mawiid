@@ -90,7 +90,7 @@ function mentions(item, phraseWords) {
 }
 
 // "Anis" and "أنيس" (wakeQuery turns أ into ا first, so انيس covers both spellings).
-const NAME = '(?:anis|aniss|انيس)'
+const NAME = '(?:anis|aniss|anise|inis|iniss|انيس|أنيس|أنیس|anice|anissh|niss|nise|nissh|nissh|نيس|نيسس|نيسه|نيسهس)';
 const CALL = '(?:hey|hi|hello|ok|okay|salut|ya|يا)'
 const CALLED = words(`${CALL}\\s+${NAME}`, 'iu')
 const LEADING = new RegExp(`^${NAME}(?![\\p{L}\\p{N}])`, 'iu')

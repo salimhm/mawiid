@@ -1,5 +1,7 @@
 import { RoomEvent } from 'livekit-client'
 import { randomId } from '../lib/utils'
+import { isAdelFlag } from '../lib/adel'
+import { isAzimuthEvent } from '../lib/azimuth'
 
 // LiveKit data messages (chat, typing, reactions, moderation notices). Port of
 // create_participant_signal from
@@ -12,6 +14,10 @@ export const ROOM_TOPIC = {
     reaction: 'mawiid.reaction.v1',
     // Anis's Clerk, from the agents service, to the host only.
     anis: 'mawiid.anis.v1',
+    // Adel's flags, from the agents service, to the host and moderators only.
+    adel: 'mawiid.adel.v1',
+    // Azimuth's answers, from the agents service, to the person who asked only.
+    azimuth: 'mawiid.azimuth.v1',
 }
 
 const LIMIT = {
@@ -22,6 +28,8 @@ const LIMIT = {
     payloadMaxBytes: 1024,
     // An answer with its citations; LiveKit's reliable limit is 15 KiB.
     anisMaxBytes: 15 * 1024,
+    adelMaxBytes: 15 * 1024,
+    azimuthMaxBytes: 15 * 1024,
     // Chat text is up to 3,000 characters; LiveKit's reliable limit is 15 KiB.
     messageMaxBytes: 15 * 1024,
 }
@@ -104,7 +112,7 @@ const isAnisAnswer = (value) =>
     && Array.isArray(value.span_ids)
     && Array.isArray(value.not_sure)
 
-export function createRoomSignal(room, { onMessage, onTyping, onReaction, onModeration, onAnis } = {}) {
+export function createRoomSignal(room, { onMessage, onTyping, onReaction, onModeration, onAnis, onAdel, onAzimuth } = {}) {
     const typingTimers = new Map()
     let typingActive = false
     let typingSentAt = 0
@@ -138,6 +146,22 @@ export function createRoomSignal(room, { onMessage, onTyping, onReaction, onMode
             const event = parse(payload, LIMIT.anisMaxBytes)
             if (isAnisAlert(event) || isAnisItems(event) || isAnisAnswer(event))
                 onAnis?.(event)
+            return
+        }
+        if (topic === ROOM_TOPIC.adel) {
+            if (participant)
+                return
+            const event = parse(payload, LIMIT.adelMaxBytes)
+            if (isAdelFlag(event))
+                onAdel?.(event)
+            return
+        }
+        if (topic === ROOM_TOPIC.azimuth) {
+            if (participant)
+                return
+            const event = parse(payload, LIMIT.azimuthMaxBytes)
+            if (isAzimuthEvent(event))
+                onAzimuth?.(event)
             return
         }
         if (topic === ROOM_TOPIC.moderation) {

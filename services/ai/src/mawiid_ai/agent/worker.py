@@ -190,8 +190,13 @@ def room_load(server: AgentServer) -> float:
 
 # Threads, not processes: rooms share the translation model (~3 GB) loaded in this one process.
 # Speech-to-text is split between model copies instead (MAWIID_STT_INSTANCES).
+# MAWIID_AGENT_PORT: the worker's health-check port (LiveKit's default, 8081 in start mode, when
+# unset). Two workers on one machine, e.g. one per LiveKit, each need their own.
+AGENT_PORT = os.environ.get("MAWIID_AGENT_PORT")
+
 server = AgentServer(
     job_executor_type=JobExecutorType.THREAD,
+    **({"port": int(AGENT_PORT)} if AGENT_PORT else {}),
     **({"load_fnc": room_load, "load_threshold": 1.0} if MAX_ROOMS > 0 else {}),
 )
 
