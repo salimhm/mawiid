@@ -39,7 +39,7 @@ CAPTIONS ?= local
 # Darija is switched off (services/ai/README.md); convert its model by hand when turning it back on.
 AI_MODEL_FILES := $(AI)/data/models/madlad400-3b-mt-ct2/model.bin
 
-.PHONY: agents warehouse gate azimuth-seed mawiid azure mawiid-status mawiid-logs mawiid-down setup seed-if-missing ai-models ai-models-darija certs help install ai-install infra redis livekit infra-down infra-logs seed backend frontend ai dgx-captions dgx-tunnel dgx-worker dgx-sync dgx-stop dev stop users \
+.PHONY: agents warehouse gate azimuth-seed mawiid azure mawiid-status mawiid-logs mawiid-down setup seed-if-missing ai-models ai-models-darija certs help install ai-install infra redis livekit infra-down infra-logs seed backend frontend ai dgx-captions dgx-tunnel dgx-worker dgx-sync dgx-stop vm vm-stop vm-logs vm-funnel dev stop users \
         tokens typecheck build test-unit test-ai check smoke test_bot loadtest report test clean
 
 help: ## Show this help
@@ -83,7 +83,7 @@ setup: ## Check the tools and install what make dev needs (safe to repeat)
 	@[ -f .env ] || { printf "ENV=dev\nLIVEKIT_URL=ws://localhost:7880\nLIVEKIT_API_KEY=devkey\nLIVEKIT_API_SECRET=secret\n" > .env; \
 		echo "Created .env with the local LiveKit settings. Email needs the SMTP_* values from .env.example."; }
 	@$(MAKE) --no-print-directory install
-	@$(MAKE) --no-print-directory $(AI)/.venv/.installed
+	@[ "$(CAPTIONS)" = dgx ] || $(MAKE) --no-print-directory $(AI)/.venv/.installed
 	@$(MAKE) --no-print-directory certs
 
 install: ## Install dependencies and generate the Prisma clients
@@ -301,14 +301,19 @@ warehouse: ## Start the demo sales warehouse for Azimuth (Postgres in Docker); w
 	@if docker ps -a --format '{{.Names}}' | grep -qx '$(WAREHOUSE_CONTAINER)'; then \
 		docker start $(WAREHOUSE_CONTAINER) >/dev/null && echo "Demo warehouse running on 127.0.0.1:$(WAREHOUSE_PORT)"; exit 0; \
 	fi; \
-	if [ -f .env.gate ]; then echo ".env.gate exists but the $(WAREHOUSE_CONTAINER) container does not. Remove .env.gate to start a new demo warehouse."; exit 1; fi; \
-	ro=$$(openssl rand -hex 16); \
-	(umask 077; printf 'AZIMUTH_WAREHOUSE_URL=postgres://mawiid_gate_ro:%s@127.0.0.1:%s/postgres\n' "$$ro" "$(WAREHOUSE_PORT)" > .env.gate); \
+	if [ -f .env.gate ]; then \
+		ro=$$(sed -n 's#^AZIMUTH_WAREHOUSE_URL=postgres://mawiid_gate_ro:\([^@]*\)@127\.0\.0\.1:$(WAREHOUSE_PORT)/.*#\1#p' .env.gate); \
+		[ -n "$$ro" ] || { echo ".env.gate does not point at a demo warehouse on 127.0.0.1:$(WAREHOUSE_PORT): move it away to start a new one."; exit 1; }; \
+		echo "Creating the demo warehouse with the password from the existing .env.gate (e.g. copied from another machine)"; \
+	else \
+		ro=$$(openssl rand -hex 16); \
+		(umask 077; printf 'AZIMUTH_WAREHOUSE_URL=postgres://mawiid_gate_ro:%s@127.0.0.1:%s/postgres\n' "$$ro" "$(WAREHOUSE_PORT)" > .env.gate); \
+	fi; \
 	docker run -d --name $(WAREHOUSE_CONTAINER) \
 		-e POSTGRES_PASSWORD="$$(openssl rand -hex 16)" -e WAREHOUSE_RO_PASSWORD="$$ro" \
 		-v $(CURDIR)/infra/compose/warehouse-demo/init.sql:/docker-entrypoint-initdb.d/init.sql:ro \
 		-p 127.0.0.1:$(WAREHOUSE_PORT):5432 $(WAREHOUSE_IMAGE) >/dev/null && \
-	echo "Started the demo warehouse on 127.0.0.1:$(WAREHOUSE_PORT) and wrote .env.gate"
+	echo "Started the demo warehouse on 127.0.0.1:$(WAREHOUSE_PORT) (its read-only login is in .env.gate)"
 
 gate: ## Run the Purpose Gate for Azimuth on 127.0.0.1:3110, same database as `make backend` (make warehouse first)
 	@pkill -f '[b]un run --watch src/gate.ts' && echo "Stopped the gate already running." && sleep 1 || true
@@ -377,12 +382,14 @@ ai: ## Run the AI translation worker on its own (make ai-install first)
 # over TCP (-R 7881, needs TURN_DOMAIN, see livekit) and the server's LLM for the agents
 # (-L 8001). On the server the worker runs in tmux from $DGX_WORKER_DIR/run.sh, which loads
 # its settings (LiveKit key and secret, INTERNAL_SERVICE_TOKEN, GPUs) and the code dgx-sync copies.
-DGX_SESSION := caption-worker-mac
+# DGX_DIRECT=1 in .env: the server reaches this machine on its own (the VM next to it), its
+# worker connects straight to this LiveKit and backend, and the tunnel only brings the LLM.
+# DGX_SESSION names the worker's tmux session (default caption-worker-mac), one per machine.
 DGX_ENV = set -a; . ./.env; set +a; \
 	[ -n "$$DGX_SSH" ] && [ -n "$$DGX_WORKER_DIR" ] || { echo "Set DGX_SSH (user@host), DGX_SSH_PORT and DGX_WORKER_DIR in .env"; exit 1; }; \
-	dgx_ssh="ssh -o BatchMode=yes -o ConnectTimeout=10 -p $${DGX_SSH_PORT:-22}"
-# Used inside a double-quoted remote command, so $$DGX_WORKER_DIR comes from this machine's .env.
-DGX_START = tmux new -d -s $(DGX_SESSION) 'env -u LD_LIBRARY_PATH -u LD_PRELOAD -u PYTHONHOME $$DGX_WORKER_DIR/run.sh'
+	dgx_ssh="ssh -o BatchMode=yes -o ConnectTimeout=10 -p $${DGX_SSH_PORT:-22}"; session="$${DGX_SESSION:-caption-worker-mac}"
+# Used inside a double-quoted remote command, so $$session and $$DGX_WORKER_DIR come from this machine's .env.
+DGX_START = tmux new -d -s $$session 'env -u LD_LIBRARY_PATH -u LD_PRELOAD -u PYTHONHOME $$DGX_WORKER_DIR/run.sh'
 
 dgx-captions: ## Caption worker on the GPU server: copy the code, start it, keep the tunnel open
 	@$(MAKE) --no-print-directory dgx-sync
@@ -392,26 +399,27 @@ dgx-sync: ## Copy services/ai code to the GPU server; restart its caption worker
 	@$(DGX_ENV); \
 		changed=$$(rsync -ai --delete --exclude __pycache__ -e "$$dgx_ssh" $(AI)/src/ "$$DGX_SSH:$$DGX_WORKER_DIR/services/ai/src/" | grep -c '^[<>ch*]') || true; \
 		if [ "$$changed" -gt 0 ]; then \
-			$$dgx_ssh "$$DGX_SSH" "tmux kill-session -t $(DGX_SESSION) 2>/dev/null; $(DGX_START)" && echo "DGX caption worker restarted with the new code"; \
+			$$dgx_ssh "$$DGX_SSH" "tmux kill-session -t $$session 2>/dev/null; $(DGX_START)" && echo "DGX caption worker restarted with the new code"; \
 		else \
 			$(MAKE) --no-print-directory dgx-worker; \
 		fi
 
 dgx-worker: ## Start the caption worker on the GPU server if it is not running
 	@$(DGX_ENV); \
-		$$dgx_ssh "$$DGX_SSH" "tmux has-session -t $(DGX_SESSION) 2>/dev/null && echo 'DGX caption worker running' || { $(DGX_START) && echo 'DGX caption worker started'; }"
+		$$dgx_ssh "$$DGX_SSH" "tmux has-session -t $$session 2>/dev/null && echo 'DGX caption worker running' || { $(DGX_START) && echo 'DGX caption worker started'; }"
 
 dgx-stop: ## Stop the caption worker on the GPU server
-	@$(DGX_ENV); $$dgx_ssh "$$DGX_SSH" "tmux kill-session -t $(DGX_SESSION) 2>/dev/null && echo 'DGX caption worker stopped' || echo 'DGX caption worker was not running'"
+	@$(DGX_ENV); $$dgx_ssh "$$DGX_SSH" "tmux kill-session -t $$session 2>/dev/null && echo 'DGX caption worker stopped' || echo 'DGX caption worker was not running'"
 
 dgx-tunnel: ## Keep the SSH tunnel to the GPU server open, reopening it if it drops (Ctrl+C closes it)
 	@$(DGX_ENV); \
-		echo "DGX tunnel to $$DGX_SSH: LiveKit 7880 and 7881, backend 3000, LLM 8001"; \
+		if [ "$${DGX_DIRECT:-0}" = 1 ]; then fwd="-L 127.0.0.1:8001:127.0.0.1:8001"; what="LLM 8001"; \
+		else fwd="-L 127.0.0.1:8001:127.0.0.1:8001 -R 127.0.0.1:7880:127.0.0.1:7880 -R 127.0.0.1:3000:127.0.0.1:3000 -R 127.0.0.1:7881:127.0.0.1:7881"; \
+			what="LiveKit 7880 and 7881, backend 3000, LLM 8001"; fi; \
+		echo "DGX tunnel to $$DGX_SSH: $$what"; \
 		err="$(CURDIR)/.secrets/dgx-tunnel.err"; mkdir -p "$(dir $(LIVEKIT_LOG))"; last=""; \
 		while true; do \
-			$$dgx_ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
-				-L 127.0.0.1:8001:127.0.0.1:8001 -R 127.0.0.1:7880:127.0.0.1:7880 \
-				-R 127.0.0.1:3000:127.0.0.1:3000 -R 127.0.0.1:7881:127.0.0.1:7881 "$$DGX_SSH" 2>"$$err"; \
+			$$dgx_ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 $$fwd "$$DGX_SSH" 2>"$$err"; \
 			reason=$$(grep -m1 -iE 'already in use|cannot listen|refused|timed out|denied|resolve' "$$err" || tail -1 "$$err"); \
 			if [ "$$reason" != "$$last" ]; then \
 				echo "DGX tunnel closed: $${reason:-connection lost}. Reopening every 10 s (the same error is not repeated)."; \
@@ -419,6 +427,41 @@ dgx-tunnel: ## Keep the SSH tunnel to the GPU server open, reopening it if it dr
 			fi; \
 			last=$$reason; sleep 10; \
 		done
+
+# ---------------------------------------------------------------- the Linux VM
+# make vm runs make dev on this Linux VM in a detached tmux session (mawiid), so it keeps
+# running after you log out. The public link is Tailscale Funnel on the VM (make vm-funnel,
+# once, after sudo tailscale up), and the captions come from the GPU server (CAPTIONS=dgx and
+# the DGX_* settings in .env). With .env.gate it also starts Azimuth's demo warehouse and the
+# gate (tmux window gate, log .secrets/gate.log). From another machine: ssh <the VM> 'cd mawiid && make vm'.
+VM_SESSION := mawiid
+VM_LOG     := $(CURDIR)/.secrets/vm.log
+VM_DOMAIN   = $$(tailscale status --json 2>/dev/null | python3 -c 'import sys, json; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))' 2>/dev/null)
+
+vm: ## On the Linux VM: run make dev in tmux, public through Tailscale Funnel, captions on the GPU server
+	@command -v tmux >/dev/null || { echo "Install tmux first (sudo apt-get install tmux)"; exit 1; }
+	@domain=$(VM_DOMAIN); [ -n "$$domain" ] || { echo "Tailscale is not logged in: sudo tailscale up --hostname=mawiid-vm, then make vm-funnel"; exit 1; }; \
+		grep -qx "PUBLIC_APP_URL=https://$$domain:8443" .env || echo "Warning: .env needs PUBLIC_APP_URL=https://$$domain:8443, or registration emails are refused"; \
+		mkdir -p "$(dir $(VM_LOG))"; tmux kill-session -t $(VM_SESSION) 2>/dev/null; \
+		tmux new -d -s $(VM_SESSION) "export PATH=\"$$HOME/.bun/bin:\$$PATH\"; $(MAKE) dev TURN_DOMAIN=$$domain CAPTIONS=dgx REPORT=0 2>&1 | tee $(VM_LOG)"; \
+		if [ -f .env.gate ]; then $(MAKE) --no-print-directory warehouse && \
+			tmux new-window -d -t $(VM_SESSION) -n gate "export PATH=\"$$HOME/.bun/bin:\$$PATH\"; sleep 20; $(MAKE) gate 2>&1 | tee $(CURDIR)/.secrets/gate.log"; fi; \
+		echo "Mawiid is starting on https://$$domain:8443 (make vm-logs to watch, make vm-stop to stop)"
+
+vm-stop: ## On the Linux VM: stop what make vm started (the demo warehouse keeps running)
+	@tmux kill-session -t $(VM_SESSION) 2>/dev/null && echo "Stopped the mawiid tmux session" || echo "make vm was not running"
+	@pkill -f '[b]un run --watch src/gate.ts' || true
+	@$(MAKE) --no-print-directory stop
+	$(livekit_native_stop)
+
+vm-logs: ## On the Linux VM: follow the output of make vm (Ctrl+C stops watching, not the servers)
+	@tail -n 100 -F "$(VM_LOG)"
+
+vm-funnel: ## On the Linux VM: publish the site on :8443 and the guest relay on :443 through Tailscale Funnel
+	@domain=$(VM_DOMAIN); [ -n "$$domain" ] || { echo "Tailscale is not logged in: sudo tailscale up --hostname=mawiid-vm"; exit 1; }; \
+		sudo tailscale funnel --bg --https=8443 https+insecure://localhost:$(FRONTEND_PORT) >/dev/null && \
+		sudo tailscale funnel --bg --tls-terminated-tcp=443 tcp://127.0.0.1:5349 >/dev/null && \
+		tailscale funnel status && echo "Site https://$$domain:8443, guest relay $$domain:443"
 
 certs: ## Create the self-signed development HTTPS certificate if needed
 	@sh infra/dev-tls.sh $(DEV_TLS_DIR)
