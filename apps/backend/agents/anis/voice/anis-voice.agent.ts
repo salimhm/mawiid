@@ -52,12 +52,16 @@ export async function anis_voice_meeting(question: string, context: Omit<ai_tool
   ])
   const spans = new Map<string, voice_span>()
   for (const span of [...((matched?.spans as voice_span[]) ?? []), ...((recent?.spans as voice_span[]) ?? [])]) spans.set(span.span_id, span)
-  const items = (agenda?.items as { item_id: string; title: string; critical: boolean; state: string; covered_span_ids: string[] }[]) ?? []
+  const items = (agenda?.items as { item_id: string; title: string; critical: boolean; state: string; covered_span_ids: string[]; private?: true }[]) ?? []
   return {
     brief: briefing,
     clock,
     people: (roster?.people as { user_id: number; display_name: string; role: string; in_room: boolean | null }[] | undefined) ?? [],
-    goals: ((goals?.goals as { goal_id: string; title: string }[]) ?? []).map((goal) => ({ goal_id: goal.goal_id, title: goal.title })),
+    goals: ((goals?.goals as { goal_id: string; title: string; private?: true }[]) ?? []).map((goal) => ({
+      goal_id: goal.goal_id,
+      title: goal.title,
+      ...(goal.private ? { private: true as const } : {}),
+    })),
     // goal_id is what the answer cites; critical points are the goals that must be covered.
     agenda: items.map((item) => ({
       goal_id: item.item_id,
@@ -65,6 +69,8 @@ export async function anis_voice_meeting(question: string, context: Omit<ai_tool
       critical: item.critical,
       state: item.state,
       covered_span_ids: item.covered_span_ids,
+      // The asker's own private agenda, not the meeting's: only they see it.
+      ...(item.private ? { private: true as const } : {}),
     })),
     transcript: [...spans.values()].sort((a, b) => a.at_seconds - b.at_seconds).slice(-anis_voice_spans_max),
   }

@@ -181,6 +181,32 @@ export const dto_anis = {
     response: { 200: t.Object({ data: dto_schema_anis_brief }) },
   },
 
+  private_brief_update: {
+    detail: {
+      tags: ['Anis'],
+      summary: 'Save your private agenda for a meeting (members other than the host)',
+      description:
+        "Your own goal, planned minutes and points, in the same shape as the host's brief. Only you can read it: it is not in `GET /anis/brief`, the host's alerts or the shared recap. The Clerk follows it on the server and alerts you only. The host writes the shared brief with `PUT /anis/brief` instead (403). Refused once the room is closed.",
+    },
+    body: t.Object({
+      room_uid: t.String({ format: 'uuid' }),
+      room_brief_goal: t.Optional(t.String({ maxLength: 200 })),
+      room_brief_minutes: t.Integer({ minimum: 1, maximum: 600 }),
+      items: t.Array(dto_anis_brief_item_body, { maxItems: anis_brief_max_items }),
+    }),
+    response: { 200: t.Object({ data: dto_schema_anis_brief }) },
+  },
+
+  private_brief_find: {
+    detail: {
+      tags: ['Anis'],
+      summary: 'Read your private agenda for a meeting',
+      description: "Your points with the Clerk's states and your alerts. `data` is null when you have none. Nobody else can read it, the host included.",
+    },
+    query: t.Object({ room_uid: t.String({ format: 'uuid' }) }),
+    response: { 200: t.Object({ data: t.Nullable(dto_schema_anis_brief) }) },
+  },
+
   brief_find: {
     detail: {
       tags: ['Anis'],

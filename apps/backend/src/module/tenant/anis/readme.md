@@ -15,8 +15,38 @@ AI agents guideline MVP1 §6.1, §7.1, §8.3. Anis's reliable part is rules, not
 Vault tables (migration `20261207120000_add_anis_brief`, applied to older vaults on first use):
 `room_brief`, `room_agenda_item`, `anis_alert`.
 
-The frontend saves the host's brief here (`useAnis`, `isHost`); other people's briefs stay on
-their device. The browser analysis remains the instant preview.
+The frontend saves the host's brief here (`useAnis`, `isHost`) and everyone else's private agenda
+below. The browser analysis remains the instant preview.
+
+## Private agendas (team decision of 17 Dec 2026, beyond the MVP1 spec)
+
+Each member other than the host may keep their own agenda for the meeting. The host's brief stays
+the meeting's agenda; a private agenda adds to it for one person and never reaches anyone else.
+
+| Endpoint | Who | Does |
+|---|---|---|
+| `PUT /anis/brief/private` | Members, not the host (403) | Same body as `PUT /anis/brief`. Keyed on the caller's own user id. Refused once the room is closed. Audited with counts only (`anis.private_brief.update`). |
+| `GET /anis/brief/private?room_uid=` | The owner | Your points with the Clerk's states and your alerts, or `data: null`. There is no way to read someone else's. |
+
+Vault tables (migration `20261217120000_add_anis_private_agenda`): `room_private_brief`,
+`room_private_item`, `anis_private_alert`. Separate from `room_brief` on purpose, so no shared read
+(`GET /anis/brief`, the Scribe, the recap, the host's alerts) can return a private point.
+
+How the red lines still hold:
+- Red line 1: in the room's vault, like the host's brief. Red line 2: the Clerk (rules, no model)
+  follows it; Voice reads it on the local model.
+- The Clerk counts the host's points and every private agenda in one pass over the new phrases
+  (keys `p<user_id>:<key>` inside the run). States, coverage audit (`anis.private_coverage`) and
+  alerts (`anis_private_alert`, once per kind per owner, `anis.private_alert`) are per owner, sent
+  on `mawiid.anis.v1` with `private: true` to the owner's identity only.
+- Voice: `meeting_get_agenda`, `meeting_get_goals` and `meeting_get_briefing` add the asker's own
+  points only for an `anis_voice` call with that asker (ids `mine:<key>`, `private: true`). The
+  Citation Check accepts `mine:` ids of the asker only. The Scribe and the workflow get none.
+- Red line 6: the end page's "Your private agenda" is built from the Clerk's states, not written
+  by the model, and only its owner reads it, so it needs no confirmation. The shared recap is
+  unchanged.
+- Tests: `anis-private.test.ts` (owner-only reads, host refused, shared brief never contains it,
+  separate counts, alerts to the owner only, Voice and Citation Check scoped to the asker).
 
 ## Clerk (`agents/anis/clerk/`, run by `src/agents.ts`)
 

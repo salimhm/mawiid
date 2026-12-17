@@ -165,13 +165,17 @@ export type type_room_event_anis_alert = {
   goals: { goal_id: string; title: string; state: 'open' | 'touched' }[]
   minutes_left: number | null
   created_at: string
+  // About the recipient's own private agenda (sent to them only), not the meeting's brief.
+  private?: true
 }
 
 // The Clerk's view of each point after a change. Keys and counts only: titles are the host's.
+// private: the recipient's own private agenda, sent to them only.
 export type type_room_event_anis_items = {
   type: 'anis.items'
   room_uid: string
   items: { key: string; state: type_anis_state; hits: number }[]
+  private?: true
 }
 
 // Anis Voice's answer, to the asker only. Every claim cites a span_id (transcript_segment_id)

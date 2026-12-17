@@ -5,6 +5,7 @@ import { notify } from '../../services/notifications'
 import dark_logo from '../../assets/logo/mawiid_logo_dark_header.png'
 import AnisRecap from '../../components/anis/AnisRecap'
 import AnisServerRecap from '../../components/anis/AnisServerRecap'
+import AnisPrivateRecap from '../../components/anis/AnisPrivateRecap'
 
 const RATING_LABELS = {
   1: 'Poor',
@@ -270,6 +271,7 @@ export default function MeetEndedPage() {
           </div>
 
           <AnisServerRecap roomCode={roomCode} />
+          <AnisPrivateRecap roomCode={roomCode} />
           <AnisRecap roomCode={roomCode} />
         </div>
       </main>

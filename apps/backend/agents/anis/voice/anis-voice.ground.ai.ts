@@ -6,7 +6,8 @@ import { anis_language } from '@agents/constant/types'
 import type { citation_answer } from '@ai/citation.ai'
 
 export type voice_ground_meeting = {
-  agenda: { goal_id: string; title: string; critical: boolean; state: string }[]
+  // private: the asker's own private agenda, labelled "your agenda" in the answer.
+  agenda: { goal_id: string; title: string; critical: boolean; state: string; private?: true }[]
   people: { display_name: string; in_room: boolean | null }[]
 }
 
@@ -25,6 +26,7 @@ const phrases = {
     covered: 'Covered',
     open: 'Not covered yet',
     touched: 'only mentioned',
+    mine: 'your agenda',
     critical: 'critical',
     no_agenda: 'This meeting has no agenda.',
     present: 'In the meeting now',
@@ -35,6 +37,7 @@ const phrases = {
     covered: 'Couverts',
     open: 'Pas encore couverts',
     touched: 'seulement mentionné',
+    mine: 'votre agenda',
     critical: 'critique',
     no_agenda: "Cette réunion n'a pas d'ordre du jour.",
     present: 'Dans la réunion maintenant',
@@ -61,14 +64,15 @@ export function anis_voice_ground(question: string, answer: citation_answer, mee
       .sort((a, b) => Number(b.critical) - Number(a.critical))
     const done = meeting.agenda.filter((item) => item.state === 'covered')
     const label = (item: voice_ground_meeting['agenda'][number]) => {
-      const notes = [item.critical ? say.critical : '', item.state === 'touched' ? say.touched : ''].filter(Boolean)
+      const notes = [item.private ? say.mine : '', item.critical ? say.critical : '', item.state === 'touched' ? say.touched : ''].filter(Boolean)
       return notes.length ? `${item.title} (${notes.join(', ')})` : item.title
     }
+    const name = (item: voice_ground_meeting['agenda'][number]) => (item.private ? `${item.title} (${say.mine})` : item.title)
     const text = !meeting.agenda.length
       ? say.no_agenda
       : !open.length
         ? say.all_covered
-        : [`${say.open}: ${open.map(label).join(', ')}.`, done.length ? `${say.covered}: ${done.map((item) => item.title).join(', ')}.` : '']
+        : [`${say.open}: ${open.map(label).join(', ')}.`, done.length ? `${say.covered}: ${done.map(name).join(', ')}.` : '']
             .filter(Boolean)
             .join(' ')
     const spans = new Map(answer.covered.map((entry) => [entry.goal_id, entry.span_ids]))

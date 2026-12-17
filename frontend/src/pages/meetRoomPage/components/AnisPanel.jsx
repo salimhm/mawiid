@@ -245,7 +245,9 @@ export default function AnisPanel({ anis, visible, inputRef, onEnableListening }
       <div className='h-full flex flex-col'>
         <div className='meet-scrollbar flex-1 min-h-0 overflow-y-auto px-4 pt-1 pb-4'>
           <p className='font-inter text-[12px] leading-relaxed text-white/50 mb-4'>
-            Anis follows these points live and warns you about the critical ones before time runs out. Only you see this brief.
+            {anis.isHost
+              ? 'This is the meeting\'s agenda. Anis follows it live and warns only you about the critical points before time runs out. People in the meeting can ask Anis about it.'
+              : 'Your private agenda. Anis follows it live and warns only you before time runs out. The host and the others don\'t see it.'}
           </p>
           <AnisBriefEditor value={brief} onChange={anis.setBrief} autoFocus={!hasAgenda} />
         </div>
@@ -291,6 +293,11 @@ export default function AnisPanel({ anis, visible, inputRef, onEnableListening }
         {hasAgenda ? (
           <section className='flex flex-col gap-3'>
             <div className='px-1 flex flex-col gap-3'>
+              {!anis.isHost && (
+                <p className='font-inter text-[10px] font-semibold uppercase tracking-wider text-white/35'>
+                  Your private agenda · only you see it
+                </p>
+              )}
               {brief.goal && (
                 <p className='font-inter text-[12px] leading-relaxed text-white/55'>
                   <span className='text-white/35'>Goal · </span>{brief.goal}
@@ -315,21 +322,23 @@ export default function AnisPanel({ anis, visible, inputRef, onEnableListening }
               onClick={() => setEditing(true)}
               className='self-start ml-1 h-8 px-3 flex items-center gap-1.5 rounded-full font-montserrat text-[11px] font-semibold text-white/55 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer'
             >
-              <BiPencil className='w-3.5 h-3.5' /> Edit agenda
+              <BiPencil className='w-3.5 h-3.5' /> {anis.isHost ? 'Edit agenda' : 'Edit my agenda'}
             </button>
           </section>
         ) : (
           <section className='mx-1 rounded-[18px] border border-dashed border-white/15 px-4 py-5 flex flex-col items-center text-center gap-2'>
             <p className='font-montserrat text-[14px] font-semibold text-white'>Brief Anis</p>
             <p className='font-inter text-[12px] leading-relaxed text-white/50 max-w-[260px]'>
-              Tell it what this meeting must cover. It checks every point against what is said, and warns you before you miss one.
+              {anis.isHost
+                ? 'Tell it what this meeting must cover. It checks every point against what is said, and warns you before you miss one.'
+                : 'Write the points you want to get out of this meeting. Only you see them. Anis checks them against what is said, and warns you before you miss one.'}
             </p>
             <button
               type='button'
               onClick={() => setEditing(true)}
               className='mt-1 h-9 px-5 rounded-full bg-primary-blue_accent hover:bg-blue-500 font-montserrat text-[12px] font-semibold text-white transition-colors cursor-pointer'
             >
-              Add the agenda
+              {anis.isHost ? 'Add the agenda' : 'Add my private agenda'}
             </button>
           </section>
         )}

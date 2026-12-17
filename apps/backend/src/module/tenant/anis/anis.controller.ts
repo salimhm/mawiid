@@ -62,6 +62,24 @@ export const controller_anis = new Elysia({ prefix: '/anis' })
     },
     dto_anis.recap_confirm,
   )
+  .get(
+    '/brief/private',
+    async (context) => {
+      const { payload, query, database, redis } = context
+
+      return await service_anis.private_brief_find(query, payload, database, redis)
+    },
+    dto_anis.private_brief_find,
+  )
+  .put(
+    '/brief/private',
+    async (context) => {
+      const { payload, body, database, redis } = context
+
+      return await service_anis.private_brief_update(body, payload, database, redis)
+    },
+    dto_anis.private_brief_update,
+  )
   .put(
     '/brief',
     async (context) => {

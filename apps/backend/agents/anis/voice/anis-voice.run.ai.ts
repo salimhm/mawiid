@@ -66,7 +66,7 @@ export async function anis_voice_reply(
   let answer: anis_voice_reply['answer']
   let dropped = 0
   if (result.success) {
-    const checked = ai_citation_check(result.data, await service_anis_meeting.citable(scope))
+    const checked = ai_citation_check(result.data, await service_anis_meeting.citable(scope, options.user_id))
     // Then the facts the platform knows: coverage from the Clerk, presence from LiveKit.
     answer = anis_voice_ground(text, checked.answer, result.meeting)
     dropped = checked.dropped

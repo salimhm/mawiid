@@ -45,6 +45,13 @@ export function clerk_cache_clear() {
 }
 
 export type clerk_saved_alert = clerk_alert & { anis_alert_id: number; recipient_user_id: number; created_at: Date }
+// A participant's private agenda after a run: for its owner only.
+export type clerk_private_result = {
+  user_id: number
+  changed_items: number
+  items: { key: string; state: clerk_state; hits: number }[]
+  alerts: clerk_saved_alert[]
+}
 // transcript_sealed_at: when the room's transcript is (or was) sealed, from the vault; null
 // while the room is open. The loop reads it so that a restart, which loses the room.closed
 // event already read, still lets go of a sealed room.
@@ -55,9 +62,12 @@ export type clerk_run_result =
       ran: true
       transcript_sealed_at: Date | null
       host_user_id: number
+      // The host's brief (empty when the room has only private agendas).
       changed_items: number
       items: { key: string; state: clerk_state; hits: number }[]
       alerts: clerk_saved_alert[]
+      // Each participant's private agenda, for its owner only.
+      private: clerk_private_result[]
     }
 
 function clerk_sealed_at(room: Room, now: Date) {
@@ -74,6 +84,10 @@ function clerk_same_ids(a: unknown, b: string[]) {
 function clerk_at(room: Room, created_at: Date, started_ms: number) {
   if (room.room_started_at) return Math.max(0, Math.floor((created_at.getTime() - room.room_started_at.getTime()) / 1000))
   return Math.floor(started_ms / 1000)
+}
+
+function clerk_p2002(error: unknown) {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002'
 }
 
 async function clerk_host(vault: room_vault, room: Room) {
@@ -120,23 +134,47 @@ export const clerk_room = {
     }
     const room = await vault.room.findFirst({ where: { room_uid, deleted_at: null } })
     if (!room) return { ran: false, reason: 'no_room' }
-    const found = await service_anis.load(vault, room.room_id)
-    if (!found) return { ran: false, reason: 'no_brief', transcript_sealed_at: clerk_sealed_at(room, now) }
+    const [found, privates] = await Promise.all([service_anis.load(vault, room.room_id), service_anis.private_load_all(vault, room.room_id)])
+    if (!found && !privates.length) return { ran: false, reason: 'no_brief', transcript_sealed_at: clerk_sealed_at(room, now) }
 
     const brief: clerk_brief = {
-      goal: found.brief.room_brief_goal,
-      minutes: found.brief.room_brief_minutes,
-      items: found.items.map((item) => ({
+      goal: found?.brief.room_brief_goal ?? '',
+      minutes: found?.brief.room_brief_minutes ?? 0,
+      items: (found?.items ?? []).map((item) => ({
         key: item.room_agenda_item_key,
         title: item.room_agenda_item_title,
         hints: item.room_agenda_item_hints,
         critical: item.room_agenda_item_critical,
       })),
     }
+    const private_briefs = privates.map(({ brief: own, items }) => ({
+      user_id: own.user_id,
+      rows: items,
+      brief: {
+        goal: own.room_private_brief_goal,
+        minutes: own.room_private_brief_minutes,
+        items: items.map((item) => ({
+          key: item.room_private_item_key,
+          title: item.room_private_item_title,
+          hints: item.room_private_item_hints,
+          critical: item.room_private_item_critical,
+        })),
+      } satisfies clerk_brief,
+    }))
+    // Every agenda of the room is counted in one pass over the phrases: the host's points, then
+    // each private agenda's, with the owner in the key so the signature tells them apart.
+    const all: clerk_brief = {
+      goal: brief.goal,
+      minutes: brief.minutes,
+      items: [
+        ...brief.items,
+        ...private_briefs.flatMap((own) => own.brief.items.map((item) => ({ ...item, key: `p${own.user_id}:${item.key}` }))),
+      ],
+    }
 
     const closed = room.room_status === 'closed'
     let cached = closed ? undefined : clerk_cache.get(room_uid)
-    if (cached && cached.progress.signature !== clerk_brief_signature(brief)) cached = undefined
+    if (cached && cached.progress.signature !== clerk_brief_signature(all)) cached = undefined
     if (cached) {
       const still = await vault.transcript.count({ where: { room_id: room.room_id, deleted_at: null, transcript_id: { lte: cached.cursor } } })
       if (still !== cached.rows) cached = undefined
@@ -165,7 +203,7 @@ export const clerk_room = {
       at: clerk_at(room, row.created_at, row.transcript_started_ms),
     }))
 
-    const progress = clerk_tally(brief, transcript, cached?.progress, { span_ids: clerk_span_ids_max, hit_ats: clerk_hit_ats_max })
+    const progress = clerk_tally(all, transcript, cached?.progress, { span_ids: clerk_span_ids_max, hit_ats: clerk_hit_ats_max })
     const last_at = transcript.length ? transcript.at(-1)!.at : (cached?.last_at ?? null)
     if (closed) clerk_cache.delete(room_uid)
     else {
@@ -176,10 +214,11 @@ export const clerk_room = {
 
     const running = room.room_started_at !== null && !closed
     const elapsed = running ? Math.max(0, Math.floor((now.getTime() - room.room_started_at!.getTime()) / 1000)) : null
-    const analysis = clerk_result(brief, progress, elapsed ?? last_at ?? 0)
+    const at = elapsed ?? last_at ?? 0
+    const analysis = clerk_result(brief, { signature: progress.signature, tallies: progress.tallies.slice(0, brief.items.length) }, at)
 
     let changed_items = 0
-    for (const [index, item] of found.items.entries()) {
+    for (const [index, item] of (found?.items ?? []).entries()) {
       const result = analysis.items[index]!
       const span_ids = result.span_ids.slice(-clerk_span_ids_max)
       const covered_at = result.state === 'covered' ? (item.room_agenda_item_covered_at ?? now) : null
@@ -252,11 +291,96 @@ export const clerk_room = {
           alerts.push({ ...alert, recipient_user_id, anis_alert_id: saved.anis_alert_id, created_at: saved.created_at })
         } catch (error) {
           // Already fired (unique room and kind): another run saved it first.
-          if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') continue
+          if (clerk_p2002(error)) continue
           throw error
         }
       }
     }
+
+    // Private agendas: the same rules, each owner's own points, alerts to that owner only.
+    const private_results: clerk_private_result[] = []
+    let offset = brief.items.length
+    for (const own of private_briefs) {
+      const tallies = progress.tallies.slice(offset, offset + own.brief.items.length)
+      offset += own.brief.items.length
+      const own_analysis = clerk_result(own.brief, { signature: progress.signature, tallies }, at)
+      let own_changed = 0
+      for (const [index, item] of own.rows.entries()) {
+        const result = own_analysis.items[index]!
+        const span_ids = result.span_ids.slice(-clerk_span_ids_max)
+        const covered_at = result.state === 'covered' ? (item.room_private_item_covered_at ?? now) : null
+        if (
+          item.room_private_item_state === result.state &&
+          item.room_private_item_hits === result.hits &&
+          clerk_same_ids(item.room_private_item_covered_span_ids, span_ids) &&
+          (item.room_private_item_covered_at?.getTime() ?? null) === (covered_at?.getTime() ?? null)
+        )
+          continue
+        await vault.roomPrivateItem.update({
+          where: { room_private_item_id: item.room_private_item_id },
+          data: {
+            room_private_item_state: result.state,
+            room_private_item_hits: result.hits,
+            room_private_item_covered_span_ids: span_ids,
+            room_private_item_covered_at: covered_at,
+            updated_at: now,
+          },
+        })
+        own_changed++
+      }
+      if (own_changed > 0)
+        await ai_audit_append(vault, {
+          room_id: room.room_id,
+          room_uid,
+          user_id: own.user_id,
+          agent: 'anis',
+          action: 'anis.private_coverage',
+          metadata: { changed_items: own_changed, states: Object.fromEntries(own_analysis.items.map((item) => [item.key, item.state])) },
+        })
+
+      const own_fired_rows = await vault.anisPrivateAlert.findMany({
+        where: { room_id: room.room_id, user_id: own.user_id },
+        select: { anis_private_alert_kind: true },
+      })
+      const own_fired = Object.fromEntries(own_fired_rows.map((row) => [row.anis_private_alert_kind, true])) as Partial<Record<clerk_alert_kind, boolean>>
+      const own_alerts: clerk_saved_alert[] = []
+      for (const alert of clerk_due_alerts(own.brief, own_analysis, elapsed, own_fired)) {
+        try {
+          const saved = await vault.anisPrivateAlert.create({
+            data: {
+              tenant_id,
+              room_id: room.room_id,
+              user_id: own.user_id,
+              anis_private_alert_kind: alert.kind,
+              anis_private_alert_severity: alert.severity,
+              anis_private_alert_title: alert.title,
+              anis_private_alert_text: alert.text,
+              anis_private_alert_item_keys: alert.item_keys,
+              anis_private_alert_minutes_left: alert.minutes_left,
+            },
+          })
+          await ai_audit_append(vault, {
+            room_id: room.room_id,
+            room_uid,
+            user_id: own.user_id,
+            agent: 'anis',
+            action: 'anis.private_alert',
+            metadata: { anis_private_alert_id: saved.anis_private_alert_id, kind: alert.kind, severity: alert.severity, item_keys: alert.item_keys, minutes_left: alert.minutes_left },
+          })
+          own_alerts.push({ ...alert, recipient_user_id: own.user_id, anis_alert_id: saved.anis_private_alert_id, created_at: saved.created_at })
+        } catch (error) {
+          if (clerk_p2002(error)) continue
+          throw error
+        }
+      }
+      private_results.push({
+        user_id: own.user_id,
+        changed_items: own_changed,
+        items: own_analysis.items.map((item) => ({ key: item.key, state: item.state, hits: item.hits })),
+        alerts: own_alerts,
+      })
+    }
+
     return {
       ran: true,
       transcript_sealed_at: clerk_sealed_at(room, now),
@@ -264,6 +388,7 @@ export const clerk_room = {
       changed_items,
       items: analysis.items.map((item) => ({ key: item.key, state: item.state, hits: item.hits })),
       alerts,
+      private: private_results,
     }
   },
 }
