@@ -9,6 +9,8 @@ import AnisMark from '../../../components/anis/AnisMark';
 import AnisPanel from './AnisPanel';
 import AdelMark from '../../../components/adel/AdelMark';
 import AdelPanel from './AdelPanel';
+import AzimuthMark from '../../../components/azimuth/AzimuthMark';
+import AzimuthPanel from './AzimuthPanel';
 
 const ROLE_LABELS = { host: 'Host', moderator: 'Moderator', member: 'Member', viewer: 'Viewer' };
 
@@ -217,7 +219,7 @@ function SettingSwitch({ label, description, checked, onChange })
   );
 }
 
-function HeaderButton({ active, label, icon, children, buttonRef, onClick })
+function HeaderButton({ active, label, icon, children, buttonRef, onClick, phoneHidden = false })
 {
   return (
     <button
@@ -226,7 +228,7 @@ function HeaderButton({ active, label, icon, children, buttonRef, onClick })
       onClick={onClick}
       aria-label={label}
       aria-expanded={active}
-      className={`h-9 sm:h-10 shrink-0 flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 rounded-full font-montserrat font-semibold text-[13px] transition-colors cursor-pointer ${active
+      className={`h-9 sm:h-10 shrink-0 ${phoneHidden ? 'hidden sm:flex' : 'flex'} items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 rounded-full font-montserrat font-semibold text-[13px] transition-colors cursor-pointer ${active
         ? 'bg-primary-white text-primary-black'
         : 'bg-white/[0.08] text-white/85 hover:bg-white/[0.14] hover:text-white backdrop-blur-md'}`}
     >
@@ -296,7 +298,7 @@ function PersonRow({ participant, color, actions, open, onToggle })
   );
 }
 
-export default function MeetHeader({ fullScreen, participants = [], localRole = '', isStaff = false, moderation, settings, onUpdateSettings, typing = [], onTyping, messages = [], roomEvents = [], hasOlderMessages = false, joinedAtMessageId = 0, loadingOlderMessages = false, onSendMessage, onRetryMessage, onLoadOlderMessages, colorOf = () => NEUTRAL_COLOR, roomCode = '', anis = null, adel = null, onEnableListening })
+export default function MeetHeader({ fullScreen, participants = [], localRole = '', isStaff = false, moderation, settings, onUpdateSettings, typing = [], onTyping, messages = [], roomEvents = [], hasOlderMessages = false, joinedAtMessageId = 0, loadingOlderMessages = false, onSendMessage, onRetryMessage, onLoadOlderMessages, colorOf = () => NEUTRAL_COLOR, roomCode = '', anis = null, adel = null, azimuth = null, listening = false, onEnableListening })
 {
   const [actionsFor, setActionsFor] = useState(null);
   const [panelOpen, setPanelOpen] = useState(false);
@@ -312,6 +314,8 @@ export default function MeetHeader({ fullScreen, participants = [], localRole = 
   const anisButtonRef = useRef(null);
   const anisInputRef = useRef(null);
   const adelButtonRef = useRef(null);
+  const azimuthButtonRef = useRef(null);
+  const azimuthInputRef = useRef(null);
   const chatInputRef = useRef(null);
   const panelRef = useRef(null);
   const timeline = chatTimeline(messages, roomEvents);
@@ -354,7 +358,7 @@ export default function MeetHeader({ fullScreen, participants = [], localRole = 
     const focusWasInside = panelRef.current?.contains(document.activeElement);
     setPanelOpen(false);
     if (focusWasInside)
-      ({ chat: chatButtonRef, users: peopleButtonRef, anis: anisButtonRef, adel: adelButtonRef }[panelPage] || chatButtonRef).current?.focus();
+      ({ chat: chatButtonRef, users: peopleButtonRef, anis: anisButtonRef, adel: adelButtonRef, azimuth: azimuthButtonRef }[panelPage] || chatButtonRef).current?.focus();
   }, [panelPage]);
 
   // "Hey Anis", or a click on one of its nudges, brings its tab up.
@@ -383,6 +387,24 @@ export default function MeetHeader({ fullScreen, participants = [], localRole = 
     if (!showAdel && panelPage === 'adel')
       setPanelPage('chat');
   }, [showAdel, panelPage]);
+  // "Azimuth, …" said aloud, or "Ask Azimuth" in the phone's More sheet, brings his tab up.
+  const azimuthSignal = azimuth?.openSignal || 0;
+  useEffect(() => {
+    if (!azimuthSignal)
+      return;
+    setPanelPage('azimuth');
+    setPanelOpen(true);
+  }, [azimuthSignal]);
+  const showAzimuth = Boolean(azimuth?.enabled);
+  const azimuthVisible = panelOpen && panelPage === 'azimuth';
+  useEffect(() => {
+    if (!showAzimuth && panelPage === 'azimuth')
+      setPanelPage('chat');
+  }, [showAzimuth, panelPage]);
+  useEffect(() => {
+    if (azimuthVisible && window.matchMedia('(pointer: fine)').matches)
+      azimuthInputRef.current?.focus({ preventScroll: true });
+  }, [azimuthVisible]);
   // With a mouse, opening Anis puts the cursor in its question box, as for the chat.
   useEffect(() => {
     if (anisVisible && window.matchMedia('(pointer: fine)').matches)
@@ -505,8 +527,9 @@ export default function MeetHeader({ fullScreen, participants = [], localRole = 
   };
 
   // Left and right arrows move between the tabs.
-  const pages = ['chat', 'users', ...(anis ? ['anis'] : []), ...(showAdel ? ['adel'] : [])];
-  const fourTabs = pages.length === 4;
+  const pages = ['chat', 'users', ...(anis ? ['anis'] : []), ...(showAdel ? ['adel'] : []), ...(showAzimuth ? ['azimuth'] : [])];
+  const fourTabs = pages.length >= 4;
+  const fiveTabs = pages.length >= 5;
   const handleTabKeys = (e) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')
       return;
@@ -517,7 +540,7 @@ export default function MeetHeader({ fullScreen, participants = [], localRole = 
     e.currentTarget.querySelector(`[data-page='${nextPage}']`)?.focus();
   };
 
-  const tabClass = (active) => `h-9 flex items-center justify-center gap-1.5 rounded-full font-montserrat font-semibold ${fourTabs ? 'text-[12px]' : 'text-[13px]'} transition-colors cursor-pointer ${active
+  const tabClass = (active) => `h-9 min-w-0 flex items-center justify-center gap-1.5 rounded-full font-montserrat font-semibold ${fiveTabs ? 'flex-auto text-[11px] sm:text-[12px] px-1.5 sm:px-2.5' : fourTabs ? 'text-[12px]' : 'text-[13px]'} transition-colors cursor-pointer ${active
     ? 'bg-white/[0.14] text-white'
     : 'text-white/55 hover:text-white'}`;
 
@@ -576,18 +599,31 @@ export default function MeetHeader({ fullScreen, participants = [], localRole = 
               {adel.open > 0 && <span className={`tabular-nums ${adelVisible ? 'text-black/55' : 'text-amber-400'}`}>{adel.open}</span>}
             </HeaderButton>
           )}
+          {showAzimuth && (
+            <HeaderButton
+              buttonRef={azimuthButtonRef}
+              active={azimuthVisible}
+              // Phones with Adel have no room for a fifth button: Azimuth is in the More sheet.
+              phoneHidden={showAdel}
+              label={azimuth.unseen && !azimuthVisible ? 'Azimuth, new answer' : 'Azimuth'}
+              icon={<AzimuthMark size={20} light={azimuthVisible} searching={azimuth.searching} found={azimuth.found && !azimuth.searching} alert={azimuth.unseen && !azimuthVisible} />}
+              onClick={() => togglePanel('azimuth')}
+            >
+              <span className='hidden sm:inline'>Azimuth</span>
+            </HeaderButton>
+          )}
         </div>
       </header>
 
       {/* Not a dialog: the controls stay usable while it is open. */}
       <aside
         ref={panelRef}
-        aria-label={{ chat: 'Chat', users: 'People', anis: 'Anis', adel: 'Adel' }[panelPage]}
+        aria-label={{ chat: 'Chat', users: 'People', anis: 'Anis', adel: 'Adel', azimuth: 'Azimuth' }[panelPage]}
         inert={!panelOpen}
         className={`fixed z-50 inset-0 sm:inset-auto sm:top-16 sm:bottom-24 sm:right-3 lg:right-5 sm:w-[380px] flex flex-col bg-[#0b0b0b] sm:rounded-[20px] sm:border sm:border-white/10 sm:shadow-[0_16px_48px_rgba(0,0,0,0.6)] text-white transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${panelOpen ? 'translate-x-0 opacity-100' : 'translate-x-[calc(100%+24px)] opacity-0 pointer-events-none'}`}
       >
         <div className='shrink-0 flex items-center gap-2 p-3'>
-          <div role='tablist' aria-label='Panel' onKeyDown={handleTabKeys} className={`flex-1 grid ${['', '', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4'][pages.length]} p-1 rounded-full bg-white/[0.06]`}>
+          <div role='tablist' aria-label='Panel' onKeyDown={handleTabKeys} className={`flex-1 min-w-0 ${fiveTabs ? 'flex' : `grid ${['', '', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4'][pages.length]}`} p-1 rounded-full bg-white/[0.06]`}>
             <button type='button' role='tab' data-page='chat' aria-selected={panelPage === 'chat'} tabIndex={panelPage === 'chat' ? 0 : -1} className={tabClass(panelPage === 'chat')} onClick={() => setPanelPage('chat')}>
               <span className='relative'>Chat<UnreadBadge count={panelPage !== 'chat' ? unreadCount : 0} /></span>
             </button>
@@ -608,6 +644,14 @@ export default function MeetHeader({ fullScreen, participants = [], localRole = 
                   Adel
                   {adel.unseen > 0 && panelPage !== 'adel' && <span className='absolute -top-0.5 -right-2 w-1.5 h-1.5 rounded-full bg-amber-400' />}
                 </span>
+              </button>
+            )}
+            {showAzimuth && (
+              <button type='button' role='tab' data-page='azimuth' aria-selected={panelPage === 'azimuth'} tabIndex={panelPage === 'azimuth' ? 0 : -1} className={tabClass(panelPage === 'azimuth')} onClick={() => setPanelPage('azimuth')}>
+                <span className='relative min-w-0 truncate'>
+                  Azimuth
+                </span>
+                {azimuth.unseen && panelPage !== 'azimuth' && <span className='-ml-1 w-1.5 h-1.5 shrink-0 self-start mt-2 rounded-full bg-teal-300' />}
               </button>
             )}
           </div>
@@ -722,6 +766,10 @@ export default function MeetHeader({ fullScreen, participants = [], localRole = 
 
           {panelPage === 'adel' && showAdel && (
             <AdelPanel adel={adel} visible={adelVisible} />
+          )}
+
+          {panelPage === 'azimuth' && showAzimuth && (
+            <AzimuthPanel azimuth={azimuth} visible={azimuthVisible} inputRef={azimuthInputRef} listening={listening} onEnableListening={onEnableListening} />
           )}
 
           {panelPage === 'anis' && anis && (

@@ -174,6 +174,12 @@ export function useRoom(roomUid, {
         adelListeners.current.add(listener)
         return () => adelListeners.current.delete(listener)
     }, [])
+    // Azimuth's answers (mawiid.azimuth.v1) to this person's own questions: useAzimuth.
+    const azimuthListeners = useRef(new Set())
+    const subscribeAzimuth = useCallback((listener) => {
+        azimuthListeners.current.add(listener)
+        return () => azimuthListeners.current.delete(listener)
+    }, [])
     const streamCache = useRef(new Map())
     // The caption language just picked, until the worker sees it: translations still on their
     // way in the previous language are dropped instead of mixed in.
@@ -407,6 +413,10 @@ export function useRoom(roomUid, {
             onAdel: (event) => {
                 if (event.room_uid === roomUid)
                     adelListeners.current.forEach((listener) => listener(event))
+            },
+            onAzimuth: (event) => {
+                if (event.room_uid === roomUid)
+                    azimuthListeners.current.forEach((listener) => listener(event))
             },
         })
         signalRef.current = signal
@@ -920,6 +930,7 @@ export function useRoom(roomUid, {
         timer,
         subscribeAnis,
         subscribeAdel,
+        subscribeAzimuth,
         sendTyping,
         sendReaction,
         moderation,

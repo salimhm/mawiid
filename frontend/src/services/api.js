@@ -307,6 +307,13 @@ export const api = {
   // Adel: every flag of a meeting, oldest first (host and moderators only).
   getAdelFlags: (room_uid) =>
     apiFetch(`/adel/flag?${new URLSearchParams({ room_uid })}`),
+  // Azimuth: a question about company figures. The answer comes to the asker on
+  // mawiid.azimuth.v1 (azimuth.answer), or from getAzimuthAnswer. transcript_segment_id: the
+  // phrase a spoken question was said in (your own).
+  askAzimuth: (room_uid, question, transcript_segment_id) =>
+    apiFetch('/azimuth/ask', { method: 'POST', body: { room_uid, question, ...(transcript_segment_id ? { transcript_segment_id } : {}) } }),
+  getAzimuthAnswer: (room_uid, azimuth_query_uid) =>
+    apiFetch(`/azimuth/ask?${new URLSearchParams({ room_uid, azimuth_query_uid })}`),
   sendMessage: (room_uid, message_client_id, message_text) =>
     apiFetch('/message', {
       method: 'POST',

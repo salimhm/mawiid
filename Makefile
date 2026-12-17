@@ -19,6 +19,11 @@ REDIS_IMAGE       := redis:7
 LIVEKIT_CONTAINER := mawiid-livekit
 LIVEKIT_IMAGE     := livekit/livekit-server
 LIVEKIT_CONFIG    ?= infra/livekit.dev.yaml
+WAREHOUSE_CONTAINER := mawiid-warehouse
+WAREHOUSE_IMAGE     := postgres:17-alpine
+WAREHOUSE_PORT      ?= 55432
+# 3100 is the frontend, so the gate takes 3110.
+GATE_PORT           ?= 3110
 
 # make dev starts scripts/test_report.py in the background: it waits for the servers, runs the tests,
 # security probes and load tests, and writes reports/<timestamp>/report.md and .html (reports/latest).
@@ -34,7 +39,7 @@ CAPTIONS ?= local
 # Darija is switched off (services/ai/README.md); convert its model by hand when turning it back on.
 AI_MODEL_FILES := $(AI)/data/models/madlad400-3b-mt-ct2/model.bin
 
-.PHONY: agents mawiid azure mawiid-status mawiid-logs mawiid-down setup seed-if-missing ai-models ai-models-darija certs help install ai-install infra redis livekit infra-down infra-logs seed backend frontend ai dgx-captions dgx-tunnel dgx-worker dgx-sync dgx-stop dev stop users \
+.PHONY: agents warehouse gate azimuth-seed mawiid azure mawiid-status mawiid-logs mawiid-down setup seed-if-missing ai-models ai-models-darija certs help install ai-install infra redis livekit infra-down infra-logs seed backend frontend ai dgx-captions dgx-tunnel dgx-worker dgx-sync dgx-stop dev stop users \
         tokens typecheck build test-unit test-ai check smoke test_bot loadtest report test clean
 
 help: ## Show this help
@@ -254,7 +259,7 @@ backend: ## Run the local backend with the public LiveKit configuration
 		LOCAL_LLM_MODEL="$$LOCAL_LLM_MODEL" \
 		bun run postman:dev
 
-agents: ## Run the agents service (Anis Clerk, Voice, Scribe) on the same database and Redis as `make backend`
+agents: ## Run the agents service (Anis, Adel, Azimuth) on the same database and Redis as `make backend`
 	@pkill -f '[b]un run --watch src/agents.ts' && echo "Stopped the agents service already running." && sleep 1 || true
 	@shell_llm_url="$$LOCAL_LLM_BASE_URL"; shell_llm_key="$$LOCAL_LLM_BASE_API_KEY"; shell_llm_model="$$LOCAL_LLM_MODEL"; \
 		set -a; . $(BACKEND)/postman/.env.postman; set +a; \
@@ -276,6 +281,8 @@ agents: ## Run the agents service (Anis Clerk, Voice, Scribe) on the same databa
 		MAWIID_TENANT_ID="$${MAWIID_TENANT_ID:-dev}" \
 		ANIS_LANGUAGE="$$ANIS_LANGUAGE" \
 		ADEL_PACKS="$$ADEL_PACKS" \
+		MAWIID_GATE_URL="$${MAWIID_GATE_URL:-http://127.0.0.1:$(GATE_PORT)}" \
+		GATE_SERVICE_TOKEN="$$GATE_SERVICE_TOKEN" \
 		TURSODB_URL="$$postman_turso_url" \
 		TURSODB_TOKEN="$$postman_turso_token" \
 		TURSODB_DB="$$postman_turso_db" \
@@ -287,6 +294,63 @@ agents: ## Run the agents service (Anis Clerk, Voice, Scribe) on the same databa
 		LIVEKIT_API_KEY="$$LIVEKIT_API_KEY" \
 		LIVEKIT_API_SECRET="$$LIVEKIT_API_SECRET" \
 		bun run --watch src/agents.ts
+
+# Azimuth in dev: make warehouse (once), make azimuth-seed USER_ID=<id> (once), then make gate and make agents.
+# GATE_SERVICE_TOKEN comes from .env; the warehouse credential stays in .env.gate, read only by the gate.
+warehouse: ## Start the demo sales warehouse for Azimuth (Postgres in Docker); writes .env.gate on first run
+	@if docker ps -a --format '{{.Names}}' | grep -qx '$(WAREHOUSE_CONTAINER)'; then \
+		docker start $(WAREHOUSE_CONTAINER) >/dev/null && echo "Demo warehouse running on 127.0.0.1:$(WAREHOUSE_PORT)"; exit 0; \
+	fi; \
+	if [ -f .env.gate ]; then echo ".env.gate exists but the $(WAREHOUSE_CONTAINER) container does not. Remove .env.gate to start a new demo warehouse."; exit 1; fi; \
+	ro=$$(openssl rand -hex 16); \
+	(umask 077; printf 'AZIMUTH_WAREHOUSE_URL=postgres://mawiid_gate_ro:%s@127.0.0.1:%s/postgres\n' "$$ro" "$(WAREHOUSE_PORT)" > .env.gate); \
+	docker run -d --name $(WAREHOUSE_CONTAINER) \
+		-e POSTGRES_PASSWORD="$$(openssl rand -hex 16)" -e WAREHOUSE_RO_PASSWORD="$$ro" \
+		-v $(CURDIR)/infra/compose/warehouse-demo/init.sql:/docker-entrypoint-initdb.d/init.sql:ro \
+		-p 127.0.0.1:$(WAREHOUSE_PORT):5432 $(WAREHOUSE_IMAGE) >/dev/null && \
+	echo "Started the demo warehouse on 127.0.0.1:$(WAREHOUSE_PORT) and wrote .env.gate"
+
+gate: ## Run the Purpose Gate for Azimuth on 127.0.0.1:3110, same database as `make backend` (make warehouse first)
+	@pkill -f '[b]un run --watch src/gate.ts' && echo "Stopped the gate already running." && sleep 1 || true
+	@[ -f .env.gate ] || { echo "No .env.gate: run make warehouse first."; exit 1; }
+	@set -a; . $(BACKEND)/postman/.env.postman; set +a; \
+		postman_turso_url="$$TURSODB_URL"; \
+		postman_turso_token="$$TURSODB_TOKEN"; \
+		postman_turso_db="$$TURSODB_DB"; \
+		postman_turso_org="$$TURSODB_ORG"; \
+		postman_turso_group_name="$$TURSODB_GROUP_NAME"; \
+		postman_turso_group_token="$$TURSODB_GROUP_TOKEN"; \
+		. ./.env; \
+		gate_token="$$GATE_SERVICE_TOKEN"; \
+		set -a; . ./.env.gate; set +a; \
+		if [ $${#gate_token} -lt 32 ]; then echo "Set GATE_SERVICE_TOKEN in .env (openssl rand -hex 32)."; exit 1; fi; \
+		cd $(BACKEND) && \
+		ENV=dev \
+		MAWIID_TENANT_ID="$${MAWIID_TENANT_ID:-dev}" \
+		GATE_SERVICE_TOKEN="$$gate_token" \
+		GATE_PORT=$(GATE_PORT) \
+		TURSODB_URL="$$postman_turso_url" \
+		TURSODB_TOKEN="$$postman_turso_token" \
+		TURSODB_DB="$$postman_turso_db" \
+		TURSODB_ORG="$$postman_turso_org" \
+		TURSODB_GROUP_NAME="$$postman_turso_group_name" \
+		TURSODB_GROUP_TOKEN="$$postman_turso_group_token" \
+		bun run --watch src/gate.ts
+
+azimuth-seed: ## Approve the demo sales view for one user: make azimuth-seed USER_ID=<id> (see make users) [ORG=<id>]
+	@[ -n "$(USER_ID)" ] || { echo "Usage: make azimuth-seed USER_ID=<id> [ORG=<id>]   (make users lists the ids)"; exit 1; }
+	@cd $(BACKEND) && org="$(ORG)"; \
+		if [ -z "$$org" ]; then \
+			org=$$(bun -e " \
+				const { createClient } = require('@libsql/client'); \
+				const db = createClient({ url: 'file:postman/data/main.db' }); \
+				let row = (await db.execute('select organization_id from organization where deleted_at is null order by organization_id limit 1')).rows[0]; \
+				if (!row) { await db.execute(\"insert into organization (organization_name) values ('Demo company')\"); row = (await db.execute('select max(organization_id) as organization_id from organization')).rows[0]; } \
+				console.log(row.organization_id);"); \
+		fi; \
+		set -a; . ./postman/.env.postman; set +a; \
+		ENV=dev MAWIID_TENANT_ID="$${MAWIID_TENANT_ID:-dev}" \
+		bun run scripts/azimuth-seed.ts --organization "$$org" --user "$(USER_ID)"
 
 # Same LiveKit server as `make backend`, and the backend's internal token from postman/.env.postman.
 # Model settings (MAWIID_STT_*, MAWIID_MT_*) come from .env. The first run downloads Whisper.

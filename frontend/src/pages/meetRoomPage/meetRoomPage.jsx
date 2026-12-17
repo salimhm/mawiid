@@ -10,6 +10,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useRoom } from '../../hooks/useRoom'
 import { useAnis } from '../../hooks/useAnis'
 import { useAdel } from '../../hooks/useAdel'
+import { useAzimuth } from '../../hooks/useAzimuth'
 import { ADEL_ROLES } from '../../lib/adel'
 import { createColorAllocator } from '../../lib/participantColor'
 
@@ -63,6 +64,14 @@ export default function MeetRoomPage() {
         roomCode: urlRoomCode,
         enabled: room.status === 'connected' && ADEL_ROLES.includes(room.localUser.role),
         subscribeAdel: room.subscribeAdel,
+        captions: room.captions,
+        timer: room.timer,
+    })
+    // Azimuth: anyone in the meeting can ask; each person's answers are theirs only.
+    const azimuth = useAzimuth({
+        roomCode: urlRoomCode,
+        enabled: room.status === 'connected',
+        subscribeAzimuth: room.subscribeAzimuth,
         captions: room.captions,
         timer: room.timer,
     })
@@ -153,6 +162,8 @@ export default function MeetRoomPage() {
                 roomCode={room.roomCode}
                 anis={anis}
                 adel={adel}
+                azimuth={azimuth}
+                listening={Boolean(room.localUser.translationEnabled)}
                 onEnableListening={room.localUser.translationEnabled ? undefined : room.toggleTranslation}
             />
             <MeetTimer timer={room.timer} />
@@ -185,6 +196,7 @@ export default function MeetRoomPage() {
                 onReaction={room.sendReaction}
                 onLeave={requestLeave}
                 roomCode={room.roomCode}
+                onAzimuth={azimuth.enabled && adel.enabled ? azimuth.requestOpen : undefined}
             />
 
             {overlayMessage && (

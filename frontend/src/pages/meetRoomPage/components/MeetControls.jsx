@@ -5,6 +5,7 @@ import { copyText } from '../../../lib/utils'
 import { notify } from '../../../services/notifications'
 import * as icons from '../../../assets/icons'
 import { BiCheck, BiDotsHorizontalRounded, BiGridAlt, BiUserVoice } from 'react-icons/bi'
+import AzimuthMark from '../../../components/azimuth/AzimuthMark'
 
 // The languages the AI translation worker handles (services/ai/README.md).
 const LANGUAGE_CODES = {
@@ -115,6 +116,8 @@ export default function MeetControls({
   onReaction,
   onLeave,
   roomCode = '',
+  // Phones where the header has no room for Azimuth's button get it here.
+  onAzimuth,
 }) {
   const [translating, set_translating] = useState(false)
   const [reacting, set_reacting] = useState(false)
@@ -410,6 +413,16 @@ export default function MeetControls({
             </div>
 
             <div className='border-t border-white/8 py-1.5'>
+              {onAzimuth && (
+                <SheetRow
+                  icon={<AzimuthMark size={24} />}
+                  label='Ask Azimuth'
+                  onClick={() => {
+                    close_more()
+                    onAzimuth()
+                  }}
+                />
+              )}
               {can_share_screen && (
                 <SheetRow
                   icon={icons.shareScreenIcon(22, 22, 2)}

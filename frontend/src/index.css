@@ -243,3 +243,40 @@
   to { opacity: 1; transform: translateY(0); }
 }
 .adel-in { animation: adelIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+
+/* Azimuth: the needle swings while he looks for the view, then swings in and holds its bearing. */
+@keyframes azimuthSearch {
+  0% { rotate: -40deg; }
+  28% { rotate: 96deg; }
+  52% { rotate: 4deg; }
+  76% { rotate: 70deg; }
+  100% { rotate: -40deg; }
+}
+.azimuth-search { animation: azimuthSearch 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+
+@keyframes azimuthSettle {
+  0% { rotate: calc(var(--azimuth-bearing) - 110deg); }
+  55% { rotate: calc(var(--azimuth-bearing) + 14deg); }
+  78% { rotate: calc(var(--azimuth-bearing) - 5deg); }
+  100% { rotate: var(--azimuth-bearing); }
+}
+.azimuth-settle { animation: azimuthSettle 0.9s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* The figure arrives: a short teal underline draws in under it. */
+@keyframes azimuthDraw {
+  from { background-size: 0% 2px; }
+  to { background-size: 100% 2px; }
+}
+.azimuth-figure {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  background-size: 100% 2px;
+  animation: azimuthDraw 0.7s 0.15s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes azimuthLook {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+.azimuth-look { animation: azimuthLook 1.6s ease-in-out infinite; }
