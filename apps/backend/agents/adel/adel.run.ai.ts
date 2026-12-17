@@ -15,19 +15,22 @@ import { ai_profile } from '@ai/profile.ai'
 import type { ai_slots } from '@ai/slots.ai'
 import { ai_model_id } from '@agents/registery'
 import { adel_statement, type type_adel_flag } from '@agents/constant/types'
-import { adel_detect_run, type adel_hit } from '@agents/adel/detect/detect.ai'
+import { adel_detect_run, adel_terms_run, type adel_hit } from '@agents/adel/detect/detect.ai'
 import { adel_draft_key, adel_flag_by_rules, adel_flag_check, adel_flag_drafts, type adel_flag_draft } from '@agents/adel/flag/flag.ai'
 import { adel_phrase_masked, agent_adel_explainer } from '@agents/adel/explainer/adel-explainer.agent'
 import type { adel_pack_loaded } from '@agents/adel/pack/pack.ai'
 
 // Adel on new phrases of one room (guideline §6.2 flow, architecture §9.1 step 4):
-//   1. the detectors scan the phrases: no hit, no model call;
+//   1. the detectors scan the phrases: no hit, no model call. On the pilot the detectors are
+//      the pack's own words (book §12); the built-in detectors still run on every phrase, but
+//      only to mask values (a card number, a secret) before the model: a hit no loaded clause
+//      points at gives no flag;
 //   2. each hit with a candidate clause goes to the Explainer (Qwen3), within a model slot;
 //   3. the clause check keeps the model's flag only with a real clause_id of this hit; a rejected
 //      answer is dropped and audited (adel.model.rejected), and the rules write the flag instead,
 //      so a model mistake or a phrase said to mislead it never hides a real hit;
 //   4. if the model is off, busy past its timeout or fails, code writes the same flag with the
-//      default note (source "rules"), so Adel keeps watching when Qwen3 is down;
+//      clause's host_line (source "rules"), so Adel keeps watching when Qwen3 is down;
 //   5. the flag is saved with its audit row (and ai_usage for a model call), then returned for
 //      the host and the moderators.
 
@@ -188,7 +191,8 @@ export async function adel_room_run(
       where: { room_id: room.room_id, transcript_segment_id: { in: ids }, deleted_at: null },
       select: { transcript_segment_id: true, transcript_text: true, transcript_language: true },
     })
-    const hits = adel_detect_run(spans.map((span) => ({ span_id: span.transcript_segment_id, text: span.transcript_text, language: span.transcript_language })))
+    const phrases = spans.map((span) => ({ span_id: span.transcript_segment_id, text: span.transcript_text, language: span.transcript_language }))
+    const hits = [...adel_terms_run(phrases, options.packs), ...adel_detect_run(phrases)]
     // At-least-once delivery: a phrase, detector and pack already flagged is not flagged again.
     const done = await vault.adelFlag.findMany({
       where: { room_id: room.room_id, adel_flag_span_id: { in: ids } },

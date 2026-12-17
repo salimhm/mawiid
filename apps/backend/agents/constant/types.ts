@@ -152,6 +152,33 @@ export type type_adel_pack_name = (typeof enum_adel_pack)[number]
 export type type_adel_severity = (typeof enum_adel_severity)[number]
 export type type_adel_detector = (typeof enum_adel_detector)[number]
 
+// A term hit names its clause: term.<clause_id>. The pack's own words are a detector of their own.
+export type type_adel_detector_id = type_adel_detector | `term.${string}`
+export function adel_term_detector(clause_id: string): `term.${string}` {
+  return `term.${clause_id}`
+}
+
+// Adel's sentence (red line 4) and the longest line the host reads.
+export const adel_statement = 'this pack flags this clause'
+export const adel_note_max = 200
+
+// One clause (book §12). The pilot clauses carry their own words (terms): on the pilot, those
+// lexicons are Adel's detectors. A clause may also name the built-in detectors (agents/adel/detect)
+// for a later pack. host_line is the line the host reads when the model's line is not kept.
+// participant_visible must be false: flags go to the host and the moderators only, and nothing
+// yet shows a flag to the participants, so a pack asking for it is refused, not half-served.
+export const schema_adel_clause = z
+  .object({
+    clause_id: z.string().regex(/^[a-z0-9_.-]{3,80}$/),
+    title: z.string().min(1).max(200).optional(),
+    severity: z.enum(enum_adel_severity),
+    terms: z.array(z.string().trim().min(2).max(80)).max(200).default([]),
+    detectors: z.array(z.enum(enum_adel_detector)).default([]),
+    host_line: z.string().trim().min(1).max(adel_note_max),
+    participant_visible: z.literal(false),
+  })
+  .refine((clause) => clause.terms.length + clause.detectors.length > 0, { message: 'a clause needs terms or detectors' })
+
 // A pack file (one JSON file per pack, signed with Ed25519 next to it: <pack>.json.sig).
 export const schema_adel_pack = z
   .object({
@@ -159,16 +186,7 @@ export const schema_adel_pack = z
     pack_id: z.string().regex(/^pack\.(?:custom\.)?[a-z0-9_]+$/),
     pack_version: z.string().min(1).max(40),
     forbids_sentiment: z.boolean(),
-    clauses: z
-      .array(
-        z.object({
-          clause_id: z.string().regex(/^[a-z0-9_.-]{3,80}$/),
-          title: z.string().min(1).max(200),
-          detectors: z.array(z.enum(enum_adel_detector)).min(1),
-          severity: z.enum(enum_adel_severity),
-        }),
-      )
-      .min(1),
+    clauses: z.array(schema_adel_clause).min(1),
   })
   .refine((pack) => new Set(pack.clauses.map((clause) => clause.clause_id)).size === pack.clauses.length, {
     message: 'clause_id must be unique in a pack',
@@ -179,9 +197,6 @@ export type type_adel_clause = type_adel_pack['clauses'][number]
 
 // What the Explainer (Qwen3, profile adel_explainer) returns for one detector hit. vLLM forces
 // it; zod checks it again, then the clause check keeps it only if the clause is real.
-export const adel_statement = 'this pack flags this clause'
-export const adel_note_max = 200
-
 export const schema_agent_adel_explainer = z.object({
   clause_id: z.string().describe('A clause_id returned by policy_list_clauses'),
   severity: z.enum(enum_adel_severity),
