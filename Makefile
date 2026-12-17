@@ -31,7 +31,7 @@ AI_MODELS ?= 1
 # Darija is switched off (services/ai/README.md); convert its model by hand when turning it back on.
 AI_MODEL_FILES := $(AI)/data/models/madlad400-3b-mt-ct2/model.bin
 
-.PHONY: mawiid azure mawiid-status mawiid-logs mawiid-down setup seed-if-missing ai-models ai-models-darija certs help install ai-install infra redis livekit infra-down infra-logs seed backend frontend ai dev stop users \
+.PHONY: agents mawiid azure mawiid-status mawiid-logs mawiid-down setup seed-if-missing ai-models ai-models-darija certs help install ai-install infra redis livekit infra-down infra-logs seed backend frontend ai dev stop users \
         tokens typecheck build test-unit test-ai check smoke test_bot loadtest report test clean
 
 help: ## Show this help
@@ -118,7 +118,9 @@ redis:
 
 # Host networking so the WebRTC UDP ports are reachable; --dev uses devkey/secret,
 # which matches postman/.env.postman. infra/livekit.dev.yaml sends webhooks to the
-# backend on :3000, so participants who bypass a ban or removal are disconnected.
+# backend on :3000 (room_finished closes the room and starts the recap; participants who
+# bypass a ban or removal are disconnected). Linux has no host.docker.internal unless
+# --add-host maps it to the host, as Docker Desktop does.
 # The container is recreated each time so config changes always apply.
 # Inside Docker, LiveKit would announce its container address (172.17.x.x) for media,
 # which only this machine can reach: other devices on the LAN connect, then drop.
@@ -128,6 +130,7 @@ NODE_IP ?= $(shell hostname -I 2>/dev/null | tr ' ' '\n' | grep -m1 -E '^[0-9]+\
 livekit:
 	@docker rm -f $(LIVEKIT_CONTAINER) >/dev/null 2>&1 || true
 	@docker run -d --name $(LIVEKIT_CONTAINER) \
+		--add-host=host.docker.internal:host-gateway \
 		-p 7880:7880/tcp \
 		-p 7881:7881/tcp \
 		-p 7882:7882/udp \
@@ -192,7 +195,43 @@ backend: ## Run the local backend with the public LiveKit configuration
 		SMTP_USER="$$SMTP_USER" \
 		SMTP_FROM="$$SMTP_FROM" \
 		GOOGLE_APP_PASSWORD="$$GOOGLE_APP_PASSWORD" \
+		LOCAL_LLM_BASE_URL="$$LOCAL_LLM_BASE_URL" \
+		LOCAL_LLM_BASE_API_KEY="$$LOCAL_LLM_BASE_API_KEY" \
+		LOCAL_LLM_MODEL="$$LOCAL_LLM_MODEL" \
 		bun run postman:dev
+
+agents: ## Run the agents service (Anis Clerk, Voice, Scribe) on the same database and Redis as `make backend`
+	@pkill -f '[b]un run --watch src/agents.ts' && echo "Stopped the agents service already running." && sleep 1 || true
+	@shell_llm_url="$$LOCAL_LLM_BASE_URL"; shell_llm_key="$$LOCAL_LLM_BASE_API_KEY"; shell_llm_model="$$LOCAL_LLM_MODEL"; \
+		set -a; . $(BACKEND)/postman/.env.postman; set +a; \
+		postman_jwt_secret="$$JWT_SECRET_KEY"; \
+		postman_turso_url="$$TURSODB_URL"; \
+		postman_turso_token="$$TURSODB_TOKEN"; \
+		postman_turso_db="$$TURSODB_DB"; \
+		postman_turso_org="$$TURSODB_ORG"; \
+		postman_turso_group_name="$$TURSODB_GROUP_NAME"; \
+		postman_turso_group_token="$$TURSODB_GROUP_TOKEN"; \
+		postman_redis_url="$$REDIS_URL"; \
+		. ./.env; \
+		cd $(BACKEND) && \
+		ENV=dev \
+		JWT_SECRET_KEY="$$postman_jwt_secret" \
+		LOCAL_LLM_BASE_URL="$${shell_llm_url:-$$LOCAL_LLM_BASE_URL}" \
+		LOCAL_LLM_BASE_API_KEY="$${shell_llm_key:-$$LOCAL_LLM_BASE_API_KEY}" \
+		LOCAL_LLM_MODEL="$${shell_llm_model:-$$LOCAL_LLM_MODEL}" \
+		MAWIID_TENANT_ID="$${MAWIID_TENANT_ID:-dev}" \
+		ANIS_LANGUAGE="$$ANIS_LANGUAGE" \
+		TURSODB_URL="$$postman_turso_url" \
+		TURSODB_TOKEN="$$postman_turso_token" \
+		TURSODB_DB="$$postman_turso_db" \
+		TURSODB_ORG="$$postman_turso_org" \
+		TURSODB_GROUP_NAME="$$postman_turso_group_name" \
+		TURSODB_GROUP_TOKEN="$$postman_turso_group_token" \
+		REDIS_URL="$$postman_redis_url" \
+		LIVEKIT_URL="$$LIVEKIT_URL" \
+		LIVEKIT_API_KEY="$$LIVEKIT_API_KEY" \
+		LIVEKIT_API_SECRET="$$LIVEKIT_API_SECRET" \
+		bun run --watch src/agents.ts
 
 # Same LiveKit server as `make backend`, and the backend's internal token from postman/.env.postman.
 # Model settings (MAWIID_STT_*, MAWIID_MT_*) come from .env. The first run downloads Whisper.
@@ -217,23 +256,25 @@ certs: ## Create the self-signed development HTTPS certificate if needed
 frontend: certs ## Build and run the frontend on https://:3100, or FRONTEND_PORT; http redirects to https
 	cd $(FRONTEND) && bun run build && PORT=$(FRONTEND_PORT) TLS_CERT_FILE=$(DEV_TLS_DIR)/cert.pem TLS_KEY_FILE=$(DEV_TLS_DIR)/key.pem BACKEND_URL=$(BACKEND_URL) bun run start
 
-dev: stop setup infra seed-if-missing ## Set up and run everything: Redis, LiveKit, backend, frontend, AI worker (Ctrl+C stops the servers)
+dev: stop setup infra seed-if-missing ## Set up and run everything: Redis, LiveKit, backend, agents, frontend, AI worker (Ctrl+C stops the servers)
 	@echo "Mawiid   https://localhost:$(FRONTEND_PORT) and https://$$(hostname -I | cut -d' ' -f1):$(FRONTEND_PORT)"
 	@trap 'kill 0' INT TERM EXIT; \
 		$(MAKE) --no-print-directory backend & \
+		$(MAKE) --no-print-directory agents & \
 		$(MAKE) --no-print-directory frontend & \
 		{ [ "$(AI_MODELS)" != 1 ] || $(MAKE) --no-print-directory ai-models; MAWIID_STAGE_TIMINGS=$${MAWIID_STAGE_TIMINGS:-$(REPORT)} $(MAKE) --no-print-directory ai; } & \
 		{ [ "$(REPORT)" != 1 ] || $(PYTHON) scripts/test_report.py --profile $(REPORT_PROFILE) --quiet; } & \
 		wait
 
 # The [x] keeps each pattern from matching this shell's own command line.
-stop: ## Stop the backend, frontend and AI worker
+stop: ## Stop the backend, agents service, frontend and AI worker
 	@pkill -f '[b]un run --env-file=postman/.env.postman --watch src/app.ts' || true
+	@pkill -f '[b]un run --watch src/agents.ts' || true
 	@pkill -f '[b]un --hot src/index.ts' || true
 	@pkill -f '[b]un src/index.ts' || true
 	@pkill -f '[m]awiid_ai.agent' || true
-	@for i in $$(seq 1 28); do pgrep -f '[b]un .*src/(app|index).ts|[m]awiid_ai.agent' >/dev/null || exit 0; sleep 0.25; done; \
-		pkill -9 -f '[b]un .*src/(app|index).ts|[m]awiid_ai.agent' || true
+	@for i in $$(seq 1 28); do pgrep -f '[b]un .*src/(app|index|agents).ts|[m]awiid_ai.agent' >/dev/null || exit 0; sleep 0.25; done; \
+		pkill -9 -f '[b]un .*src/(app|index|agents).ts|[m]awiid_ai.agent' || true
 
 tokens: ## Print login links for the seeded users and the room code
 	@cd $(BACKEND) && bun -e " \

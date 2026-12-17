@@ -1,0 +1,31 @@
+{
+  "pack_id": "pack.dora",
+  "pack_version": "2026.12.0-draft",
+  "forbids_sentiment": true,
+  "clauses": [
+    {
+      "clause_id": "dora.art9.protection",
+      "title": "DORA Art. 9: ICT protection and prevention (credentials and access)",
+      "detectors": ["secret"],
+      "severity": "high"
+    },
+    {
+      "clause_id": "dora.art17.incident_management",
+      "title": "DORA Art. 17: ICT-related incident management process",
+      "detectors": ["ict_disruption_fr", "ict_disruption_en", "ict_disruption_ar", "security_incident_fr", "security_incident_en", "security_incident_ar"],
+      "severity": "watch"
+    },
+    {
+      "clause_id": "dora.art19.major_incident_reporting",
+      "title": "DORA Art. 19: reporting of major ICT-related incidents",
+      "detectors": ["security_incident_fr", "security_incident_en", "security_incident_ar"],
+      "severity": "watch"
+    },
+    {
+      "clause_id": "dora.art28.third_party_risk",
+      "title": "DORA Art. 28: ICT third-party risk",
+      "detectors": ["ict_disruption_fr", "ict_disruption_en", "ict_disruption_ar"],
+      "severity": "info"
+    }
+  ]
+}

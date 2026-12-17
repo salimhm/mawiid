@@ -2,9 +2,12 @@ import MeetHeader from './components/MeetHeader'
 import MeetMain from './components/MeetMain'
 import MeetControls from './components/MeetControls'
 import MeetCaptions from './components/MeetCaptions'
+import MeetTimer from './components/MeetTimer'
+import { AnisNudge, AnisLeaveCheck } from './components/AnisNudge'
 import { useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useRoom } from '../../hooks/useRoom'
+import { useAnis } from '../../hooks/useAnis'
 import { createColorAllocator } from '../../lib/participantColor'
 
 // The layout someone picked (grid or speaker), kept for their next meetings.
@@ -43,6 +46,17 @@ export default function MeetRoomPage() {
         speakerDeviceId: initialMediaState?.selectedDevices?.speaker || '',
     })
 
+    const anis = useAnis({
+        roomCode: urlRoomCode,
+        captions: room.captions,
+        timer: room.timer,
+        listening: Boolean(room.localUser.translationEnabled),
+        initialBrief: location.state?.anisBrief,
+        isHost: room.localUser.role === 'host',
+        subscribeAnis: room.subscribeAnis,
+    })
+    const [leaveCheck, setLeaveCheck] = useState(false)
+
     const [fullScreen, setFullScreen] = useState(false)
     const [layout, setLayout] = useState(savedLayout)
     const changeLayout = (next) => {
@@ -68,12 +82,41 @@ export default function MeetRoomPage() {
         return () => clearTimeout(timer)
     }, [notice, clearNotice])
 
+    useEffect(() => {
+        if (room.status !== 'ended')
+            return
+        navigate('/meet-ended', {
+            replace: true,
+            state: {
+                roomCode: room.roomCode || urlRoomCode,
+                mediaState: initialMediaState,
+                reason: 'ended',
+            },
+        })
+    }, [room.status, room.roomCode, urlRoomCode, initialMediaState, navigate])
+
     const handleLeave = () => {
+        setLeaveCheck(false)
+        anis.flush()
         room.leave()
-        navigate('/')
+        navigate('/meet-ended', {
+            state: {
+                roomCode: room.roomCode || urlRoomCode,
+                mediaState: initialMediaState,
+                reason: 'left',
+            },
+        })
     }
 
     const overlayMessage = room.status === 'error' ? room.error : STATUS_MESSAGES[room.status]
+
+    // Anis asks before you leave with a critical point still open.
+    const requestLeave = () => {
+        if (room.status === 'connected' && anis.analysis.criticalOpen.length)
+            setLeaveCheck(true)
+        else
+            handleLeave()
+    }
 
     return (
         <div className='meet-room flex flex-col h-screen h-[100dvh] bg-black overflow-hidden select-none'>
@@ -95,7 +138,12 @@ export default function MeetRoomPage() {
                 onSendMessage={room.sendMessage}
                 onRetryMessage={room.retryMessage}
                 onLoadOlderMessages={room.loadOlderMessages}
+                colorOf={colorOf}
+                roomCode={room.roomCode}
+                anis={anis}
+                onEnableListening={room.localUser.translationEnabled ? undefined : room.toggleTranslation}
             />
+            <MeetTimer timer={room.timer} />
             <MeetMain
                 localUser={room.localUser}
                 participants={room.participants}
@@ -123,7 +171,7 @@ export default function MeetRoomPage() {
                 onTranslationToggle={room.toggleTranslation}
                 onLanguageChange={room.setLanguage}
                 onReaction={room.sendReaction}
-                onLeave={handleLeave}
+                onLeave={requestLeave}
                 roomCode={room.roomCode}
             />
 
@@ -143,8 +191,16 @@ export default function MeetRoomPage() {
                 </div>
             )}
 
-            {room.knocks.length > 0 && (
-                <div className='fixed top-16 left-1/2 -translate-x-1/2 z-[60] flex flex-col gap-2 w-[calc(100vw-32px)] max-w-sm'>
+            {(room.knocks.length > 0 || anis.nudge) && (
+                <div className='fixed top-16 left-1/2 -translate-x-1/2 z-[60] flex flex-col gap-2 w-[calc(100vw-32px)] max-w-sm pointer-events-none [&>*]:pointer-events-auto'>
+                    <AnisNudge
+                        nudge={anis.nudge}
+                        onOpen={() => {
+                            anis.dismissNudge()
+                            anis.requestOpen()
+                        }}
+                        onDismiss={anis.dismissNudge}
+                    />
                     {room.knocks.map(({ userId, userName }) => (
                         <div key={userId} className='flex items-center justify-between gap-3 rounded-2xl border border-white/20 bg-black/80 backdrop-blur-xl px-4 py-3 text-white'>
                             <span className='text-sm'>{userName} wants to join</span>
@@ -155,6 +211,10 @@ export default function MeetRoomPage() {
                         </div>
                     ))}
                 </div>
+            )}
+
+            {leaveCheck && (
+                <AnisLeaveCheck items={anis.analysis.criticalOpen} onStay={() => setLeaveCheck(false)} onLeave={handleLeave} />
             )}
 
             {room.reactions.length > 0 && (

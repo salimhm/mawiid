@@ -1,0 +1,21 @@
+# Copy to /workspace/mawiid-run/env/qwen.conf and run: chmod 600 env/qwen.conf (it holds the API key).
+# Qwen3-30B-A3B-Instruct-2507, 4-bit AWQ, served by vLLM on GPU 3 beside Voxtral
+# (AI agents guideline MVP1, sections 3 and 4).
+QWEN_VENV=/workspace/venvs/qwen
+QWEN_MODEL_DIR=/workspace/models/qwen3-30b-a3b-instruct-2507-awq
+# The community AWQ build Sagin approves, and its pinned commit (guideline §4.3).
+#   candidates: cyankiwi/Qwen3-30B-A3B-Instruct-2507-AWQ-4bit, stelterlab/Qwen3-30B-A3B-Instruct-2507-AWQ
+QWEN_REPO=REPLACE_ME
+QWEN_REVISION=REPLACE_ME
+# The name the code asks for (LOCAL_LLM_MODEL on the VM), whatever build sits in the folder.
+QWEN_SERVED_NAME=qwen3-30b-a3b
+QWEN_GPU=3
+QWEN_PORT=8001
+# Voxtral keeps 0.45 of GPU 3 and may not grow while Qwen3 shares the card (guideline §3.2).
+QWEN_GPU_MEMORY_UTILIZATION=0.50
+QWEN_MAX_MODEL_LEN=16384
+QWEN_MAX_NUM_SEQS=4
+# If the start log shows a KV cache under 16,384 tokens: QWEN_EXTRA_ARGS=--enforce-eager
+QWEN_EXTRA_ARGS=
+# openssl rand -hex 32. The same value goes in LOCAL_LLM_API_KEY on the VM.
+QWEN_API_KEY=REPLACE_ME

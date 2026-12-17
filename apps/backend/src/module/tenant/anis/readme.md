@@ -1,0 +1,191 @@
+# Anis: brief API, server Clerk, Voice and Scribe
+
+The agent lives in `apps/backend/agents/anis/` (layout in `agents/implementation.md`); this
+module is its HTTP API.
+
+AI agents guideline MVP1 §6.1, §7.1, §8.3. Anis's reliable part is rules, not the model.
+
+## Brief (this module)
+
+| Endpoint | Who | Does |
+|---|---|---|
+| `PUT /anis/brief` | Host | Saves goal, planned minutes and agenda points (at most 12, in order). Points are matched by `room_agenda_item_key`, so their Clerk state survives edits; points left out are soft-deleted. Refused once the room is closed. Audited with counts only. |
+| `GET /anis/brief?room_uid=` | Room members | The brief and each point's state as the Clerk last saw it, or `data: null`. |
+
+Vault tables (migration `20261207120000_add_anis_brief`, applied to older vaults on first use):
+`room_brief`, `room_agenda_item`, `anis_alert`.
+
+The frontend saves the host's brief here (`useAnis`, `isHost`); other people's briefs stay on
+their device. The browser analysis remains the instant preview.
+
+## Clerk (`agents/anis/clerk/`, run by `src/agents.ts`)
+
+- `clerk.ai.ts`: `clerk_analyze`, `clerk_due_alerts`, `clerk_wake_query`, ported from
+  `frontend/src/lib/anis.js` with the same thresholds. `clerk.ai.test.ts` checks both agree.
+- `clerk-room.ai.ts`: one run for one room. Reads the brief and the saved transcript (spoken
+  text and its translations) from the vault: the whole transcript the first time, then only the
+  phrases saved since the last run (counts kept in memory per room, `clerk_tally`), so long
+  meetings and many rooms cost the same per tick. It reads everything again after a restart,
+  when a point's title or hints change, when a counted phrase was removed, and for the last run
+  of a closed room. It skips questions to Anis, writes each
+  point's `state`, `hits`, `covered_span_ids` (transcript_segment_id) and `covered_at`, and saves
+  due time alerts (`halfway`, `closing`, `overtime`) for the host in `anis_alert`, once per kind.
+  `closing` ("X minutes left") names every goal still open, critical ones first.
+  The meeting clock is `room_started_at`. A Redis lock keeps one writer per room.
+- `clerk-loop.ai.ts`: follows the rooms in `room_streams:active` (any room with a stream or a
+  brief) with the `anis` consumer group on `room:{uid}:events`. Runs on new phrases, otherwise
+  every 30 s; after `room.closed` it runs once more when the transcript is sealed, then stops
+  following the room. It then puts `room.sealed` on the room stream, once per room (a Redis
+  marker), without making the room active again (guideline §8.1). Each run also returns the
+  seal time from the vault (`room_closed_at` + grace), so a restarted service that never read
+  `room.closed` still lets go of a sealed room.
+
+Run it: `bun run dev:agents` (local), or the `agents` service in `infra/compose/docker-compose.yml`.
+
+## Delivery (`mawiid.anis.v1`, `agents/anis/clerk/clerk-deliver.ai.ts`)
+
+After each run the agents service sends, to the host's identity only:
+
+| Event | When | Carries |
+|---|---|---|
+| `anis.alert` | A new alert was saved | id, kind, severity, title, text, item keys, `goals` (`goal_id`, `title`, `state`: open or touched, the guideline's alert shape), minutes left |
+| `anis.items` | A point's state changed | `{ key, state, hits }` per point, no titles |
+
+Flat events with a `type`, like the other LiveKit topics (types in `packages/contracts/src/room.ts`).
+The browser accepts them only from the server (no participant). A lost packet loses nothing:
+`GET /anis/brief` returns the states and, to the host, the saved alerts.
+
+In the panel (`useAnis`, host only): a point shows the further of the browser's and the server's
+state (a manual mark wins), so points covered while the host's captions were off still show.
+Each alert kind shows once, whichever of the page or the server is first.
+
+Where the transcript comes from: the caption worker (`services/ai`) in agents mode (guideline
+§8.1). The backend dispatches it when the LiveKit room is created (`lib_livekit_translator`,
+metadata `{room_uid, agents: true}`), and it saves what signed-in people say even while nobody
+has captions on (finished phrases only, no partials, no translation unless someone reads
+captions in another language). `MAWIID_AGENTS_MODE=0` turns this off: Anis then hears only
+what is said while someone has captions on.
+
+## Anis Voice (`agents/anis/voice/`, `agents/tools/anis_tool/`)
+
+| Endpoint | Who | Does |
+|---|---|---|
+| `POST /anis/ask` | Room members | Saves the question in the vault (`anis_question`) and puts its id on the room stream (`anis.question`, no text). 503 `agents-unavailable` when Voice is not running, 429 for a second question within 3 s. |
+| `GET /anis/ask?room_uid=&anis_question_uid=` | The asker only | Status (`pending`, `answered`, `failed`) and the answer. |
+
+The agents service reads `anis.question` with its own consumer group (`anis_voice`), three model
+calls at a time, and for each question:
+
+1. `agent_anis_voice` (VoltAgent, no memory): the `anis_voice` profile's prompt
+   (`anis-voice.prompt.agent.ts`, a draft for Sagin), its six tools only (Tool Broker), the
+   answer schema forced by vLLM and checked by zod, one retry. The whole answer has 8 s
+   (`AI_ANIS_VOICE_TIMEOUT_MS`), counted from the question, so time waiting for a model slot
+   counts; past it the answer is `not_sure`.
+2. `ai_citation_check`: every span_id must be a phrase of this meeting and every goal_id a point
+   of its brief; the rest is dropped and listed in `not_sure` with the reason.
+3. Saved: the answer, an `ai_usage` row (model, tokens, latency, outcome; no prompt), an audit row.
+4. Sent to the asker only on `mawiid.anis.v1` (`anis.answer`).
+
+A timeout, an error or an answer outside the schema gives `not_sure` with the reason, never a
+guess. Each tool call is audited (`ai.tool.call` / `ai.tool.denied`, ids only).
+
+The tools (`meeting_get_agenda`, `_goals`, `_briefing`, `_search_transcript`, `_roster`, `_clock`)
+are read-only and take the room from the platform context, never from the model. Search is
+keyword scoring over the spoken text and its saved translations, at most 20 spans. The roster
+marks each person `in_room` from the LiveKit webhook (`participant_joined` / `participant_left`,
+guideline §8.2), kept in Redis at `room:{uid}:present` (one field per LiveKit participant, so
+two tabs count once) and cleared when the room closes.
+
+In the panel, a question goes to Voice; the page answers from what it heard when Voice is not
+running or has not answered in 10 s. Cited phrases this page heard show as quotes.
+
+Voice runs when `LOCAL_LLM_BASE_URL`, `LOCAL_LLM_MODEL` (and `LOCAL_LLM_BASE_API_KEY`) are set for the
+agents service; the Clerk runs either way.
+
+Language: Voice answers and Scribe writes the recap in English, whatever the language of the
+meeting, unless the asker explicitly asks for another language. `ANIS_LANGUAGE` changes the
+default for an install (for example `French`).
+
+## Anis Scribe (`agents/anis/scribe/`)
+
+When a room closes, `service_room_close` puts it in `anis:scribe:due` (a Redis sorted set, scored
+by the time the transcript is sealed). The agents service takes due rooms one at a time:
+
+1. The Clerk runs once more, for the final coverage.
+2. The transcript is cut into 10-minute chunks. Questions to Anis are left out; Arabic and Darija
+   phrases go to the model as their saved French or English translation, with their own span_id.
+3. Per chunk, one `anis_scribe` call (no tools: the chunk, the goals and the roster are in the
+   message; one retry) returns summary lines, decisions and action items, each citing spans. Two
+   chunks run at a time (one model slot stays free for Voice), all within one 40 s deadline
+   (`AI_ANIS_SCRIBE_TIMEOUT_MS`): with the 15 s seal, the draft is ready within 60 s of the end.
+4. Merge in code: span_ids must belong to the chunk; a line without one is dropped (a decision with
+   no span is not a decision, sign-off check 6); owners must be on the roster, else null; repeated
+   lines merge. `uncovered_goals` come from the Clerk's states and `contributors` from the roster
+   joined with who spoke, never from the model. There is no sentiment field.
+5. Saved as `recap_draft` (status `draft`) with its `action_proposal` rows, one `ai_usage` row per
+   chunk and an audit row with counts only. `tenant_id` is `MAWIID_TENANT_ID` (required outside
+   `ENV=dev`).
+
+A failed run is retried a minute later, five times at most. Scribe shares the three model slots
+with Voice and goes last (`src/ai/slots.ai.ts`, guideline §5.5).
+
+| Endpoint | Who | Does |
+|---|---|---|
+| `GET /anis/recap?room_uid=` | Room members | `pending` while Scribe drafts, then the draft for the host only; other members see the recap once the host confirms it (red line 6). Includes display names of owners and contributors. |
+| `POST /anis/recap/confirm` | Host | `confirm` (optionally with edits: lines keep only span_ids of the meeting, and a summary line, decision or action item left with none is refused, 422 `recap-unbacked-line`; owners must be members; action items with `keep: false` are discarded) or `discard`. Pass the reviewed `recap_draft_version`; 409 `recap-changed` otherwise. Audited. |
+| `GET /anis/recap/export?room_uid=` | Room members | The confirmed recap as Markdown (`{ file_name, markdown }`, kept action items only). 409 `recap-not-confirmed` before the host confirms. Audited (`anis.recap.export`). |
+
+The meeting-ended page shows it (`AnisServerRecap`): the host ticks the action items to keep and
+confirms or discards; others see the confirmed recap, and anyone can export it as Markdown once
+confirmed. "Recap ready" (`anis.recap`, ids and status only) goes to the host when the draft is
+ready and to every member when the host confirms or discards it; as the room has usually ended,
+the end page also keeps checking for members while the host reviews. The browser recap stays below it.
+
+## Health and metrics (`src/ai/metrics.ai.ts`)
+
+The agents service serves `GET /health` and `GET /metrics` on `AGENTS_HEALTH_PORT` (3200),
+bound to `AGENTS_HEALTH_HOST` (127.0.0.1). Health is `ok`, `degraded` (the model does not answer:
+the Clerk still works) or `unhealthy` (503: Redis down or the Clerk loop stalled for 60 s); the
+compose healthcheck calls it. The model is probed every 30 s (`GET {LOCAL_LLM_BASE_URL}/models`,
+across the tunnel). Metrics: loop passes and failures, Clerk runs and alerts by kind, Voice
+answers by outcome and their time (histogram, target 8 s), Scribe runs by status, model up, model
+calls in flight and queued. Labels are outcomes and kinds only, never a room or meeting text.
+
+## Timeouts: different from the guideline's defaults, on purpose
+
+Guideline §5.2 lists 15 s for `anis_voice` and 120 s per chunk for `anis_scribe`. The defaults here
+are 8 s for the whole answer and 40 s for the whole draft, so that the acceptance targets hold:
+a live answer within 8 s (§6.1) and, from the sprint plan, a recap within 60 s of the end. Both
+are settings (`AI_ANIS_VOICE_TIMEOUT_MS`, `AI_ANIS_SCRIBE_TIMEOUT_MS`).
+
+## Architecture constraints held in code
+
+- Every Anis record carries `tenant_id` (`MAWIID_TENANT_ID`; required outside `ENV=dev`) and
+  `agent`: `room_brief`, `anis_alert`, `anis_question`, `ai_usage`, `recap_draft`,
+  `action_proposal`, and every audit row's metadata (architecture §3, §8).
+- Every Anis audit row (brief, tool calls, answers, alerts, coverage, recap draft and confirm) is
+  appended to the room's hash chain (`src/ai/audit.ai.ts`); `ai_audit_verify` finds an edited or
+  removed row. A unique index on the link stops the chain forking (guideline §8.2, challenge 14).
+- Both Clerk writes append audit (architecture §9.1).
+- An answer may be empty when the list is the answer; it carries `question_id` (architecture §5.1).
+- Temperature, token limit, timeout and the closing-alert threshold are deployment settings
+  (`AI_<PROFILE>_*`, `ANIS_CLOSING_*`; architecture §10).
+- No meeting text in logs (red line 11): the agents use `ai_agent_logger` (`src/ai/log.ai.ts`)
+  instead of VoltAgent's logger, which writes model error messages; failures are logged with ids,
+  the reason and the error's name only (`ai_error_name`).
+- The agents service refuses to start with `VOLTAGENT_*` keys set (no external agent telemetry,
+  architecture §7.1) or without a tenant id.
+
+## Not yet
+
+- Manual marks ("done", "not yet") stay in the browser; the server Clerk does not see them.
+- The Voice and Scribe prompts are drafts until Sagin approves them.
+- Editing recap text in the page (the API accepts edits; the page only keeps or drops action items).
+
+Test meetings in French and Darija (`src/ai/anis-meetings.test.ts`): each goes from the brief
+through the Clerk, a live question, Scribe, the host's confirm and the export, and checks the red
+lines (tenant id on every record and audit row, no meeting text in logs, usage or audit, an
+unbroken audit chain, decisions only with span ids, export only after confirm).
+
+Tests: `bun test agents src/ai src/module/tenant/anis`. End to end on a real Redis:
+`MAWIID_TEST_REDIS_URL=redis://localhost:6379/15 bun test agents/anis/clerk/clerk-redis.test.ts agents/anis/voice/anis-voice-redis.test.ts`.

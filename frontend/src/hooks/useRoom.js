@@ -7,6 +7,7 @@ import { textDirection } from '../lib/textDirection'
 import { createEventSocket } from '../services/eventSocket'
 import { createRoomSignal } from '../services/roomSignal'
 import { createRoomCaptions } from '../services/roomCaption'
+import { createRoomTimer } from '../services/roomTimer'
 
 const CAPTIONS_KEY = 'mawiid.captions'
 
@@ -161,11 +162,18 @@ export function useRoom(roomUid, {
 } = {}) {
     const roomRef = useRef(null)
     const signalRef = useRef(null)
+    // Anis events (mawiid.anis.v1) go to whoever subscribed: useAnis on the host's page.
+    const anisListeners = useRef(new Set())
+    const subscribeAnis = useCallback((listener) => {
+        anisListeners.current.add(listener)
+        return () => anisListeners.current.delete(listener)
+    }, [])
     const streamCache = useRef(new Map())
     // The caption language just picked, until the worker sees it: translations still on their
     // way in the previous language are dropped instead of mixed in.
     const pickedLanguageRef = useRef('')
 
+    const [timer] = useState(createRoomTimer)
     const [status, setStatus] = useState('connecting')
     const [error, setError] = useState('')
     const [notice, setNotice] = useState('')
@@ -333,6 +341,7 @@ export function useRoom(roomUid, {
                     })
                 }
             },
+            onTimer: timer.update,
         })
 
         const onTrackSubscribed = (track) => {
@@ -385,6 +394,10 @@ export function useRoom(roomUid, {
                 })
             },
             onReaction: (participant, event) => showReaction(participant.name || participant.identity, event),
+            onAnis: (event) => {
+                if (event.room_uid === roomUid)
+                    anisListeners.current.forEach((listener) => listener(event))
+            },
         })
         signalRef.current = signal
         const captionFeed = createRoomCaptions(room, {
@@ -624,6 +637,7 @@ export function useRoom(roomUid, {
         // Shared by the first join and every rejoin.
         const afterConnect = async (joined, { mic, cam }) => {
             setStatus('connected')
+            socket.watchTimer(roomUid)
             setSettings(readSettings(room.metadata) || toSettings(joined.room || {}))
             // A new connection starts with captions off: bring back this person's own choice.
             if (localStorage.getItem(CAPTIONS_KEY) === 'true')
@@ -667,6 +681,7 @@ export function useRoom(roomUid, {
             cancelled = true
             clearTimeout(spotlightTimer)
             socket.close()
+            timer.clear()
             signal.close()
             captionFeed.close()
             signalRef.current = null
@@ -892,6 +907,8 @@ export function useRoom(roomUid, {
         spotlightId,
         isStaff: STAFF_ROLES.includes(localUser.role),
         roomCode: roomUid,
+        timer,
+        subscribeAnis,
         sendTyping,
         sendReaction,
         moderation,

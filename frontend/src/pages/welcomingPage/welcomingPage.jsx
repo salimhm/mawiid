@@ -7,6 +7,9 @@ import * as icons from '../../assets/icons'
 import ControlsButtons from '../../components/controlButtons'
 import DeviceSelect from './components/DeviceSelect'
 import { useMediaDevices } from './hooks/useMediaDevices'
+import AnisMark from '../../components/anis/AnisMark'
+import AnisBriefDialog from '../../components/anis/AnisBriefDialog'
+import { EMPTY_BRIEF, cleanBrief, loadBrief, saveBrief } from '../../lib/anis'
 
 export default function WelcomingPage() {
     const location = useLocation()
@@ -15,6 +18,9 @@ export default function WelcomingPage() {
     const [creating, setCreating] = useState(false)
     const { user } = useAuth()
     const isCreator = useMemo(() => location.state?.isCreator === true, [location.state])
+    // The brief for Anis, the meeting copilot. A known meeting may already have one.
+    const [anisBrief, setAnisBrief] = useState(() => (!isCreator && location.state?.roomCode && loadBrief(location.state.roomCode)) || EMPTY_BRIEF)
+    const [briefOpen, setBriefOpen] = useState(false)
 
     const {
         videoRef,
@@ -61,7 +67,7 @@ export default function WelcomingPage() {
                             : errorMessage(err),
                     }
                 )
-                navigate(`/meet/${room.room_uid}`, { state: { mediaState: meetingMediaState } })
+                navigate(`/meet/${room.room_uid}`, { state: { mediaState: meetingMediaState, anisBrief } })
             } catch (err) {
                 setActionError(err instanceof ApiError && err.code === 'forbidden'
                     ? 'Your account is not allowed to create a mawiid. Join an existing one with its code.'
@@ -79,7 +85,9 @@ export default function WelcomingPage() {
             return
         }
 
-        navigate(`/meet/${joinedRoomCode}`, { state: { mediaState: meetingMediaState } })
+        if (anisBrief.items.length)
+            saveBrief(joinedRoomCode, anisBrief)
+        navigate(`/meet/${joinedRoomCode}`, { state: { mediaState: meetingMediaState, anisBrief } })
     }
 
     return (
@@ -113,10 +121,38 @@ export default function WelcomingPage() {
                     <button className='montserrat-500 border border-[#FFFFFF4D] bg-[#2346FA] hover:bg-blue-500 cursor-pointer px-8 rounded-full w-full sm:w-[250px] h-[55px] sm:h-[60px] flex justify-center items-center transition-all duration-200 mt-4 sm:mt-6 lg:mt-10 text-white text-base sm:text-[19px] font-semibold shadow-lg hover:shadow-blue-500/25 disabled:opacity-60 disabled:cursor-not-allowed' onClick={handleJoinMeet} disabled={creating}>
                         {creating ? 'Creating…' : isCreator ? 'Create the mawiid' : 'Join the mawiid'}
                     </button>
+                    <button
+                        type='button'
+                        onClick={() => setBriefOpen(true)}
+                        className='mt-4 w-full sm:w-[250px] flex items-center gap-3 rounded-[20px] border border-white/15 hover:border-white/30 hover:bg-white/[0.04] px-4 py-3 text-left transition-colors cursor-pointer'
+                    >
+                        <AnisMark size={30} />
+                        <span className='flex-1 min-w-0'>
+                            <span className='block font-montserrat text-[13px] font-semibold text-white'>
+                                {anisBrief.items.length ? 'Anis is briefed' : 'Brief Anis'}
+                            </span>
+                            <span className='block font-inter text-[11px] text-white/45 truncate'>
+                                {anisBrief.items.length
+                                    ? `${anisBrief.items.length} point${anisBrief.items.length > 1 ? 's' : ''} · ${anisBrief.minutes} min${anisBrief.items.some((item) => item.critical) ? ` · ${anisBrief.items.filter((item) => item.critical).length} critical` : ''}`
+                                    : 'Optional · your live meeting copilot'}
+                            </span>
+                        </span>
+                        <span className='font-montserrat text-[11px] font-semibold text-white/50'>{anisBrief.items.length ? 'Edit' : 'Add'}</span>
+                    </button>
                     {mediaError && <p className='mt-4 text-red-400 text-sm'>{mediaError}</p>}
                     {actionError && <p className='mt-2 text-red-400 text-sm'>{actionError}</p>}
                 </div>
             </div>
+            {briefOpen && (
+                <AnisBriefDialog
+                    value={anisBrief}
+                    onClose={() => setBriefOpen(false)}
+                    onSave={(brief) => {
+                        setAnisBrief(cleanBrief(brief))
+                        setBriefOpen(false)
+                    }}
+                />
+            )}
         </div>
     )
 }

@@ -35,12 +35,21 @@ function create_fixture() {
   const transcript = { upsert: mock(async () => ({ transcript_id: 11 })) };
   const translation = { upsert: mock(async () => ({ translation_id: 1 })) };
   const vault = {
-    room: { findFirst: mock(async (): Promise<{ room_id: number } | null> => ({ room_id: 4 })) },
+    room: {
+      findFirst: mock(
+        async (): Promise<{ room_id: number; room_status: string; room_closed_at: Date | null } | null> => ({
+          room_id: 4,
+          room_status: 'live',
+          room_closed_at: null,
+        }),
+      ),
+    },
     $transaction: mock(async (run: (transaction: unknown) => Promise<void>) => await run({ transcript, translation })),
   };
   const database = {} as ReturnType<typeof create_database_client>;
   find_route.mockResolvedValue(vault as unknown as Awaited<ReturnType<typeof service_room_route.find>>);
-  return { database, redis: {} as RedisClient, transcript, translation, vault };
+  const send = mock(async (command: string, _args: string[]): Promise<unknown> => (command === 'XADD' ? '1-0' : 1));
+  return { database, redis: { send } as unknown as RedisClient, send, transcript, translation, vault };
 }
 
 describe('service_transcript.internal', () => {
@@ -133,5 +142,69 @@ describe('service_transcript.internal', () => {
       service_transcript.internal(body, `Bearer ${token}`, fixture.database, fixture.redis),
     ).rejects.toBe(error);
     expect(migrate).not.toHaveBeenCalled();
+  });
+
+  test('appends one transcript.segment event per saved phrase to the room stream', async () => {
+    const fixture = create_fixture();
+
+    await service_transcript.internal(body, `Bearer ${token}`, fixture.database, fixture.redis);
+
+    const xadd = fixture.send.mock.calls.filter(([command]) => command === 'XADD');
+    expect(xadd).toHaveLength(1);
+    const args = xadd[0]![1];
+    expect(args.slice(0, 5)).toEqual([`room:${room_uid}:events`, 'MAXLEN', '~', '10000', '*']);
+    expect(args[5]).toBe('type');
+    expect(args[6]).toBe('transcript.segment');
+    const data = JSON.parse(args[8]!);
+    expect(data).toEqual({
+      room_uid,
+      transcript_id: 11,
+      transcript_segment_id: 'SG_1',
+      user_id: 7,
+      transcript_language: 'fr-FR',
+      transcript_started_ms: 1200,
+      transcript_ended_ms: 2400,
+    });
+    // Ids only: the text stays in the vault.
+    expect(args.join(' ')).not.toContain('Bonjour');
+    expect(fixture.send).toHaveBeenCalledWith('EXPIRE', [`room:${room_uid}:events`, String(2 * 24 * 60 * 60)]);
+  });
+
+  test('fails the batch when the stream append fails, so the worker retries', async () => {
+    const fixture = create_fixture();
+    const error = new Error('redis down');
+    fixture.send.mockRejectedValueOnce(error);
+
+    await expect(
+      service_transcript.internal(body, `Bearer ${token}`, fixture.database, fixture.redis),
+    ).rejects.toBe(error);
+  });
+
+  test('accepts late batches during the grace period after the room closed', async () => {
+    const fixture = create_fixture();
+    fixture.vault.room.findFirst.mockResolvedValue({
+      room_id: 4,
+      room_status: 'closed',
+      room_closed_at: new Date(Date.now() - 5_000),
+    });
+
+    const result = await service_transcript.internal(body, `Bearer ${token}`, fixture.database, fixture.redis);
+
+    expect(result).toEqual({ data: { saved: 1 } });
+  });
+
+  test('refuses batches once the transcript is sealed', async () => {
+    const fixture = create_fixture();
+    fixture.vault.room.findFirst.mockResolvedValue({
+      room_id: 4,
+      room_status: 'closed',
+      room_closed_at: new Date(Date.now() - 16_000),
+    });
+
+    await expect(
+      service_transcript.internal(body, `Bearer ${token}`, fixture.database, fixture.redis),
+    ).rejects.toBe(lib_error.room_closed);
+    expect(fixture.vault.$transaction).not.toHaveBeenCalled();
+    expect(fixture.send).not.toHaveBeenCalled();
   });
 });

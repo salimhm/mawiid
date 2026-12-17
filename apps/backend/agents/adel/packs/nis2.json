@@ -1,0 +1,19 @@
+{
+  "pack_id": "pack.nis2",
+  "pack_version": "2026.12.0-draft",
+  "forbids_sentiment": true,
+  "clauses": [
+    {
+      "clause_id": "nis2.art21.risk_measures",
+      "title": "NIS2 Art. 21: cybersecurity risk-management measures",
+      "detectors": ["secret", "ict_disruption_fr", "ict_disruption_en", "ict_disruption_ar"],
+      "severity": "watch"
+    },
+    {
+      "clause_id": "nis2.art23.reporting",
+      "title": "NIS2 Art. 23: significant incident, early warning within 24 hours",
+      "detectors": ["security_incident_fr", "security_incident_en", "security_incident_ar"],
+      "severity": "high"
+    }
+  ]
+}

@@ -16,11 +16,14 @@ import {
   lib_livekit_user_id,
   lib_livekit_webhook,
 } from '@lib/livekit.lib'
+import { lib_room_presence_join, lib_room_presence_leave } from '@lib/room-stream.lib'
 import { room_attribute } from '@contracts/room'
 import { service_audit } from '@module/main/participants/audit.service'
 import { dto_participant } from '@module/main/participants/participant.dto'
 import { service_room_member } from '@module/main/participants/room-member.service'
 import { service_room_route } from '@module/main/participants/room-route.service'
+import { service_room_timer } from '@module/main/participants/room-timer.service'
+import { service_room_close } from '@module/main/participants/room-close.service'
 import { service_room, type room_vault } from '@module/main/participants/room.service'
 
 const webhook_ttl_seconds = 86400
@@ -225,7 +228,16 @@ export const service_participant = {
     const fresh = await redis.send('SET', [key, '1', 'EX', String(webhook_ttl_seconds), 'NX'])
     if (!fresh) return { data: { duplicate: true, removed: false } }
     try {
+      if (event.event === 'room_started' && event.room) await service_room_timer.start(event.room, database, redis)
+      // LiveKit ends the room after everyone left (departureTimeout) or nobody came (emptyTimeout).
+      if (event.event === 'room_finished' && event.room) await service_room_close.finish(event.room.name, 'empty', database, redis)
       const removed = event.event === 'participant_joined' ? await service_participant.join(event, database, redis) : false
+      // Who is in the room now, for Anis's roster (guideline §8.2). People only: agents have no user id.
+      const user_id = event.participant?.identity ? lib_livekit_user_id(event.participant.identity) : null
+      if (event.room && event.participant?.sid && user_id) {
+        if (event.event === 'participant_joined' && !removed) await lib_room_presence_join(redis, event.room.name, event.participant.sid, user_id)
+        if (event.event === 'participant_left') await lib_room_presence_leave(redis, event.room.name, event.participant.sid)
+      }
       return { data: { duplicate: false, removed } }
     } catch (error) {
       await redis.del(key)
