@@ -2,22 +2,48 @@
 // approved views, under the asker's grant. He returns the figure and the view it came from,
 // never a figure guessed from the meeting. A refusal is an answer too, shown plainly.
 
-export const AZIMUTH_REFUSALS = ['no_view', 'no_grant', 'cap', 'pack_block', 'not_sure']
+// gate_unconfigured (18 Dec): no company data is connected yet. Every question in the pilot
+// gets it; it is expected, not a bug.
+export const AZIMUTH_REFUSALS = ['no_view', 'no_grant', 'cap', 'pack_block', 'not_sure', 'gate_unconfigured']
 
-// How each refusal reads in the panel. The backend's sentence (in the asker's language) is
-// shown under the label; these only name the kind of answer.
+// The label each refusal carries in the panel. The backend's sentence, already in the asker's
+// language and complete (what happened, what to do), is shown under it as it is.
+// cap: over 50 rows, or the data source took over 3 s.
 export const REFUSAL = {
-  no_view: { label: 'No approved view', hint: 'Azimuth only reads views your company approved. He does not estimate figures from the meeting.' },
-  no_grant: { label: 'No access', hint: 'The view exists, but your access does not cover it.' },
-  cap: { label: 'Too many rows', hint: 'Narrow the question and ask again.' },
-  pack_block: { label: 'Blocked by the compliance pack', hint: 'The loaded pack does not allow this data here.' },
-  not_sure: { label: 'Not sure', hint: null },
+  gate_unconfigured: { label: 'Not connected yet' },
+  no_view: { label: 'No approved view' },
+  no_grant: { label: 'No access' },
+  cap: { label: 'Too broad' },
+  pack_block: { label: 'Blocked by a rule' },
+  not_sure: { label: 'Not sure' },
+}
+
+// What the panel says when POST /azimuth/ask is refused. These are not answers: no card.
+export const ASK_ERRORS = {
+  'too-many-requests': 'Wait a moment before asking again.',
+  'room-closed': 'The meeting has ended.',
+  'agents-unavailable': 'Azimuth is unavailable right now.',
+  'validation-error': 'Ask with at least 2 and at most 500 characters.',
+  forbidden: 'Only people in this meeting can ask Azimuth.',
 }
 
 // The server refuses a second question within 3 s (429); the page spaces them out itself.
 export const ASK_INTERVAL_MS = 3100
 export const QUESTION_MIN = 2
 export const QUESTION_MAX = 500
+
+// An Arabic answer reads right to left. language comes from POST /azimuth/ask; the text
+// decides when it is missing (an answer read again after a reload).
+const ARABIC = /[\u0600-\u06FF]/g
+const LATIN = /[A-Za-z\u00C0-\u024F]/g
+export function answerDirection(language, text) {
+  if (language === 'ar')
+    return 'rtl'
+  if (language)
+    return 'ltr'
+  const value = String(text || '')
+  return (value.match(ARABIC)?.length || 0) > (value.match(LATIN)?.length || 0) ? 'rtl' : 'ltr'
+}
 
 const isRecord = (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
 
@@ -85,7 +111,8 @@ export const hasFigure = (text) => figureParts(text).some((part) => part.figure)
 
 // "Azimuth, how much did we sell in Q3?" → "how much did we sell in Q3?". Speech recognition
 // writes the name several ways; Arabic: أزيموت / ازيموت / ازيموث. Not a call → null.
-// The name alone counts only at the start, as for Anis.
+// The name alone counts only at the start, as for Anis. This only tells a call from the word
+// in a sentence: the question sent is the whole phrase, name included.
 const NAME = '(?:azimuth|azimut|azimuthe|azimute|azymuth|azymut|azi muth|ازيموت|ازيموث|أزيموت)'
 const CALL = '(?:hey|hi|hello|ok|okay|salut|dis|ya|يا)'
 const CALLED = new RegExp(`(?<![\\p{L}\\p{N}])${CALL}\\s+${NAME}(?![\\p{L}\\p{N}])`, 'iu')

@@ -6,11 +6,9 @@ import { ASK_INTERVAL_MS, QUESTION_MAX, QUESTION_MIN, azimuthWakeQuery, loadAske
 // After "Hey Azimuth" alone, your next phrase is the question.
 const WAKE_FOLLOW_MS = 8000
 // Azimuth answers within 10 s (AI_AZIMUTH_TIMEOUT_MS; not_sure past that). If the live answer
-// is lost, the page reads it from GET /azimuth/ask, twice, then says nothing came back.
-const READ_AGAIN_MS = [14000, 30000]
-// A spoken question cites its phrase (transcript_segment_id), which reaches the server in the
-// worker's next batch (every 5 s). Asked sooner, the server answers 404: wait for the batch.
-const PHRASE_SAVED_MS = 5500
+// is lost (a reconnect), the page reads it from GET /azimuth/ask after about 12 s, once more a
+// few seconds later while it is still pending, then says nothing came back.
+const READ_AGAIN_MS = [12000, 17000]
 
 let localCounter = 0
 const localId = () => `a${Date.now().toString(36)}${(localCounter++).toString(36)}`
@@ -23,7 +21,8 @@ const localId = () => `a${Date.now().toString(36)}${(localCounter++).toString(36
 //   timer:            room.timer, for the meeting clock on each question
 export function useAzimuth({ roomCode, enabled, subscribeAzimuth, captions, timer }) {
   const [entries, setEntries] = useState(() => (roomCode ? loadAsked(roomCode) : []))
-  // 'unknown' until a question is sent; 'off' when the server says Azimuth is not running.
+  // 'unknown' until a question is sent, then 'on'. 'off': Azimuth is not running (503);
+  // 'closed': the meeting has ended (410); 'forbidden': not a member of the room (403).
   const [availability, setAvailability] = useState('unknown')
   const [unseen, setUnseen] = useState(false)
   const [openSignal, setOpenSignal] = useState(0)
@@ -101,7 +100,7 @@ export function useAzimuth({ roomCode, enabled, subscribeAzimuth, captions, time
   }, [later, roomCode, settle, update])
 
   // One question to the server, spaced from the last one. segmentId: the phrase it was spoken in.
-  const send = useCallback((id, question, segmentId, phraseTries = 0) => {
+  const send = useCallback((id, question, segmentId) => {
     queueRef.current = queueRef.current.then(async () => {
       const wait = lastSentRef.current + ASK_INTERVAL_MS - Date.now()
       if (wait > 0)
@@ -114,18 +113,18 @@ export function useAzimuth({ roomCode, enabled, subscribeAzimuth, captions, time
         readAgain(id, asked.azimuth_query_uid)
       } catch (error) {
         const code = error?.code || 'error'
-        if (code === 'too-many-requests') {
-          later(() => send(id, question, segmentId, phraseTries), ASK_INTERVAL_MS)
-          return
-        }
-        // The spoken phrase is not saved yet: wait for the next batch, once; then ask without it.
-        if (code === 'not-found' && segmentId) {
-          later(() => send(id, question, phraseTries ? undefined : segmentId, phraseTries + 1), PHRASE_SAVED_MS)
+        // 404 on a spoken question: the phrase is not this person's (or not saved): ask without it.
+        if (segmentId && (code === 'not-found' || code === 'room-not-found' || error?.status === 404)) {
+          send(id, question)
           return
         }
         if (code === 'agents-unavailable')
           setAvailability('off')
-        else
+        else if (code === 'room-closed')
+          setAvailability('closed')
+        else if (code === 'forbidden')
+          setAvailability('forbidden')
+        else if (code !== 'too-many-requests')
           logger.warn('Azimuth', `Question not sent: ${code}`)
         update(id, { status: 'error', error: code })
       }
@@ -135,15 +134,15 @@ export function useAzimuth({ roomCode, enabled, subscribeAzimuth, captions, time
   // source: 'typed' or 'voice'.
   const ask = useCallback((question, { source = 'typed', segmentId } = {}) => {
     const text = String(question || '').replace(/\s+/g, ' ').trim().slice(0, QUESTION_MAX)
-    if (text.length < QUESTION_MIN || !roomCode)
+    if (text.length < QUESTION_MIN || !roomCode || availability === 'closed' || availability === 'forbidden')
       return false
     const id = localId()
     setEntries((prev) => [...prev, { id, question: text, source, at: getElapsed(), status: 'sending' }])
     send(id, text, source === 'voice' ? segmentId : undefined)
     return true
-  }, [getElapsed, roomCode, send])
+  }, [availability, getElapsed, roomCode, send])
 
-  // Ask again: the same question as a new one (a refusal or a failure stays on the record).
+  // Try again: the same question as a new one (the failure stays on the record).
   const retry = useCallback((entry) => ask(entry.question, { source: 'typed' }), [ask])
 
   // mawiid.azimuth.v1: the answers to this person's questions.
@@ -183,7 +182,8 @@ export function useAzimuth({ roomCode, enabled, subscribeAzimuth, captions, time
           if (query.length >= 3) {
             wakeUntilRef.current = 0
             setListeningFor(false)
-            ask(query, { source: 'voice', segmentId: segment.id })
+            // The phrase as it was said, name included: the server reads the call itself.
+            ask(text, { source: 'voice', segmentId: segment.id })
           } else {
             wakeUntilRef.current = Date.now() + WAKE_FOLLOW_MS
             setListeningFor(true)

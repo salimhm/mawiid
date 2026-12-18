@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { azimuthWakeQuery, figureParts, hasFigure, isAzimuthAnswer, isAzimuthEvent, resultFrom, splitSource } from './azimuth'
+import { REFUSAL, answerDirection, azimuthWakeQuery, figureParts, hasFigure, isAzimuthAnswer, isAzimuthEvent, resultFrom, splitSource } from './azimuth'
 
 const answer = {
   question_id: 'q1',
@@ -21,6 +21,15 @@ describe('azimuth contract', () => {
     expect(isAzimuthAnswer(answer)).toBe(true)
     expect(isAzimuthEvent(event)).toBe(true)
     expect(isAzimuthEvent({ ...event, status: 'failed', refusal: 'not_sure', view_id: null, query_id: null, row_count: 0 })).toBe(true)
+  })
+
+  test('accepts gate_unconfigured, the refusal every pilot question gets (18 Dec)', () => {
+    const refusal = { ...event, view_title: null, answer: "Azimuth n'est pas encore connecté aux données de l'entreprise. Je n'estime pas de chiffres à partir de la réunion.", view_id: null, grant_id: null, query_id: null, row_count: 0, refusal: 'gate_unconfigured' }
+    expect(isAzimuthEvent(refusal)).toBe(true)
+    expect(resultFrom(refusal)).toMatchObject({ refusal: 'gate_unconfigured', viewTitle: null, rowCount: 0 })
+    expect(hasFigure(refusal.answer)).toBe(false)
+    for (const kind of ['gate_unconfigured', 'no_view', 'no_grant', 'cap', 'not_sure', 'pack_block'])
+      expect(REFUSAL[kind].label).toBeString()
   })
 
   test('drops anything else', () => {
@@ -75,5 +84,15 @@ describe('azimuth wake word', () => {
     expect(azimuthWakeQuery('The azimuth of the antenna is wrong')).toBe(null)
     expect(azimuthWakeQuery('Anis, did we cover the budget?')).toBe(null)
     expect(azimuthWakeQuery('')).toBe(null)
+  })
+})
+
+describe('azimuth answer direction', () => {
+  test('an Arabic answer reads right to left', () => {
+    expect(answerDirection('ar', 'whatever')).toBe('rtl')
+    expect(answerDirection('fr', 'Au T3 2026, Casablanca a vendu 4 812 300 MAD.')).toBe('ltr')
+    // Read again after a reload, with no language kept: the text decides.
+    expect(answerDirection(undefined, 'باعت الدار البيضاء 4.812.300 درهم. المصدر: المبيعات · 1 صف.')).toBe('rtl')
+    expect(answerDirection(undefined, 'In Q3, Rabat sold 1,200 MAD.')).toBe('ltr')
   })
 })
