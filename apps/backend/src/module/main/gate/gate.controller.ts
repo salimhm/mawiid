@@ -7,7 +7,7 @@ import { service_gate, type gate_state } from '@module/main/gate/gate.service'
 
 export const gate_middleware_context = new Elysia({ name: 'gate_middleware_context' })
   .decorate('database', null as unknown as ReturnType<typeof create_database_client>)
-  .decorate('warehouse', null as unknown as warehouse_client)
+  .decorate('warehouse', null as warehouse_client | null)
   .decorate('gate', null as unknown as gate_state)
 
 export const controller_gate = new Elysia({ prefix: '/gate' })
@@ -15,12 +15,21 @@ export const controller_gate = new Elysia({ prefix: '/gate' })
   .onBeforeHandle(({ headers, gate }) => {
     if (!service_gate.authorized(headers.authorization, gate)) throw lib_error.unauthorized
   })
+  .get(
+    '/status',
+    (context) => {
+      const { warehouse } = context
+
+      return { data: service_gate.status(warehouse) }
+    },
+    dto_gate.status,
+  )
   .post(
     '/propose',
     async (context) => {
-      const { body, database, gate } = context
+      const { body, database, warehouse, gate } = context
 
-      return { data: await service_gate.propose(body, database, gate) }
+      return { data: await service_gate.propose(body, database, warehouse, gate) }
     },
     dto_gate.propose,
   )

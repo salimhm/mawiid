@@ -17,7 +17,7 @@ Azimuth answers questions about company figures during a meeting ("combien on a 
 
 - Frontend: the "Azimuth, …" wake words in the voice path that call `POST /azimuth/ask`, the answer card, and the listener on `mawiid.azimuth.v1`.
 - `pack_block` (a compliance pack blocking a view) and Adel reading Azimuth answers: later, as planned. The refusal value exists in the contract but is never sent yet.
-- The planner and speaker prompts are drafts (`draft-2026-12-11`) until Sagin approves them.
+- The planner and speaker prompts are drafts (planner `draft-2026-12-18`, speaker `draft-2026-12-11`) until Sagin approves them.
 - No admin endpoints for views and grants: use `bun run azimuth:seed` (see `src/module/main/azimuth/implementation.md`).
 
 ## Endpoints
@@ -142,10 +142,12 @@ A refusal is a normal answer (`refusal` is set, `answer` holds the fixed sentenc
 
 | `refusal`    | When                                                                                   | `answer`                                                                                     |
 | ------------ | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `gate_unconfigured` | The gate has no warehouse (the pilot setting). Comes first, for every question  | Azimuth n'est pas encore connecté aux données de l'entreprise. Je n'estime pas de chiffres à partir de la réunion. |
 | `no_view`    | No approved view you can read covers the question                                      | Aucune vue approuvée ne répond à cette question. Je n'estime pas de chiffres à partir de la réunion. |
 | `no_grant`   | The question matches an approved view, but you have no grant on it                     | Vous n'avez pas accès à « Masse salariale par département ». Demandez à votre administrateur. |
-| `cap`        | More than 200 rows without a ranking                                                   | Le résultat dépasse 200 lignes. Précisez la question, par exemple par city ou quarter.        |
-| `not_sure`   | The plan is invalid, the model or the warehouse failed or timed out, the question is unclear | Je ne suis pas sûr : la source de données n'a pas répondu à temps.                      |
+| `cap`        | More than 50 rows without a ranking                                                    | Le résultat dépasse 50 lignes. Précisez la question, par exemple par city ou quarter.         |
+| `cap`        | The warehouse took more than 3 s (outcome `cap_timeout`)                               | Cette requête prend trop de temps. Précisez la question, par exemple par city ou quarter.     |
+| `not_sure`   | The plan is invalid, the model or the warehouse failed, the question is unclear         | Je ne suis pas sûr : la source de données a renvoyé une erreur.                              |
 | `pack_block` | Not used yet                                                                           |                                                                                              |
 
 No answer is ever estimated: every figure in an answer comes from the gate's rows, written by code.

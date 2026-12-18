@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import type { RedisClient } from 'bun'
-import { azimuth_test_marker, create_azimuth_fixture, create_fake_model, fake_model_role } from '@db/test-azimuth.db'
+import { azimuth_test_marker, azimuth_test_token, create_azimuth_fixture, create_fake_model, fake_model_role } from '@db/test-azimuth.db'
 import { create_test_redis } from '@db/test-vault.db'
 import * as livekit from '@lib/livekit.lib'
 import { lib_room_stream_active_key } from '@lib/room-stream.lib'
@@ -8,6 +8,9 @@ import { room_topic } from '@contracts/room'
 import { ai_audit_verify } from '@ai/audit.ai'
 import { ai_stream } from '@ai/stream.ai'
 import { service_room_route } from '@module/main/participants/room-route.service'
+import { create_gate_app } from '@module/main/gate/gate.app'
+import { create_gate_state } from '@module/main/gate/gate.service'
+import type { warehouse_client } from '@storage/warehouse.storage'
 import { ai_workflow } from '@agents/workflow'
 import { azimuth_run, create_azimuth_loop } from '@agents/azimuth/azimuth-loop.ai'
 import { azimuth_catalog_forget } from '@agents/azimuth/catalog/catalog.ai'
@@ -149,6 +152,31 @@ describe('Azimuth through ai_workflow', () => {
 })
 
 describe('Azimuth refusals', () => {
+  test('with no warehouse configured, every question gets gate_unconfigured first, with no number and no model call', async () => {
+    const app = create_gate_app({ database: fixture.database, warehouse: null, gate: fixture.gate })
+    const unconfigured = { ...fixture.gate_client, fetch: (request: Request) => app.handle(request) }
+    const { outcome, saved } = await answer('Azimuth, combien on a vendu à Casablanca au T3 ?', { gate: unconfigured })
+    expect(outcome.reply).toMatchObject({ refusal: 'gate_unconfigured', status: 'answered', outcome: 'gate_unconfigured', view_id: null, query_id: null, row_count: 0 })
+    expect(outcome.reply.answer).toBe("Azimuth n'est pas encore connecté aux données de l'entreprise. Je n'estime pas de chiffres à partir de la réunion.")
+    expect(outcome.reply.answer).not.toMatch(/\d/)
+    expect(saved.azimuth_query_refusal).toBe('gate_unconfigured')
+    const nothing = await answer('how many clients do we have?', { user_id: fixture.users.outsider, language: 'en', gate: unconfigured })
+    expect(nothing.outcome.reply.refusal).toBe('gate_unconfigured')
+    expect(fake.requests).toHaveLength(0)
+  })
+
+  test('a gate timeout is a cap refusal with no figure', async () => {
+    const error = spyOn(console, 'error').mockImplementation(() => undefined)
+    const hanging: warehouse_client = { kind: 'postgres', query: () => new Promise(() => undefined), close: async () => undefined }
+    const gate = create_gate_state({ tenant_id: process.env.MAWIID_TENANT_ID!, token: azimuth_test_token, timeout_ms: 30 })
+    const app = create_gate_app({ database: fixture.database, warehouse: hanging, gate })
+    const slow = { ...fixture.gate_client, fetch: (request: Request) => app.handle(request) }
+    const { outcome } = await answer('combien on a vendu à Casablanca au T3 ?', { gate: slow })
+    error.mockRestore()
+    expect(outcome.reply).toMatchObject({ refusal: 'cap', outcome: 'cap_timeout', status: 'answered', row_count: 0 })
+    expect(outcome.reply.answer).toBe('Cette requête prend trop de temps. Précisez la question, par exemple par city ou quarter.')
+  })
+
   test('nothing granted, or a view the asker cannot read: a refusal with no model call', async () => {
     const outsider = await answer('combien de ventes au T3 ?', { user_id: fixture.users.outsider })
     expect(outsider.outcome.reply).toMatchObject({ refusal: 'no_grant', view_id: 'sales_by_city_quarter', grant_id: null, query_id: null })

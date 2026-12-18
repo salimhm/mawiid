@@ -37,9 +37,9 @@ export function ai_router(text: string, catalog_term: readonly string[] = []): t
   const normalized = ai_router_normalize(text);
   const named = ai_router_name.find((entry) => entry.pattern.test(normalized));
   if (named) return { agent: named.agent, reason: 'name' };
+  if (ai_router_data_question(text) && ai_router_term_match(text, catalog_term)) return { agent: 'azimuth', reason: 'catalog' };
   if (ai_router_meeting_scope.some((pattern) => pattern.test(normalized))) {
     return { agent: 'anis', reason: 'meeting_scope' };
   }
-  if (ai_router_data_question(text) && ai_router_term_match(text, catalog_term)) return { agent: 'azimuth', reason: 'catalog' };
   return { agent: 'anis', reason: 'default' };
 }

@@ -42,7 +42,7 @@ export type type_ai_agent_input = {
 
 export type type_ai_agent_context = Map<string | symbol, unknown>;
 
-export const enum_azimuth_refusal = ['no_view', 'no_grant', 'cap', 'pack_block', 'not_sure'] as const satisfies readonly type_azimuth_refusal[];
+export const enum_azimuth_refusal = ['no_view', 'no_grant', 'cap', 'pack_block', 'not_sure', 'gate_unconfigured'] as const satisfies readonly type_azimuth_refusal[];
 export const enum_azimuth_status = ['answered', 'failed'] as const;
 
 export const schema_azimuth_answer = z.object({
@@ -262,7 +262,7 @@ export const schema_adel_flag = z.object({
 export type type_adel_flag = z.infer<typeof schema_adel_flag>
 
 export const enum_azimuth_column_type = ['text', 'number', 'money', 'date', 'quarter'] as const
-export const enum_azimuth_filter_op = ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'in', 'between'] as const
+export const enum_azimuth_filter_op = ['eq', 'in', 'gte', 'lte'] as const
 export const enum_azimuth_language = ['en', 'fr', 'ar'] as const
 export const enum_azimuth_planner_refusal = ['no_view', 'not_sure'] as const
 export const enum_azimuth_view_status = ['draft', 'approved'] as const
@@ -272,7 +272,8 @@ export type type_azimuth_column_type = (typeof enum_azimuth_column_type)[number]
 export type type_azimuth_filter_op = (typeof enum_azimuth_filter_op)[number]
 export type type_azimuth_language = (typeof enum_azimuth_language)[number]
 
-export const azimuth_row_cap = 200
+export const azimuth_row_cap = 50
+export const azimuth_gate_timeout_ms = 3_000
 export const azimuth_filter_values_max = 20
 export const azimuth_speaker_rows_max = 50
 export const azimuth_speaker_text_max = 400
@@ -280,7 +281,7 @@ export const azimuth_answer_max = 1200
 
 const azimuth_ops_all = enum_azimuth_filter_op
 export const azimuth_filter_ops: Record<type_azimuth_column_type, readonly [type_azimuth_filter_op, ...type_azimuth_filter_op[]]> = {
-  text: ['eq', 'ne', 'in'],
+  text: ['eq', 'in'],
   number: azimuth_ops_all,
   money: azimuth_ops_all,
   date: azimuth_ops_all,

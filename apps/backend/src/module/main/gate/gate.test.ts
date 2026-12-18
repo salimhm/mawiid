@@ -5,6 +5,7 @@ import { ai_audit_verify } from '@ai/audit.ai'
 import { service_room_route } from '@module/main/participants/room-route.service'
 import { service_azimuth_catalog } from '@module/main/azimuth/azimuth-catalog.service'
 import { service_gate_compile } from '@module/main/gate/gate-compile.service'
+import { create_gate_app } from '@module/main/gate/gate.app'
 import { create_gate_state, service_gate } from '@module/main/gate/gate.service'
 import type { warehouse_client } from '@storage/warehouse.storage'
 
@@ -35,9 +36,9 @@ const plan = (change: Record<string, unknown> = {}) => ({
 })
 
 const caller = () => ({ tenant_id: process.env.MAWIID_TENANT_ID!, room_uid: fixture.room_uid, user_id: fixture.users.asker })
-const propose = (body: Record<string, unknown> = {}, gate = fixture.gate) =>
-  service_gate.propose({ ...caller(), plan: plan(), ...body } as Parameters<typeof service_gate.propose>[0], fixture.database, gate)
-const execute = (query_id: string, body: Record<string, unknown> = {}, gate = fixture.gate, warehouse = fixture.warehouse) =>
+const propose = (body: Record<string, unknown> = {}, gate = fixture.gate, warehouse: warehouse_client | null = fixture.warehouse) =>
+  service_gate.propose({ ...caller(), plan: plan(), ...body } as Parameters<typeof service_gate.propose>[0], fixture.database, warehouse, gate)
+const execute = (query_id: string, body: Record<string, unknown> = {}, gate = fixture.gate, warehouse: warehouse_client | null = fixture.warehouse) =>
   service_gate.execute({ ...caller(), query_id, ...body } as Parameters<typeof service_gate.execute>[0], fixture.database, warehouse, gate)
 
 describe('gate compiler', () => {
@@ -49,7 +50,8 @@ describe('gate compiler', () => {
         columns: ['city', 'total_sales_mad'],
         filters: [
           { column: 'city', op: 'in', value: ['Casablanca', 'Rabat'] },
-          { column: 'quarter', op: 'between', value: ['2026-Q1', '2026-Q3'] },
+          { column: 'quarter', op: 'gte', value: ['2026-Q1'] },
+          { column: 'quarter', op: 'lte', value: ['2026-Q3'] },
           { column: 'total_sales_mad', op: 'gte', value: [1000000] },
         ],
         order_by: { column: 'total_sales_mad', direction: 'desc' },
@@ -60,7 +62,7 @@ describe('gate compiler', () => {
       4,
     )
     expect(compiled.text).toBe(
-      'SELECT "city", "total_sales_mad" FROM "main"."v_sales_by_city_quarter" WHERE "city" IN ($1, $2) AND "quarter" BETWEEN $3 AND $4 AND "total_sales_mad" >= $5 ORDER BY "total_sales_mad" DESC LIMIT 4',
+      'SELECT "city", "total_sales_mad" FROM "main"."v_sales_by_city_quarter" WHERE "city" IN ($1, $2) AND "quarter" >= $3 AND "quarter" <= $4 AND "total_sales_mad" >= $5 ORDER BY "total_sales_mad" DESC LIMIT 4',
     )
     expect(compiled.params).toEqual(['Casablanca', 'Rabat', '2026-Q1', '2026-Q3', 1000000])
   })
@@ -96,8 +98,25 @@ describe('gate propose', () => {
     expect(await propose({ plan: plan({ filters: [{ column: 'city', op: 'eq', value: "Casablanca'; DROP TABLE x;--" }] }) })).toMatchObject({ refusal: 'not_sure' })
     expect(await propose({ plan: plan({ order_by: { column: 'top_client', direction: 'asc' } }) })).toMatchObject({ refusal: 'not_sure' })
     expect(await propose({ plan: plan({ columns: ['city', 'salary'] }) })).toMatchObject({ refusal: 'not_sure' })
-    expect(await propose({ plan: plan({ filters: [{ column: 'quarter', op: 'between', value: ['2026-Q1'] }] }) })).toMatchObject({ refusal: 'not_sure' })
-    expect(await propose({ plan: plan({ limit: 1000 }) })).toMatchObject({ refusal: 'cap', reason: '200' })
+    expect(await propose({ plan: plan({ filters: [{ column: 'quarter', op: 'gte', value: ['2026-Q1', '2026-Q3'] }] }) })).toMatchObject({ refusal: 'not_sure' })
+    expect(await propose({ plan: plan({ limit: 51 }) })).toMatchObject({ refusal: 'cap', reason: '50' })
+  })
+
+  test('only eq, in, gte and lte reach the warehouse', async () => {
+    for (const filter of [
+      { column: 'city', op: 'ne', value: 'Casablanca' },
+      { column: 'quarter', op: 'gt', value: '2026-Q1' },
+      { column: 'quarter', op: 'lt', value: '2026-Q3' },
+      { column: 'quarter', op: 'between', value: ['2026-Q1', '2026-Q3'] },
+    ])
+      expect(await propose({ plan: plan({ filters: [filter] }) })).toMatchObject({ accepted: false, refusal: 'not_sure', reason: 'plan_invalid' })
+  })
+
+  test('the cap is 50 rows and the timeout 3 s by default, and settings can only lower them', () => {
+    const base = { tenant_id: process.env.MAWIID_TENANT_ID!, token: azimuth_test_token }
+    expect(create_gate_state(base).config).toMatchObject({ row_cap: 50, timeout_ms: 3_000 })
+    expect(create_gate_state({ ...base, row_cap: 500, timeout_ms: 60_000 }).config).toMatchObject({ row_cap: 50, timeout_ms: 3_000 })
+    expect(create_gate_state({ ...base, row_cap: 10, timeout_ms: 1_000 }).config).toMatchObject({ row_cap: 10, timeout_ms: 1_000 })
   })
 
   test('the gate reads the grants itself: another organization or another department gets no_grant', async () => {
@@ -165,12 +184,12 @@ describe('gate execute', () => {
     })
   })
 
-  test('a source that does not answer in time gives not_sure timeout; an error gives source_error', async () => {
+  test('a source that does not answer in time is a cap refusal (timeout); an error gives not_sure source_error', async () => {
     const gate = create_gate_state({ tenant_id: process.env.MAWIID_TENANT_ID!, token: azimuth_test_token, timeout_ms: 30 })
     const hanging: warehouse_client = { kind: 'postgres', query: () => new Promise(() => undefined), close: async () => undefined }
     const failing: warehouse_client = { kind: 'postgres', query: async () => Promise.reject(Object.assign(new Error('relation does not exist'), { name: 'PostgresError' })), close: async () => undefined }
     const error = spyOn(console, 'error').mockImplementation(() => undefined)
-    expect(await execute((await propose({}, gate)).query_id!, {}, gate, hanging)).toMatchObject({ executed: false, refusal: 'not_sure', reason: 'timeout' })
+    expect(await execute((await propose({}, gate)).query_id!, {}, gate, hanging)).toMatchObject({ executed: false, refusal: 'cap', reason: 'timeout', rows: [] })
     expect(await execute((await propose({}, gate)).query_id!, {}, gate, failing)).toMatchObject({ executed: false, refusal: 'not_sure', reason: 'source_error' })
     expect(JSON.stringify(error.mock.calls)).not.toContain('relation does not exist')
     error.mockRestore()
@@ -178,6 +197,25 @@ describe('gate execute', () => {
 
   test('the warehouse connection refuses writes', async () => {
     await expect(fixture.warehouse.query("INSERT INTO v_sales_by_city_quarter VALUES ('X', '2026-Q1', 1, 1, 'x')", [], 1000)).rejects.toThrow()
+  })
+})
+
+describe('gate without a warehouse', () => {
+  test('says it is not configured, and refuses every plan with gate_unconfigured', async () => {
+    expect(service_gate.status(null)).toEqual({ configured: false })
+    expect(service_gate.status(fixture.warehouse)).toEqual({ configured: true })
+    expect(await propose({}, fixture.gate, null)).toMatchObject({ accepted: false, query_id: null, refusal: 'gate_unconfigured', reason: null })
+    const accepted = await propose()
+    expect(await execute(accepted.query_id!, {}, fixture.gate, null)).toMatchObject({ executed: false, refusal: 'gate_unconfigured', rows: [], row_count: 0 })
+  })
+
+  test('GET /gate/status needs the agents token', async () => {
+    const app = create_gate_app({ database: fixture.database, warehouse: null, gate: fixture.gate })
+    const call = (authorization?: string) => app.handle(new Request('http://gate.test/gate/status', { headers: authorization ? { authorization } : {} }))
+    expect((await call()).status).toBe(401)
+    const answered = await call(`Bearer ${azimuth_test_token}`)
+    expect(answered.status).toBe(200)
+    expect(await answered.json()).toEqual({ data: { configured: false } })
   })
 })
 

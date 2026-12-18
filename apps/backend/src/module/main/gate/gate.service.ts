@@ -4,7 +4,7 @@ import type { create_database_client } from '@db/client.db'
 import { lib_error } from '@lib/error.lib'
 import { ai_audit_append } from '@ai/audit.ai'
 import { ai_error_name } from '@ai/log.ai'
-import { schema_azimuth_plan, azimuth_filter_ops, azimuth_row_cap, type type_azimuth_column, type type_azimuth_plan } from '@agents/constant/types'
+import { schema_azimuth_plan, azimuth_filter_ops, azimuth_gate_timeout_ms, azimuth_row_cap, type type_azimuth_column, type type_azimuth_plan } from '@agents/constant/types'
 import { service_azimuth_catalog, type azimuth_catalog_view } from '@module/main/azimuth/azimuth-catalog.service'
 import { service_room_route } from '@module/main/participants/room-route.service'
 import { service_vault_migration } from '@module/main/vault/vault-migration.service'
@@ -53,7 +53,7 @@ export function create_gate_state(config: Partial<gate_config> & Pick<gate_confi
     tenant_id: config.tenant_id,
     token: config.token,
     row_cap: Math.max(1, Math.min(config.row_cap ?? azimuth_row_cap, azimuth_row_cap)),
-    timeout_ms: config.timeout_ms ?? 10_000,
+    timeout_ms: Math.max(1, Math.min(config.timeout_ms ?? azimuth_gate_timeout_ms, azimuth_gate_timeout_ms)),
     query_ttl_ms: config.query_ttl_ms ?? 60_000,
   }
   return { config: full, pending: new Map(), key: randomBytes(32), token_hash: gate_hash(full.token) }
@@ -91,7 +91,7 @@ export function gate_plan_check(plan: type_azimuth_plan, view: azimuth_catalog_v
     const column = columns.get(filter.column)
     if (!column || !column.filterable || column.masked) return { ok: false, detail: 'filter_column' }
     if (!azimuth_filter_ops[column.type].includes(filter.op)) return { ok: false, detail: 'filter_op' }
-    const arity = filter.op === 'in' ? filter.value.length >= 1 : filter.op === 'between' ? filter.value.length === 2 : filter.value.length === 1
+    const arity = filter.op === 'in' ? filter.value.length >= 1 : filter.value.length === 1
     if (!arity) return { ok: false, detail: 'filter_arity' }
     const value = filter.value.map((raw) => gate_value(column, raw))
     if (value.some((entry) => entry === null)) return { ok: false, detail: 'filter_value' }
@@ -160,9 +160,14 @@ export const service_gate = {
     return Boolean(token) && timingSafeEqual(gate_hash(token!), state.token_hash)
   },
 
+  status(warehouse: warehouse_client | null) {
+    return { configured: warehouse !== null }
+  },
+
   async propose(
     body: Static<typeof dto_gate.propose.body>,
     database: database_client,
+    warehouse: warehouse_client | null,
     state: gate_state,
     now = Date.now(),
   ): Promise<type_gate_proposal> {
@@ -174,6 +179,7 @@ export const service_gate = {
       await gate_audit(database, body, 'gate.query.refused', { refusal: 'tenant' }).catch(() => undefined)
       throw lib_error.forbidden
     }
+    if (!warehouse) return await refuse('gate_unconfigured', null)
     const parsed = schema_azimuth_plan.safeParse(body.plan)
     const named = typeof (body.plan as { view_id?: unknown })?.view_id === 'string' ? String((body.plan as { view_id: string }).view_id).slice(0, 80) : null
     if (!parsed.success) return await refuse('not_sure', named, 'plan_invalid')
@@ -198,7 +204,7 @@ export const service_gate = {
   async execute(
     body: Static<typeof dto_gate.execute.body>,
     database: database_client,
-    warehouse: warehouse_client,
+    warehouse: warehouse_client | null,
     state: gate_state,
     now = Date.now(),
   ): Promise<type_gate_result> {
@@ -209,6 +215,10 @@ export const service_gate = {
     }
     const pending = state.pending.get(body.query_id)
     state.pending.delete(body.query_id)
+    if (!warehouse) {
+      await gate_audit(database, body, 'gate.query.refused', { query_id: body.query_id, refusal: 'gate_unconfigured' })
+      return { executed: false, query_id: body.query_id, view_id: pending?.view.view_id ?? null, grant_id: null, ...empty, refusal: 'gate_unconfigured', reason: null }
+    }
     if (pending && (pending.room_uid !== body.room_uid || pending.user_id !== body.user_id || pending.tenant_id !== body.tenant_id)) {
       await gate_audit(database, body, 'gate.query.refused', { query_id: body.query_id, refusal: 'caller' })
       throw lib_error.forbidden
@@ -224,11 +234,13 @@ export const service_gate = {
     try {
       raw = await gate_run(warehouse, pending.compiled, state.config.timeout_ms)
     } catch (error) {
-      const reason = gate_is_timeout(error) ? 'timeout' : 'source_error'
+      const timed_out = gate_is_timeout(error)
+      const reason = timed_out ? 'timeout' : 'source_error'
+      const refusal = timed_out ? 'cap' : 'not_sure'
       const duration_ms = Date.now() - started
       console.error('Gate query failed', body.query_id, reason, error === gate_timeout ? 'TimeoutError' : ai_error_name(error))
-      await gate_audit(database, body, 'gate.query.refused', { query_id: body.query_id, view_id: view.view_id, refusal: 'not_sure', reason, duration_ms })
-      return { executed: false, query_id: body.query_id, view_id: view.view_id, grant_id, ...empty, duration_ms, refusal: 'not_sure', reason }
+      await gate_audit(database, body, 'gate.query.refused', { query_id: body.query_id, view_id: view.view_id, refusal, reason, duration_ms })
+      return { executed: false, query_id: body.query_id, view_id: view.view_id, grant_id, ...empty, duration_ms, refusal, reason }
     }
     const duration_ms = Date.now() - started
 

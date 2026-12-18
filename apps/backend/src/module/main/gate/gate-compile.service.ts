@@ -15,12 +15,9 @@ export type gate_compiled = { text: string; params: warehouse_value[]; fetch: nu
 
 const gate_identifier = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/
 
-const gate_operator: Record<Exclude<type_azimuth_filter_op, 'in' | 'between'>, string> = {
+const gate_operator: Record<Exclude<type_azimuth_filter_op, 'in'>, string> = {
   eq: '=',
-  ne: '<>',
-  gt: '>',
   gte: '>=',
-  lt: '<',
   lte: '<=',
 }
 
@@ -53,7 +50,6 @@ export const service_gate_compile = {
     const where = plan.filters.map((filter) => {
       const column = source(filter.column)
       if (filter.op === 'in') return `${column} IN (${filter.value.map(bind).join(', ')})`
-      if (filter.op === 'between') return `${column} BETWEEN ${bind(filter.value[0]!)} AND ${bind(filter.value[1]!)}`
       return `${column} ${gate_operator[filter.op]} ${bind(filter.value[0]!)}`
     })
     const order = plan.order_by ? ` ORDER BY ${source(plan.order_by.column)} ${plan.order_by.direction === 'desc' ? 'DESC' : 'ASC'}` : ''

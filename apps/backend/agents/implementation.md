@@ -3,10 +3,10 @@
 ## Implemented
 
 - `registery/index.ts`: Qwen3 on the DGX (vLLM, OpenAI-compatible), the only model provider. Reads `LOCAL_LLM_BASE_URL`, `LOCAL_LLM_MODEL` and `LOCAL_LLM_BASE_API_KEY`. `ai_model()` builds the provider on first use (and again if the address or key changes), so tests and the HTTP backend can load it without the model configured; `ai_model_id()` gives the model name for `ai_usage`.
-- `workflow/router.ts`: picks the agent with no model call, in the contract's order:
+- `workflow/router.ts`: picks the agent with no model call, in the book's order (§7.4):
   1. a name addressed (Anis or Azimuth) → that agent;
-  2. agenda, goals, briefing or "did we cover" (English, French, Arabic, Darija) → Anis;
-  3. a data question (how much, combien, montant, شحال, قداش, كم, a quarter or a year…) with a term of an approved catalog view → Azimuth;
+  2. a data question (how much, combien, montant, شحال, قداش, كم, a quarter or a year…) with a term of an approved catalog view → Azimuth;
+  3. agenda, goals, briefing or "did we cover" (English, French, Arabic, Darija) → Anis;
   4. else Anis.
 - `workflow/index.ts`: VoltAgent workflow `ai_workflow`, for questions: `route`, then `agent` (Anis or Azimuth). Input `{ tenant_id, meeting_id, user_id, text, addressed, request_uid }`: `addressed` skips the router (the Azimuth loop sends `azimuth`), `request_uid` is the question's uid; the `route` step refuses another tenant. It returns `{ agent, reason, text, model, latency_ms, azimuth }`, where `azimuth` is Azimuth's full answer (or `null`).
 - `workflow/watch.ts`: VoltAgent workflow `ai_watch_workflow`, for Adel only. It takes one finished transcript span `{ tenant_id, meeting_id, span_id, text }`. Adel never answers questions and is never routed.
@@ -53,24 +53,25 @@ From `apps/backend`, with `LOCAL_LLM_BASE_URL` (with `http://`), `LOCAL_LLM_MODE
 
 ## Azimuth (Omar, Salim)
 
-Questions on company figures, answered only from approved views, through the Purpose Gate, with the asker's own grants. The model never writes SQL and never writes a figure: code fills every number from the gate's rows. An answer always names its source, and a refusal is said plainly (`no_view`, `no_grant`, `cap`, `not_sure`).
+Questions on company figures, answered only from approved views, through the Purpose Gate, with the asker's own grants. The model never writes SQL and never writes a figure: code fills every number from the gate's rows. An answer always names its source, and a refusal is said plainly (`gate_unconfigured`, `no_view`, `no_grant`, `cap`, `not_sure`).
 
 - `azimuth/index.ts`: `agent_azimuth`, the entry the workflow calls. It needs the runtime the loop puts in the workflow context (vault, room, saved question, gate client); without it, or for another question, it answers `not_sure` with no model call.
 - `azimuth/azimuth.run.ai.ts`: one question, one deadline (10 s from the question, `AI_AZIMUTH_TIMEOUT_MS`):
+  0. the gate's status (`GET /gate/status`): with no warehouse configured, the answer is `gate_unconfigured` (status `answered`, no number, no model call). This is the pilot setting (book §7.3);
   1. the asker's catalog through the Tool Broker (`catalog_list_views`, then `catalog_describe_view` for up to 12 views, audited);
   2. term match on all approved views: if the question only matches views the asker cannot read, `no_grant`; no granted view at all, `no_view`. No model call for either;
   3. the Planner (profile `azimuth_planner`, Qwen3, temperature 0) writes one plan in a schema built for each call: `view_id`, columns, filter columns and text values are enums of the asker's views, so vLLM cannot name anything else. It can refuse (`no_view`, `not_sure` with what is missing);
-  4. the gate checks the plan (`/gate/propose`) and runs it (`/gate/execute`); its refusals become the answer;
+  4. the gate checks the plan (`/gate/propose`) and runs it (`/gate/execute`), with filters `eq`, `in`, `gte`, `lte` only, at most 50 rows and 3 s; its refusals become the answer (a gate timeout is `cap`, outcome `cap_timeout`);
   5. no rows: a fixed sentence with the conditions, never "zero sales";
   6. the Speaker (profile `azimuth_speaker`, temperature 0.2) writes one sentence with placeholders such as `{r0.total_sales_mad}`. The figure check refuses any number that is not a placeholder (numbers from the question are allowed), then code fills the placeholders in the asker's format (`4 812 300 MAD`, `4,812,300 MAD`). If the Speaker fails or is refused, a plain template gives the same figures;
   7. the source line (`Source : Ventes par ville et trimestre · 1 ligne.`), then the answer is saved once with its `ai_usage` rows and the audit row (ids only).
   For an Arabic question spoken in the meeting, the phrase's saved French (or English) translation is added for the term match and the Planner.
-- `azimuth/planner/`, `azimuth/speaker/`: prompts (drafts `draft-2026-12-11`, for Sagin to approve) and agents. `azimuth/answer/`: language, the fixed sentences in en, fr and ar, number formats, the figure check and the template. `azimuth/catalog/`: catalog read and the router's terms (cached 60 s). `azimuth/gate/`: the gate client.
+- `azimuth/planner/`, `azimuth/speaker/`: prompts (drafts: planner `draft-2026-12-18`, speaker `draft-2026-12-11`, for Sagin to approve) and agents. `azimuth/answer/`: language, the fixed sentences in en, fr and ar, number formats, the figure check and the template. `azimuth/catalog/`: catalog read and the router's terms (cached 60 s). `azimuth/gate/`: the gate client.
 - `azimuth/azimuth-loop.ai.ts`: consumer group `azimuth` on each room stream, in the agents service (`src/agents.ts`), 3 questions at a time. Each answer goes on `mawiid.azimuth.v1` to the asker only. The loop starts only with `LOCAL_LLM_*`, `MAWIID_GATE_URL` and `GATE_SERVICE_TOKEN` set (log `azimuth on: gate <url>`), and keeps `agents:azimuth:alive` fresh so `POST /azimuth/ask` answers 503 when it is off. The agents service refuses to start if it sees `AZIMUTH_WAREHOUSE_URL`.
 - `tools/azimuth_tool/`: `catalog_list_views` and `catalog_describe_view` (columns without their warehouse `source`). The user always comes from the call context, never from the model.
 - `anis/clerk/clerk.ai.ts`: a question to Azimuth is not meeting content for Anis's goal coverage (`clerk_agent_question`).
 - HTTP and data: `POST /azimuth/ask` and `GET /azimuth/ask` (`src/module/tenant/azimuth/`), the gate (`src/module/main/gate/`, its own process `src/gate.ts`), the catalog (`src/module/main/azimuth/`). Each has its `implementation.md`. Tables `azimuth_view`, `azimuth_grant` (main) and `azimuth_query` (vault). Contract: `room_topic.azimuth`, `type_azimuth_answer`, `type_room_event_azimuth_answer` in `packages/contracts/src/room.ts`. Metrics: `mawiid_agents_azimuth_answers_total{outcome}`, `mawiid_agents_azimuth_seconds`.
-- Tests (`bun test agents/azimuth agents/tools/azimuth_tool src/module/main/gate src/module/tenant/azimuth`): the run through `ai_workflow` against a fake Qwen3 server (answer shape, enums, the figure check, masked values nowhere, zero rows, refusals, model or gate down, the deadline, Darija with its translation, delivery to the asker only, no double answer), the gate, the tools and the endpoint.
+- Tests (`bun test agents/azimuth agents/tools/azimuth_tool src/module/main/gate src/module/tenant/azimuth`): the run through `ai_workflow` against a fake Qwen3 server (answer shape, enums, the figure check, masked values nowhere, zero rows, refusals, `gate_unconfigured`, a gate timeout as `cap`, model or gate down, the deadline, Darija with its translation, delivery to the asker only, no double answer), the gate, the tools and the endpoint.
 
 Not done: the frontend (the "Azimuth, …" wake words, the answer card, the listener), `pack_block` and Adel on Azimuth answers (later), Sagin's approval of the prompts and of the demo view.
 
