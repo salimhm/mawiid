@@ -10,7 +10,7 @@ export const dto_schema_azimuth_answer = t.Object({
   masked_columns: t.Array(t.String()),
   span: t.Literal('none'),
   refusal: t.Nullable(
-    t.Union([t.Literal('no_view'), t.Literal('no_grant'), t.Literal('cap'), t.Literal('pack_block'), t.Literal('not_sure')], {
+    t.Union([t.Literal('no_view'), t.Literal('no_grant'), t.Literal('cap'), t.Literal('pack_block'), t.Literal('not_sure'), t.Literal('gate_unconfigured')], {
       description: 'Null for an answer. A refusal is an answer too: it is shown plainly, not as an error.',
     }),
   ),

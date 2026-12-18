@@ -22,7 +22,7 @@ import { ai_router_term_match } from '@agents/workflow/router'
 import { azimuth_catalog_approved, azimuth_catalog_read, azimuth_view_title } from '@agents/azimuth/catalog/catalog.ai'
 import { agent_azimuth_planner } from '@agents/azimuth/planner/azimuth-planner.agent'
 import { agent_azimuth_speaker } from '@agents/azimuth/speaker/azimuth-speaker.agent'
-import { azimuth_query_execute_gated, azimuth_query_propose, type azimuth_gate } from '@agents/azimuth/gate/gate-client.ai'
+import { azimuth_gate_status, azimuth_query_execute_gated, azimuth_query_propose, type azimuth_gate } from '@agents/azimuth/gate/gate-client.ai'
 import {
   azimuth_compose,
   azimuth_figure_check,
@@ -109,6 +109,17 @@ export async function azimuth_answer(input: type_ai_agent_input, runtime: azimut
     refuse('not_sure', azimuth_refusal_text('not_sure', language, { reason: azimuth_not_sure_reason(code, language) }), outcome, ids)
 
   if (input.user_id !== query.user_id || input.tenant_id !== query.tenant_id) return await not_sure('model_error', 'error')
+  if (!runtime.gate) return await not_sure('model_error', 'gate_off')
+  const gate = runtime.gate
+  const gate_signal = () => AbortSignal.timeout(Math.max(azimuth_gate_min_ms, left()))
+  let status: Awaited<ReturnType<typeof azimuth_gate_status>>
+  try {
+    status = await azimuth_gate_status(gate, gate_signal())
+  } catch (error) {
+    console.error('Azimuth gate failed', room.room_uid, query.azimuth_query_uid, 'status', ai_error_name(error))
+    return await not_sure(ai_failure_reason(error) === 'timeout' ? 'timeout' : 'source_error', 'gate_error')
+  }
+  if (!status.configured) return await refuse('gate_unconfigured', azimuth_refusal_text('gate_unconfigured', language), 'gate_unconfigured')
 
   const question = query.azimuth_query_question
   const phrase = query.transcript_segment_id ? await service_azimuth_query.find_phrase(vault, room.room_id, query.transcript_segment_id) : null
@@ -169,23 +180,23 @@ export async function azimuth_answer(input: type_ai_agent_input, runtime: azimut
   view_title = azimuth_view_title(view.title, language)
 
   const gate_refusal = (refusal: type_azimuth_refusal | null, reason: string | null, ids: azimuth_ids) => {
+    if (refusal === 'gate_unconfigured') return refuse('gate_unconfigured', azimuth_refusal_text('gate_unconfigured', language), 'gate_unconfigured', ids)
     if (refusal === 'no_view') return refuse('no_view', azimuth_refusal_text('no_view', language), 'no_view', ids)
     if (refusal === 'no_grant') return refuse('no_grant', azimuth_refusal_text('no_grant', language, { view_title }), 'no_grant', ids)
     if (refusal === 'cap') {
       const hint = view.columns.filter((column) => column.filterable && !column.masked).map((column) => column.name)
-      return refuse('cap', azimuth_refusal_text('cap', language, { cap: Number(reason) || azimuth_row_cap, hint }), 'cap', ids)
+      const timeout = reason === 'timeout'
+      return refuse('cap', azimuth_refusal_text('cap', language, { cap: Number(reason) || azimuth_row_cap, timeout, hint }), timeout ? 'cap_timeout' : 'cap', ids)
     }
     if (refusal === 'pack_block') return refuse('pack_block', azimuth_refusal_text('pack_block', language, { clause_id: reason ?? '' }), 'pack_block', ids)
     const code = azimuth_gate_not_sure(reason)
     return not_sure(code, code, ids)
   }
 
-  if (!runtime.gate) return await not_sure('model_error', 'gate_off', { view_id: view.view_id })
   const caller = { tenant_id: query.tenant_id, room_uid: room.room_uid, user_id: query.user_id }
-  const gate_signal = () => AbortSignal.timeout(Math.max(azimuth_gate_min_ms, left()))
   let proposal: Awaited<ReturnType<typeof azimuth_query_propose>>
   try {
-    proposal = await azimuth_query_propose(runtime.gate, caller, plan, gate_signal())
+    proposal = await azimuth_query_propose(gate, caller, plan, gate_signal())
   } catch (error) {
     console.error('Azimuth gate failed', room.room_uid, query.azimuth_query_uid, 'propose', ai_error_name(error))
     return await not_sure(ai_failure_reason(error) === 'timeout' ? 'timeout' : 'source_error', 'gate_error', { view_id: view.view_id })
@@ -195,7 +206,7 @@ export async function azimuth_answer(input: type_ai_agent_input, runtime: azimut
   const ids = { view_id: view.view_id, grant_id: proposal.grant_id, query_id: proposal.query_id }
   let result: Awaited<ReturnType<typeof azimuth_query_execute_gated>>
   try {
-    result = await azimuth_query_execute_gated(runtime.gate, caller, proposal.query_id, gate_signal())
+    result = await azimuth_query_execute_gated(gate, caller, proposal.query_id, gate_signal())
   } catch (error) {
     console.error('Azimuth gate failed', room.room_uid, query.azimuth_query_uid, 'execute', ai_error_name(error))
     return await not_sure(ai_failure_reason(error) === 'timeout' ? 'timeout' : 'source_error', 'gate_error', ids)

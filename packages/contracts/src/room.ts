@@ -246,7 +246,7 @@ export type type_room_event_adel_flag = {
 
 export type type_room_event_adel = type_room_event_adel_flag
 
-export type type_azimuth_refusal = 'no_view' | 'no_grant' | 'cap' | 'pack_block' | 'not_sure'
+export type type_azimuth_refusal = 'no_view' | 'no_grant' | 'cap' | 'pack_block' | 'not_sure' | 'gate_unconfigured'
 
 export type type_azimuth_answer = {
   question_id?: string

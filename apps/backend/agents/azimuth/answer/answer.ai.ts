@@ -1,5 +1,6 @@
 import {
   azimuth_answer_max,
+  azimuth_row_cap,
   type type_azimuth_column_type,
   type type_azimuth_filter_op,
   type type_azimuth_language,
@@ -63,6 +64,16 @@ const azimuth_text = {
     fr: (cap: number, hint: string) => `Le résultat dépasse ${cap} lignes. Précisez la question${hint ? `, par exemple par ${hint}` : ''}.`,
     ar: (cap: number, hint: string) => `النتيجة تتجاوز ${cap} صفًا. حدّد السؤال أكثر${hint ? `، مثلًا حسب ${hint}` : ''}.`,
   },
+  cap_time: {
+    en: (hint: string) => `This query takes too long to run. Narrow the question${hint ? `, for example by ${hint}` : ''}.`,
+    fr: (hint: string) => `Cette requête prend trop de temps. Précisez la question${hint ? `, par exemple par ${hint}` : ''}.`,
+    ar: (hint: string) => `هذا الاستعلام يستغرق وقتًا طويلًا. حدّد السؤال أكثر${hint ? `، مثلًا حسب ${hint}` : ''}.`,
+  },
+  gate_unconfigured: {
+    en: () => "Azimuth is not connected to company data yet. I don't estimate figures from the meeting.",
+    fr: () => "Azimuth n'est pas encore connecté aux données de l'entreprise. Je n'estime pas de chiffres à partir de la réunion.",
+    ar: () => 'أزيموت غير مرتبط ببيانات الشركة بعد. لا أقدّر الأرقام انطلاقًا من الاجتماع.',
+  },
   pack_block: {
     en: (clause: string) => `The loaded compliance pack blocks this data (clause ${clause}).`,
     fr: (clause: string) => `Le pack de conformité chargé bloque ces données (clause ${clause}).`,
@@ -125,7 +136,7 @@ const azimuth_not_sure_text: Record<type_azimuth_not_sure, Record<type_azimuth_l
   },
 }
 
-const azimuth_op_sign: Record<type_azimuth_filter_op, string> = { eq: '=', ne: '≠', gt: '>', gte: '≥', lt: '<', lte: '≤', in: 'in', between: 'between' }
+const azimuth_op_sign: Record<type_azimuth_filter_op, string> = { eq: '=', gte: '≥', lte: '≤', in: 'in' }
 
 export function azimuth_language_hint(value: string | null | undefined): type_azimuth_language | null {
   const code = value?.trim().toLowerCase() ?? ''
@@ -204,7 +215,6 @@ export function azimuth_no_rows(filters: readonly azimuth_answer_filter[], langu
   const conditions = filters
     .map((filter) => {
       if (filter.op === 'in') return `${filter.column} in (${filter.value.join(', ')})`
-      if (filter.op === 'between') return `${filter.column} between ${filter.value[0]} and ${filter.value[1]}`
       return `${filter.column} ${azimuth_op_sign[filter.op]} ${filter.value[0]}`
     })
     .join(', ')
@@ -218,11 +228,15 @@ export function azimuth_not_sure_reason(code: type_azimuth_not_sure, language: t
 export function azimuth_refusal_text(
   refusal: type_azimuth_refusal,
   language: type_azimuth_language,
-  details: { view_title?: string | null; cap?: number; hint?: string[]; clause_id?: string; reason?: string } = {},
+  details: { view_title?: string | null; cap?: number; timeout?: boolean; hint?: string[]; clause_id?: string; reason?: string } = {},
 ) {
+  if (refusal === 'gate_unconfigured') return azimuth_text.gate_unconfigured[language]()
   if (refusal === 'no_view') return azimuth_text.no_view[language]()
   if (refusal === 'no_grant') return azimuth_text.no_grant[language](details.view_title ?? null)
-  if (refusal === 'cap') return azimuth_text.cap[language](details.cap ?? 200, (details.hint ?? []).slice(0, 2).join(azimuth_text.or[language]))
+  if (refusal === 'cap') {
+    const hint = (details.hint ?? []).slice(0, 2).join(azimuth_text.or[language])
+    return details.timeout ? azimuth_text.cap_time[language](hint) : azimuth_text.cap[language](details.cap ?? azimuth_row_cap, hint)
+  }
   if (refusal === 'pack_block') return azimuth_text.pack_block[language](details.clause_id ?? '')
   return azimuth_text.not_sure[language]((details.reason ?? azimuth_not_sure_reason('unclear', language)).replace(/[.\s]+$/u, ''))
 }

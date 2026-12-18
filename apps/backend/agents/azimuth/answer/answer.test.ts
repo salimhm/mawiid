@@ -82,6 +82,10 @@ describe('refusals', () => {
     expect(azimuth_refusal_text('cap', 'en', { cap: 200, hint: ['city', 'quarter'] })).toBe(
       'This returns more than 200 rows. Narrow the question, for example by city or quarter.',
     )
+    expect(azimuth_refusal_text('cap', 'en', { hint: ['city'] })).toBe('This returns more than 50 rows. Narrow the question, for example by city.')
+    expect(azimuth_refusal_text('cap', 'en', { timeout: true, hint: ['city'] })).toBe('This query takes too long to run. Narrow the question, for example by city.')
+    expect(azimuth_refusal_text('gate_unconfigured', 'en')).toBe("Azimuth is not connected to company data yet. I don't estimate figures from the meeting.")
+    expect(azimuth_refusal_text('gate_unconfigured', 'ar')).not.toMatch(/\d/)
     expect(azimuth_refusal_text('pack_block', 'en', { clause_id: 'gdpr.art9.health' })).toBe('The loaded compliance pack blocks this data (clause gdpr.art9.health).')
     expect(azimuth_refusal_text('not_sure', 'fr', { reason: 'la question ne dit pas quelle ville.' })).toBe('Je ne suis pas sûr : la question ne dit pas quelle ville.')
     expect(azimuth_refusal_text('no_view', 'ar')).toContain('لا يوجد عرض بيانات معتمد')

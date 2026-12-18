@@ -1,5 +1,5 @@
 import type { type_azimuth_plan_input } from '@agents/constant/types'
-import type { type_gate_proposal, type_gate_result } from '@module/main/gate/gate.dto'
+import type { type_gate_proposal, type_gate_result, type_gate_status } from '@module/main/gate/gate.dto'
 
 export type azimuth_gate = {
   url: string
@@ -17,14 +17,18 @@ export function azimuth_gate_config(env: Record<string, string | undefined> = pr
 
 async function azimuth_gate_call<T>(gate: azimuth_gate, path: string, body: unknown, signal: AbortSignal): Promise<T> {
   const request = new Request(`${gate.url}${path}`, {
-    method: 'POST',
+    method: body === undefined ? 'GET' : 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${gate.token}` },
-    body: JSON.stringify(body),
+    body: body === undefined ? undefined : JSON.stringify(body),
     signal,
   })
   const response = await (gate.fetch ?? fetch)(request)
   if (!response.ok) throw Object.assign(new Error(`The gate answered ${response.status}`), { name: 'GateError', status: response.status })
   return ((await response.json()) as { data: T }).data
+}
+
+export function azimuth_gate_status(gate: azimuth_gate, signal: AbortSignal) {
+  return azimuth_gate_call<type_gate_status>(gate, '/gate/status', undefined, signal)
 }
 
 export function azimuth_query_propose(gate: azimuth_gate, caller: azimuth_gate_caller, plan: type_azimuth_plan_input, signal: AbortSignal) {

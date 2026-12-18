@@ -28,6 +28,11 @@ describe('ai_router', () => {
     expect(ai_router('شحال المبيعات ف كازا؟', ['المبيعات'])).toEqual({ agent: 'azimuth', reason: 'catalog' });
   });
 
+  test('a data question on a view term goes to Azimuth before the agenda words', () => {
+    expect(ai_router('Did we cover the Q3 sales?', ['sales'])).toEqual({ agent: 'azimuth', reason: 'catalog' });
+    expect(ai_router('Did we cover the sales?', ['sales'])).toEqual({ agent: 'anis', reason: 'meeting_scope' });
+  });
+
   test('a term alone, or inside a word, stays with Anis', () => {
     expect(ai_router('What did Karim say about the budget?', ['budget'])).toEqual({ agent: 'anis', reason: 'default' });
     expect(ai_router('combien de wholesales ?', ['sales'])).toEqual({ agent: 'anis', reason: 'default' });
