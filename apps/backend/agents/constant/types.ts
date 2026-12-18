@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
 export const enum_ai_agent = ['anis', 'adel', 'azimuth'] as const;
-export const enum_ai_question_agent = ['anis', 'azimuth'] as const;
-export const enum_ai_route_reason = ['name', 'meeting_scope', 'catalog', 'default'] as const;
+export const enum_ai_question_agent = ['anis', 'adel', 'azimuth'] as const;
+export const enum_ai_route_reason = ['name', 'meeting_scope', 'catalog', 'compliance', 'default'] as const;
 
 export type type_ai_agent = (typeof enum_ai_agent)[number];
 export type type_ai_question_agent = (typeof enum_ai_question_agent)[number];
@@ -10,12 +10,21 @@ export type type_ai_route_reason = (typeof enum_ai_route_reason)[number];
 
 export const ai_router_name = [
   { agent: 'anis', pattern: /\banis\b|أنيس/i },
+  { agent: 'adel', pattern: /\badel\b|عادل/i },
   { agent: 'azimuth', pattern: /\bazimuth\b|أزيموت/i },
 ] as const;
 
 export const ai_router_meeting_scope = [
   /\b(agenda|goals?|briefing|objectifs?|ordre du jour|did we (cover|forget|miss)|have we covered|avons-nous (couvert|oublié))\b/i,
   /جدول الأعمال|الأهداف|الأجندة|واش نسينا|هل غطينا/,
+];
+
+// Book §7.4 step 4: "are we allowed", "what did Adel flag" (and "are we compliant?", §7.2) go
+// to Adel. French uses letter lookarounds (u flag): \b does not see é as a letter.
+export const ai_router_compliance = [
+  /\b(are we (allowed|compliant)|is (this|that|it) (allowed|compliant)|can we (legally )?(say|share|record|send) th(is|at)|complian(ce|t))\b/i,
+  /(?<!\p{L})(sommes-nous conformes?|est-ce (autorisé|permis|conforme)|a-t-on le droit|avons-nous le droit|on a le droit|conformité)(?!\p{L})/iu,
+  /واش مسموح|واش عندنا الحق|هل (هذا )?مسموح|هل يحق لنا|هل نحن ملتزمون|الامتثال|المطابقة/,
 ];
 
 export type type_ai_route = {
@@ -29,7 +38,8 @@ export type type_ai_agent_input = {
   text: string;
 };
 
-export type type_ai_agent_run = (input: type_ai_agent_input) => Promise<{ text: string }>;
+// model: the model that answered, when it is not LOCAL_LLM_MODEL ("rules" for an answer built by code).
+export type type_ai_agent_run = (input: type_ai_agent_input) => Promise<{ text: string; model?: string }>;
 
 export const schema_ai_workflow_input = z.object({
   tenant_id: z.string().min(1),

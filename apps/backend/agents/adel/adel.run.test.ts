@@ -15,7 +15,8 @@ import { adel_statement, schema_adel_flag } from '@agents/constant/types'
 import { adel_pack_selection, type adel_pack_loaded } from '@agents/adel/pack/pack.ai'
 import { adel_room_run } from '@agents/adel/adel.run.ai'
 import { adel_deliver, create_adel_loop } from '@agents/adel/adel-loop.ai'
-import { adel_watch_span } from '@agents/adel'
+import { adel_watch_span, agent_adel_answer } from '@agents/adel'
+import { adel_answer, adel_answer_fixed_line } from '@agents/adel/adel.answer.ai'
 
 // A fake OpenAI-compatible server stands in for Qwen3 (vLLM), as in the Anis tests: the
 // Explainer goes through the real registry, HTTP call and schema parsing.
@@ -316,7 +317,7 @@ describe('the loop and delivery', () => {
     expect(loaded.audit_metadata).toMatchObject({ packs: [{ pack_id: 'pack.gdpr', pack_version: '0.0.0-test' }], model: false })
   })
 
-  test('packs that did not load: nothing is flagged, and the room gets one audit row saying why', async () => {
+  test('no pack loaded: nothing is flagged, the room gets one adel.pack.rejected row, the host sees "pack not loaded"', async () => {
     const span = await say('My card is 4111 1111 1111 1111')
     await redis.redis.send('SADD', [lib_room_stream_active_key, room_uid])
     const fake = streams([{ type: room_stream_event.transcript_segment, data: { room_uid, transcript_segment_id: span } }])
@@ -327,9 +328,35 @@ describe('the loop and delivery', () => {
 
     expect(fake.acked).toEqual(['1-0'])
     expect(await fixture.vault.adelFlag.count()).toBe(0)
-    const refused = await fixture.vault.audit.findMany({ where: { audit_action: 'adel.pack.refused' } })
-    expect(refused).toHaveLength(1)
-    expect(refused[0]!.audit_metadata).toMatchObject({ code: 'adel-pack-signature-invalid' })
+    const rejected = await fixture.vault.audit.findMany({ where: { audit_action: 'adel.pack.rejected' } })
+    expect(rejected).toHaveLength(1)
+    expect(rejected[0]!.audit_metadata).toMatchObject({ code: 'adel-pack-signature-invalid', kept: null })
+    expect(await fixture.vault.audit.count({ where: { audit_action: 'adel.pack.loaded' } })).toBe(0)
+    // Once, to the host and the active moderator only.
+    expect(broadcast).toHaveBeenCalledTimes(1)
+    expect(broadcast.mock.calls[0]).toEqual([
+      room_uid,
+      room_topic.adel,
+      { type: 'adel.pack', room_uid, state: 'not_loaded', code: 'adel-pack-signature-invalid', text: 'pack not loaded' },
+      ['user_1', 'user_3'],
+    ])
+  })
+
+  test('a rejected file with a previous good pack: adel.pack.rejected, then Adel watches with the kept version', async () => {
+    const span = await say('Il est en arrêt maladie depuis lundi', 'fr-FR')
+    await redis.redis.send('SADD', [lib_room_stream_active_key, room_uid])
+    const fake = streams([{ type: room_stream_event.transcript_segment, data: { room_uid, transcript_segment_id: span } }])
+    const kept: adel_pack_loaded = { ...test_pack, signature: 'verified', kept: { code: 'adel-pack-signature-invalid' } }
+    const loop = create_adel_loop(database, fake.redis, { consumer: 'test', packs: [kept], use_model: false })
+
+    expect(await loop.tick()).toBe(1)
+
+    const rejected = await fixture.vault.audit.findFirstOrThrow({ where: { audit_action: 'adel.pack.rejected' } })
+    expect(rejected.audit_metadata).toMatchObject({ pack_id: 'pack.gdpr', code: 'adel-pack-signature-invalid', kept: '0.0.0-test' })
+    const loaded = await fixture.vault.audit.findFirstOrThrow({ where: { audit_action: 'adel.pack.loaded' } })
+    expect(loaded.audit_metadata).toMatchObject({ packs: [{ pack_id: 'pack.gdpr', pack_version: '0.0.0-test', kept: true }] })
+    expect((await fixture.vault.adelFlag.findFirstOrThrow()).adel_flag_pack_version).toBe('0.0.0-test')
+    expect(await ai_audit_verify(fixture.vault, room.room_id)).toMatchObject({ ok: true })
   })
 
   test('a broadcast failure is logged, not thrown', async () => {
@@ -504,5 +531,63 @@ describe('the pilot packs (book §12)', () => {
     packs = await load('nis2')
     const incident = await say('Il y a un incident non déclaré depuis lundi', 'fr-FR')
     expect((await run([incident], { use_model: false }))!.flags.map((flag) => [flag.pack_id, flag.clause_id])).toEqual([['pack.nis2', 'nis2.incident.1']])
+  })
+})
+
+describe('"are we compliant?" (book §7.2)', () => {
+  const ask = (loaded: readonly adel_pack_loaded[] | null = packs) => adel_answer(room_uid, database, redis.redis as unknown as RedisClient, loaded)
+
+  test('no flag: the pack version, "no open flags" and the fixed line', async () => {
+    const answer = await ask()
+    expect(answer).toEqual({
+      flags: 0,
+      text: ['Pack: pack.gdpr 0.0.0-test.', 'No open flags in this meeting.', adel_answer_fixed_line].join('\n'),
+    })
+    expect(answer!.text).not.toMatch(/\bcompliant\b|conforme/i)
+    const row = await fixture.vault.audit.findFirstOrThrow({ where: { audit_action: 'adel.answer' } })
+    expect(row.audit_metadata).toMatchObject({ flags: 0, pack_loaded: true, packs: [{ pack_id: 'pack.gdpr', pack_version: '0.0.0-test' }] })
+  })
+
+  test('the open flags, most serious first, one line per clause, without the values', async () => {
+    const spans = [
+      await say('Il est en arrêt maladie depuis lundi', 'fr-FR'),
+      await say('My card is 4111 1111 1111 1111'),
+      await say('The IBAN is FR76 3000 6000 0112 3456 7890 189'),
+    ]
+    await run(spans, { use_model: false })
+
+    const answer = await ask()
+
+    expect(answer!.flags).toBe(3)
+    expect(answer!.text.split('\n')).toEqual([
+      'Pack: pack.gdpr 0.0.0-test.',
+      'Open flags in this meeting: 3.',
+      '- high gdpr.art32.security, 2×: This pack flags a payment or secret value.',
+      '- watch gdpr.art9.health, 1×: This pack flags health information.',
+      adel_answer_fixed_line,
+    ])
+    expect(answer!.text).not.toContain('4111')
+    expect(answer!.text).not.toContain('FR76')
+  })
+
+  test('flags of another pack version say which; a kept pack says so; no pack says "pack not loaded"', async () => {
+    await run([await say('My card is 4111 1111 1111 1111')], { use_model: false })
+    const newer = { ...test_pack, pack_version: '0.0.1-test' }
+    expect((await ask([newer]))!.text).toContain('- high gdpr.art32.security (pack.gdpr 0.0.0-test), 1×:')
+    expect((await ask([{ ...test_pack, kept: { code: 'adel-pack-signature-invalid' } }]))!.text).toContain(
+      'Pack: pack.gdpr 0.0.0-test (previous good version: the new file was rejected).',
+    )
+    const none = (await ask(null))!.text.split('\n')
+    expect(none[0]).toBe('Pack not loaded: Adel writes no flags.')
+    expect(none.at(-1)).toBe(adel_answer_fixed_line)
+  })
+
+  test('an unknown meeting or another tenant gets no answer', async () => {
+    route_find.mockRejectedValueOnce(lib_error.room_not_found)
+    expect(await ask()).toBeNull()
+    expect(await agent_adel_answer({ tenant_id: 'other', meeting_id: room_uid, text: 'are we compliant?' })).toEqual({
+      text: 'Adel cannot answer for another company.',
+      model: 'rules',
+    })
   })
 })

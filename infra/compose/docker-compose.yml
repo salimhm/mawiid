@@ -60,6 +60,8 @@ services:
       # GET /health and /metrics (apps/backend/src/ai/metrics.ai.ts). Set
       # AGENTS_HEALTH_HOST=0.0.0.0 for Prometheus to scrape it from another container.
       AGENTS_HEALTH_PORT: "3200"
+      # Adel's last verified pack, kept on the volume: a rejected new pack falls back to it.
+      ADEL_PACK_GOOD_DIR: /data/adel-packs
     volumes:
       - backend_data:/data
     depends_on:

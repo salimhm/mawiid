@@ -4,7 +4,7 @@ import type { create_database_client } from '@db/client.db'
 import { lib_livekit_broadcast, lib_livekit_identity } from '@lib/livekit.lib'
 import { lib_room_stream_active_key } from '@lib/room-stream.lib'
 import type { lib_error_value } from '@lib/error.lib'
-import { room_stream_event, room_topic } from '@contracts/room'
+import { room_stream_event, room_topic, type type_room_event_adel_pack } from '@contracts/room'
 import { ai_stream } from '@ai/stream.ai'
 import { ai_error_name } from '@ai/log.ai'
 import type { ai_slots } from '@ai/slots.ai'
@@ -33,11 +33,26 @@ export async function adel_deliver(result: adel_run_result) {
   return sent
 }
 
+// Tells the host and the moderators that no pack is loaded (book §7.2: the host sees "pack not
+// loaded"). Logged, never thrown.
+export async function adel_notice_send(room_uid: string, recipient_user_ids: readonly number[], event: type_room_event_adel_pack) {
+  const identities = recipient_user_ids.map(lib_livekit_identity)
+  if (!identities.length) return false
+  try {
+    await lib_livekit_broadcast(room_uid, room_topic.adel, event, identities)
+    return true
+  } catch (error) {
+    console.error('Could not send on mawiid.adel.v1', room_uid, event.type, ai_error_name(error))
+    return false
+  }
+}
+
 // Adel's side of the agents service: its own consumer group on each room stream, so the
 // Explainer's model calls never hold up the Clerk or Anis Voice. The packs are loaded once at
-// start (src/agents.ts). If they could not load (a failed signature, a missing file), Adel
-// flags nothing, and each room gets one audit row saying why (architecture §7: hard stop,
-// audited); the room's phrases are still read and acknowledged.
+// start (src/agents.ts). A pack file that was rejected but whose previous good copy was kept
+// (pack.ai.ts) gives the room an adel.pack.rejected row, then Adel watches with that copy. If no
+// pack could load, Adel flags nothing: each room gets one adel.pack.rejected row saying why, and
+// the host and moderators get "pack not loaded" (book §7.2); the phrases are still acknowledged.
 export function create_adel_loop(
   database: ReturnType<typeof create_database_client>,
   redis: RedisClient,
@@ -50,6 +65,7 @@ export function create_adel_loop(
     slots?: ai_slots
     timeout_ms?: number
     deliver?: (result: adel_run_result) => Promise<unknown>
+    notice?: typeof adel_notice_send
   },
 ) {
   const ready = new Set<string>()
@@ -60,10 +76,28 @@ export function create_adel_loop(
 
   // The first time this process sees a room: which packs Adel watches it with, or why none.
   async function welcome(room_uid: string) {
-    if (refused) return await adel_room_audit(room_uid, database, redis, 'adel.pack.refused', { code: refused.code })
+    if (refused) {
+      const audited = await adel_room_audit(room_uid, database, redis, 'adel.pack.rejected', { code: refused.code, kept: null }, { recipients: true })
+      if (audited)
+        await (options.notice ?? adel_notice_send)(room_uid, audited.recipient_user_ids, {
+          type: 'adel.pack',
+          room_uid,
+          state: 'not_loaded',
+          code: refused.code,
+          text: 'pack not loaded',
+        })
+      return audited
+    }
     const packs = options.packs as readonly adel_pack_loaded[]
+    for (const pack of packs)
+      if (pack.kept)
+        await adel_room_audit(room_uid, database, redis, 'adel.pack.rejected', {
+          pack_id: pack.pack_id,
+          code: pack.kept.code,
+          kept: pack.pack_version,
+        })
     return await adel_room_audit(room_uid, database, redis, 'adel.pack.loaded', {
-      packs: packs.map((pack) => ({ pack_id: pack.pack_id, pack_version: pack.pack_version, signature: pack.signature })),
+      packs: packs.map((pack) => ({ pack_id: pack.pack_id, pack_version: pack.pack_version, signature: pack.signature, kept: Boolean(pack.kept) })),
       model: options.use_model,
     })
   }

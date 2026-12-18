@@ -1,7 +1,7 @@
 import { createPublicKey, verify, type KeyObject } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { lib_error } from '@lib/error.lib'
+import { lib_error, type lib_error_value } from '@lib/error.lib'
 import {
   adel_term_detector,
   enum_adel_pack,
@@ -18,13 +18,21 @@ import {
 // a read-only folder: ADEL_PACKS_DIR (the /packs volume in production), else the test packs
 // in agents/adel/packs. Agents only read packs: nothing here writes or swaps one (red line 9).
 //
-// A signature that does not verify is a hard stop. Without a public key (ADEL_PACK_PUBLIC_KEY),
-// packs load unsigned in dev only; anywhere else that is a hard stop too.
+// A file that does not verify is never loaded. Without a public key (ADEL_PACK_PUBLIC_KEY),
+// packs load unsigned in dev only; anywhere else that is refused too.
+//
+// The previous good pack (book §7.2): each pack that verifies is copied, with its signature, to
+// ADEL_PACK_GOOD_DIR (/data/adel-packs in compose, a writable volume). When a new file is
+// rejected (bad signature, missing, invalid), Adel loads that copy instead, after verifying it
+// again with the same public key, and the pack is marked `kept` with the reason, for the
+// adel.pack.rejected audit row. With no good copy, the pack is not loaded and Adel writes no flags.
 
 export type adel_pack_loaded = type_adel_pack & {
   // gdpr, dora, nis2, or custom.<tenant> for a client overlay.
   name: type_adel_pack_name | `custom.${string}`
   signature: 'verified' | 'unsigned_dev'
+  // Set when the selected file was rejected and this is the previous good copy.
+  kept?: { code: string }
 }
 
 type adel_pack_options = {
@@ -32,6 +40,8 @@ type adel_pack_options = {
   // PEM (SPKI) or base64 DER. A PEM written on one line with \n escapes is accepted.
   public_key?: string
   env?: string
+  // Where the last verified copy of each pack is kept. Unset: no copy, no fallback.
+  good_dir?: string
 }
 
 export function adel_packs_dir() {
@@ -72,16 +82,26 @@ export async function adel_overlay_load(tenant: string, options: adel_pack_optio
   return await adel_pack_file(`custom.${tenant}`, `pack.custom.${tenant}`, options)
 }
 
-async function adel_pack_file(pack_name: adel_pack_loaded['name'], pack_id: string, options: adel_pack_options): Promise<adel_pack_loaded> {
-  const file = join(options.dir ?? adel_packs_dir(), `${pack_name}.json`)
+export function adel_pack_good_dir(options: adel_pack_options = {}) {
+  return (options.good_dir ?? process.env.ADEL_PACK_GOOD_DIR)?.trim() || null
+}
 
+type adel_pack_read = { pack: adel_pack_loaded; body: Buffer; signed: Buffer | null }
+
+async function adel_pack_read(
+  file: string,
+  pack_name: adel_pack_loaded['name'],
+  pack_id: string,
+  options: adel_pack_options,
+): Promise<adel_pack_read> {
   const body = await adel_read(file)
   if (!body) throw lib_error.adel_pack_missing
 
   const key_text = options.public_key ?? process.env.ADEL_PACK_PUBLIC_KEY
   let signature: adel_pack_loaded['signature']
+  let signed: Buffer | null = null
   if (key_text?.trim()) {
-    const signed = await adel_read(`${file}.sig`)
+    signed = await adel_read(`${file}.sig`)
     let valid = false
     try {
       valid = Boolean(signed) && verify(null, body, adel_public_key(key_text), adel_signature(signed!))
@@ -105,7 +125,54 @@ async function adel_pack_file(pack_name: adel_pack_loaded['name'], pack_id: stri
   const pack = schema_adel_pack.safeParse(parsed)
   // The file name and the pack it holds must agree: gdpr.json holds pack.gdpr.
   if (!pack.success || pack.data.pack_id !== pack_id) throw lib_error.adel_pack_invalid
-  return { ...pack.data, name: pack_name, signature }
+  return { pack: { ...pack.data, name: pack_name, signature }, body, signed }
+}
+
+// Copies a verified pack and its signature to the good folder; the same bytes are not written
+// again. A failure is logged: it never stops the pack that just verified.
+async function adel_pack_keep(pack_name: string, read: adel_pack_read, good_dir: string) {
+  if (read.pack.signature !== 'verified' || !read.signed) return
+  const file = join(good_dir, `${pack_name}.json`)
+  try {
+    const [body, signed] = await Promise.all([adel_read(file), adel_read(`${file}.sig`)])
+    if (body?.equals(read.body) && signed?.equals(read.signed)) return
+    await mkdir(good_dir, { recursive: true })
+    await writeFile(`${file}.sig.tmp`, read.signed)
+    await writeFile(`${file}.tmp`, read.body)
+    await rename(`${file}.sig.tmp`, `${file}.sig`)
+    await rename(`${file}.tmp`, file)
+  } catch (error) {
+    console.warn('Adel could not keep a copy of the pack', pack_name, (error as { code?: string })?.code ?? 'error')
+  }
+}
+
+// Errors of the file itself: the previous good copy may stand in. A pack name that is unknown or
+// not available is a choice, not a bad file, and has no fallback.
+const adel_pack_fallback: readonly lib_error_value[] = [
+  lib_error.adel_pack_signature_invalid,
+  lib_error.adel_pack_missing,
+  lib_error.adel_pack_invalid,
+]
+
+async function adel_pack_file(pack_name: adel_pack_loaded['name'], pack_id: string, options: adel_pack_options): Promise<adel_pack_loaded> {
+  const good_dir = adel_pack_good_dir(options)
+  try {
+    const read = await adel_pack_read(join(options.dir ?? adel_packs_dir(), `${pack_name}.json`), pack_name, pack_id, options)
+    if (good_dir) await adel_pack_keep(pack_name, read, good_dir)
+    return read.pack
+  } catch (error) {
+    if (!good_dir || !adel_pack_fallback.includes(error as lib_error_value)) throw error
+    let previous: adel_pack_read
+    try {
+      // Verified again, with the key: a copy without a valid signature is never used.
+      previous = await adel_pack_read(join(good_dir, `${pack_name}.json`), pack_name, pack_id, { ...options, env: 'no-unsigned' })
+    } catch {
+      throw error
+    }
+    const code = (error as lib_error_value).code
+    console.warn(`Adel: ${pack_id} rejected (${code}); keeping the previous good version ${previous.pack.pack_version}`)
+    return { ...previous.pack, kept: { code } }
+  }
 }
 
 // The pack this install selected (book §7.2, §12: one meeting, one pack; the pilot loads

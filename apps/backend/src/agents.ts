@@ -80,8 +80,9 @@ if (import.meta.main) {
   const slots = create_ai_slots(3)
   const voice = voice_configured() ? create_voice_loop(database, redis, { consumer, slots }) : null
   const scribe = voice ? create_scribe_loop(database, redis, { slots }) : null
-  // Adel's packs, loaded once (guideline §6.2). A failed signature or a missing pack stops Adel
-  // only: he flags nothing and audits why in each room; the other loops run.
+  // Adel's packs, loaded once (guideline §6.2). A rejected file falls back to the previous good
+  // pack (ADEL_PACK_GOOD_DIR, book §7.2). With none, Adel only stops: he flags nothing, audits
+  // why in each room and tells the host "pack not loaded"; the other loops run.
   const adel_packs = await adel_pack_selection().catch((error: unknown) => {
     const known = typeof error === 'object' && error !== null && 'code' in error && 'status' in error
     console.error('Adel packs not loaded:', known ? (error as lib_error_value).code : ai_error_name(error))

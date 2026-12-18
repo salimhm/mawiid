@@ -144,15 +144,17 @@ async function adel_decide(
   return { draft, flag: checked.flag, source: 'model', outcome: 'flagged', usage }
 }
 
-// One audit row about the packs for a room, with ids only: which packs were loaded, or why
-// none was (a failed signature is a hard stop, audited; architecture §7).
+// One audit row about the packs for a room, with ids only: which packs were loaded, or which
+// file was rejected and whether the previous good pack was kept (book §7.2). With
+// `recipients`, also returns who would see a notice (the host and the moderators).
 export async function adel_room_audit(
   room_uid: string,
   database: ReturnType<typeof create_database_client>,
   redis: RedisClient,
-  action: 'adel.pack.loaded' | 'adel.pack.refused',
+  action: 'adel.pack.loaded' | 'adel.pack.rejected',
   metadata: Record<string, unknown>,
-) {
+  options: { recipients?: boolean } = {},
+): Promise<{ recipient_user_ids: number[] } | false> {
   let vault: room_vault
   try {
     vault = await service_room_route.find(room_uid, database, redis)
@@ -164,7 +166,7 @@ export async function adel_room_audit(
     const room = await vault.room.findFirst({ where: { room_uid } })
     if (!room) return false
     await ai_audit_append(vault, { room_id: room.room_id, room_uid, user_id: null, agent: 'adel', action, metadata })
-    return true
+    return { recipient_user_ids: options.recipients ? await adel_recipients(vault, room.room_id) : [] }
   })
 }
 

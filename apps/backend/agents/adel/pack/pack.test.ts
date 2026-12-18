@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import { generateKeyPairSync, sign } from 'node:crypto'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { lib_error } from '@lib/error.lib'
@@ -168,5 +168,81 @@ describe('adel_pack_clauses', () => {
     expect(adel_pack_clauses([pack], ['card', 'secret', 'term.dora.ict.1'])).toEqual([])
     const named = { ...pack, clauses: [{ ...pack.clauses[0]!, detectors: ['ma_cin' as const] }] }
     expect(adel_pack_clauses([named], ['ma_cin']).map((clause) => clause.clause_id)).toEqual(['gdpr.identifier.1'])
+  })
+})
+
+describe('the previous good pack (book §7.2)', () => {
+  async function good_folder() {
+    const folder = await mkdtemp(join(tmpdir(), 'adel-good-'))
+    folders.push(folder)
+    return folder
+  }
+  const version = (body: string, to: string) => body.replace('"pack_version": "1.0.0-pilot"', `"pack_version": "${to}"`)
+
+  test('a verified pack is copied; a new file with a bad signature keeps that copy, marked kept', async () => {
+    const original = await readFile(join(adel_packs_dir(), 'gdpr.json'), 'utf8')
+    expect(original).toContain('"pack_version": "1.0.0-pilot"')
+    const good_dir = await good_folder()
+    const dir = await pack_folder(original)
+    const first = await adel_pack_load('gdpr', { dir, good_dir, public_key: public_pem, env: 'production' })
+    expect(first.kept).toBeUndefined()
+    expect(await readFile(join(good_dir, 'gdpr.json'), 'utf8')).toBe(original)
+
+    // The release ships 1.0.1 with a signature that does not match it.
+    await writeFile(join(dir, 'gdpr.json'), version(original, '1.0.1-pilot'))
+    const kept = await adel_pack_load('gdpr', { dir, good_dir, public_key: public_pem, env: 'production' })
+    expect(kept).toMatchObject({ pack_id: 'pack.gdpr', pack_version: '1.0.0-pilot', signature: 'verified', kept: { code: 'adel-pack-signature-invalid' } })
+    // The good copy is not overwritten by the rejected file.
+    expect(await readFile(join(good_dir, 'gdpr.json'), 'utf8')).toBe(original)
+  })
+
+  test('a newer verified pack replaces the copy', async () => {
+    const original = await readFile(join(adel_packs_dir(), 'gdpr.json'), 'utf8')
+    const good_dir = await good_folder()
+    await adel_pack_load('gdpr', { dir: await pack_folder(original), good_dir, public_key: public_pem, env: 'production' })
+    const newer = version(original, '1.0.1-pilot')
+    const pack = await adel_pack_load('gdpr', { dir: await pack_folder(newer), good_dir, public_key: public_pem, env: 'production' })
+    expect(pack.pack_version).toBe('1.0.1-pilot')
+    expect(await readFile(join(good_dir, 'gdpr.json'), 'utf8')).toBe(newer)
+  })
+
+  test('a missing or invalid file also keeps the copy', async () => {
+    const good_dir = await good_folder()
+    const dir = await pack_folder()
+    await adel_pack_load('gdpr', { dir, good_dir, public_key: public_pem, env: 'production' })
+    const broken = '{"pack_id": "pack.gdpr"}'
+    await writeFile(join(dir, 'gdpr.json'), broken)
+    await writeFile(join(dir, 'gdpr.json.sig'), sign(null, Buffer.from(broken), privateKey))
+    expect((await adel_pack_load('gdpr', { dir, good_dir, public_key: public_pem, env: 'production' })).kept).toEqual({ code: 'adel-pack-invalid' })
+    await unlink(join(dir, 'gdpr.json'))
+    expect((await adel_pack_load('gdpr', { dir, good_dir, public_key: public_pem, env: 'production' })).kept).toEqual({ code: 'adel-pack-missing' })
+  })
+
+  test('no good copy, a changed copy, or no good folder: the pack is not loaded', async () => {
+    const original = await readFile(join(adel_packs_dir(), 'gdpr.json'), 'utf8')
+    const bad = await pack_folder(original, 'not a signature')
+    const empty = await good_folder()
+    expect(await thrown(() => adel_pack_load('gdpr', { dir: bad, good_dir: empty, public_key: public_pem }))).toBe(lib_error.adel_pack_signature_invalid)
+    expect(await thrown(() => adel_pack_load('gdpr', { dir: bad, public_key: public_pem, env: 'production' }))).toBe(lib_error.adel_pack_signature_invalid)
+    // Someone edits the kept copy: it is verified again, so it is not used either.
+    const good_dir = await good_folder()
+    await adel_pack_load('gdpr', { dir: await pack_folder(original), good_dir, public_key: public_pem, env: 'production' })
+    await writeFile(join(good_dir, 'gdpr.json'), original.replace('"high"', '"info"'))
+    expect(await thrown(() => adel_pack_load('gdpr', { dir: bad, good_dir, public_key: public_pem }))).toBe(lib_error.adel_pack_signature_invalid)
+  })
+
+  test('an unsigned dev pack is never copied, and a copy is never used without the key', async () => {
+    const good_dir = await good_folder()
+    await adel_pack_load('gdpr', { good_dir, public_key: '', env: 'dev' })
+    expect(await thrown(() => readFile(join(good_dir, 'gdpr.json')))).toMatchObject({ code: 'ENOENT' })
+    await adel_pack_load('gdpr', { dir: await pack_folder(), good_dir, public_key: public_pem, env: 'production' })
+    const missing = await good_folder()
+    expect(await thrown(() => adel_pack_load('gdpr', { dir: missing, good_dir, public_key: '', env: 'dev' }))).toBe(lib_error.adel_pack_missing)
+  })
+
+  test('a pack name that is unknown or not available has no fallback', async () => {
+    const good_dir = await good_folder()
+    expect(await thrown(() => adel_pack_load('sox', { good_dir, public_key: public_pem }))).toBe(lib_error.adel_pack_unknown)
+    expect(await thrown(() => adel_pack_load('hipaa', { good_dir, public_key: public_pem }))).toBe(lib_error.adel_pack_not_available)
   })
 })

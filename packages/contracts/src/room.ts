@@ -236,4 +236,15 @@ export type type_room_event_adel_flag = {
   created_at: string
 } & type_adel_flag_shape
 
-export type type_room_event_adel = type_room_event_adel_flag
+// Sent to the host and moderators when no pack could be loaded (book §7.2): Adel watches
+// nothing in this room and writes no flags until a good pack is loaded.
+export type type_room_event_adel_pack = {
+  type: 'adel.pack'
+  room_uid: string
+  state: 'not_loaded'
+  // Why: adel-pack-signature-invalid, adel-pack-missing...
+  code: string
+  text: 'pack not loaded'
+}
+
+export type type_room_event_adel = type_room_event_adel_flag | type_room_event_adel_pack
