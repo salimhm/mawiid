@@ -376,8 +376,8 @@ export default function AnisPanel({ anis, visible, inputRef, onEnableListening }
           </p>
         )}
         {(anis.talk !== 'off' || anis.talkError) && (
-          <p role='status' className='px-4 font-inter text-[12px] text-white/60'>
-            {anis.talk === 'opening' ? 'One moment…' : anis.talk === 'hold' ? 'Speak now. Only Anis hears you, the meeting does not.' : anis.talk === 'wait' ? 'Writing down your question…' : anis.talkError}
+          <p role='status' className={`px-4 font-inter text-[12px] ${anis.talk === 'hold' ? 'text-white' : 'text-white/60'}`}>
+            {anis.talk === 'opening' ? 'Keep holding…' : anis.talk === 'hold' ? <><span className='font-semibold'>Listening… release to send.</span> <span className='text-white/60'>Only Anis hears you.</span></> : anis.talk === 'wait' ? 'Writing down your question…' : anis.talkError}
           </p>
         )}
         <div className='meet-scrollbar flex gap-1.5 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none]'>
@@ -436,9 +436,9 @@ export default function AnisPanel({ anis, visible, inputRef, onEnableListening }
                 anis.stopTalk()
             }}
             onBlur={anis.stopTalk}
-            className={`shrink-0 w-11 h-11 grid place-items-center rounded-full touch-none select-none transition-colors cursor-pointer disabled:text-white/30 disabled:cursor-default ${anis.talk === 'hold' ? 'bg-primary-red_accent text-white' : anis.talk === 'opening' ? 'bg-white/[0.2] text-white' : 'bg-white/[0.08] text-white/80 hover:bg-white/[0.14]'}`}
+            className={`shrink-0 w-11 h-11 grid place-items-center rounded-full touch-none select-none transition-[background-color,transform,box-shadow] duration-200 motion-reduce:transition-none cursor-pointer disabled:text-white/30 disabled:cursor-default ${anis.talk === 'hold' ? 'bg-primary-red_accent text-white scale-115 ring-4 ring-primary-red_accent/30' : anis.talk === 'opening' ? 'bg-white/[0.2] text-white' : 'bg-white/[0.08] text-white/80 hover:bg-white/[0.14]'}`}
           >
-            <BiMicrophone className='w-5 h-5' aria-hidden='true' />
+            <BiMicrophone className={`w-5 h-5 ${anis.talk === 'hold' ? 'animate-pulse motion-reduce:animate-none' : ''}`} aria-hidden='true' />
           </button>
           <button
             type='submit'
