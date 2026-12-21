@@ -8,10 +8,10 @@ import { prompt_agent_anis_voice } from '@agents/anis/voice/anis-voice.prompt.ag
 import { schema_agent_anis_voice, type type_agent_anis_voice } from '@agents/constant/types'
 import { ai_agent_logger } from '@ai/log.ai'
 
-// Phrases given to the model: the best matches for the question, then the latest ones.
-const anis_voice_matched_spans = 12
-const anis_voice_recent_spans = 20
-const anis_voice_spans_max = 30
+// Phrases given to the model, at most 12 (book §7.1): the best matches for the question first,
+// then the latest ones.
+const anis_voice_matched_spans = 8
+const anis_voice_spans_max = 12
 
 export type agent_anis_voice_result =
   | {
@@ -48,10 +48,11 @@ export async function anis_voice_meeting(question: string, context: Omit<ai_tool
     read('meeting_get_roster'),
     read('meeting_search_transcript', { query: question.slice(0, 200), limit: anis_voice_matched_spans }),
     // No words to match: the latest phrases.
-    read('meeting_search_transcript', { query: '', limit: anis_voice_recent_spans }),
+    read('meeting_search_transcript', { query: '', limit: anis_voice_spans_max }),
   ])
   const spans = new Map<string, voice_span>()
-  for (const span of [...((matched?.spans as voice_span[]) ?? []), ...((recent?.spans as voice_span[]) ?? [])]) spans.set(span.span_id, span)
+  for (const span of (matched?.spans as voice_span[]) ?? []) spans.set(span.span_id, span)
+  for (const span of [...((recent?.spans as voice_span[]) ?? [])].reverse()) if (spans.size < anis_voice_spans_max) spans.set(span.span_id, span)
   const items = (agenda?.items as { item_id: string; title: string; critical: boolean; state: string; covered_span_ids: string[]; private?: true }[]) ?? []
   return {
     brief: briefing,
@@ -72,7 +73,7 @@ export async function anis_voice_meeting(question: string, context: Omit<ai_tool
       // The asker's own private agenda, not the meeting's: only they see it.
       ...(item.private ? { private: true as const } : {}),
     })),
-    transcript: [...spans.values()].sort((a, b) => a.at_seconds - b.at_seconds).slice(-anis_voice_spans_max),
+    transcript: [...spans.values()].sort((a, b) => a.at_seconds - b.at_seconds),
   }
 }
 

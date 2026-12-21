@@ -16,6 +16,7 @@ import { service_audit } from '@module/main/participants/audit.service'
 import { service_event } from '@module/main/participants/event.service'
 import { service_room_route } from '@module/main/participants/room-route.service'
 import { service_room_timer } from '@module/main/participants/room-timer.service'
+import { service_room_visit } from '@module/main/participants/room-visit.service'
 import { dto_room } from '@module/main/participants/room.dto'
 
 export type room_vault = ReturnType<ReturnType<typeof create_database_client>['vault_db']>
@@ -240,6 +241,7 @@ export const service_room = {
         data: { room_member_status: 'active' },
       })
     }
+    await service_room_visit.record(database, user.user_id, room.room_uid)
     const live = await service_room.ensure(room, redis)
     const started = await service_room_timer.update(vault, room, live, redis)
     const participant_token = await lib_livekit_token(

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { Link } from 'react-router-dom'
 import { ApiError, auth, errorMessage } from '../../../services/api'
 import { useAuth } from '../../../hooks/useAuth'
 import { notify } from '../../../services/notifications'
@@ -229,6 +230,12 @@ export default function AccountButton({ isOpen: controlled_open, onOpenChange })
             {user.user_username ? `@${user.user_username}` : `${user.user_first_name} ${user.user_last_name}`}
           </span>
         )}
+        <Link
+          to='/meetings'
+          className='text-primary-white/85 hover:text-primary-white font-montserrat font-semibold text-sm whitespace-nowrap underline-offset-4 hover:underline'
+        >
+          My meetings
+        </Link>
         <button
           type='button'
           onClick={async () => {

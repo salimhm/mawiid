@@ -4,6 +4,7 @@ import { lib_middleware_context } from '@lib/middleware.lib'
 import { dto_anis } from '@module/tenant/anis/anis.dto'
 import { service_anis } from '@module/tenant/anis/anis.service'
 import { service_anis_recap } from '@module/tenant/anis/anis-recap.service'
+import { service_anis_meetings } from '@module/tenant/anis/anis-meetings.service'
 
 export const controller_anis = new Elysia({ prefix: '/anis' })
   .use(lib_middleware_context)
@@ -43,6 +44,15 @@ export const controller_anis = new Elysia({ prefix: '/anis' })
       return await service_anis_recap.find(query, payload, database, redis)
     },
     dto_anis.recap_find,
+  )
+  .get(
+    '/meetings',
+    async (context) => {
+      const { payload, query, database, redis } = context
+
+      return await service_anis_meetings.find(query, payload, database, redis)
+    },
+    dto_anis.meetings,
   )
   .get(
     '/recap/export',

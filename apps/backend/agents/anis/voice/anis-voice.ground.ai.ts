@@ -14,7 +14,18 @@ export type voice_ground_meeting = {
 // "Did we forget anything?", "what is left?", "have we covered everything?", "what are the
 // goals?" (English, French, Darija in Latin or Arabic letters): the answer is the Clerk's state.
 const coverage_question =
-  /\b(forg[eo]t\w*|left|remain\w*|miss\w*|cover\w*|still open|done with|goals?|agenda|objecti\w*|ordre du jour|oubli\w*|reste\w*|couvert\w*|manqu\w*|nsina|ba9i|baqi)\b|نسينا|بقى|باقي|الأهداف|جدول/i
+  /\b(forg[eo]t\w*|miss\w*|cover\w*|still open|done with|goals?|agenda|objecti\w*|ordre du jour|oubli\w*|couvert\w*|manqu\w*|nsina)\b|نسينا|الأهداف|جدول/i
+
+// "Left" alone is about the agenda ("what is left?"), but not with a time word ("how many
+// minutes are left?": the clock) or about a person ("who left?").
+const left_question = /\b(left|remain\w*|rest(?:e|ent|ant\w*|er\w*)|ba9i|baqi)\b|بقى|باقي/i
+const time_question = /\b(how long|time|minutes?|mins?|hours?|seconds?|temps|heures?|secondes?|lwe9t|lwa9t|lweqt|wa9t|d9i9a|d9aye9|dqiqa|dqayeq)\b|وقت|دقيق|دقائق|دقايق|ساعة/i
+const person_left_question = /\bwho(?:'s|\s+has|\s+have|\s+just|\s+already)*\s+left\b/i
+
+function is_coverage_question(question: string) {
+  if (coverage_question.test(question)) return true
+  return left_question.test(question) && !time_question.test(question) && !person_left_question.test(question)
+}
 
 // "Who is here?", "who is in the meeting?", "qui est là ?", "chkoun hna?".
 const presence_question =
@@ -57,7 +68,7 @@ export function anis_voice_ground(question: string, answer: citation_answer, mee
   const covered = answer.covered.filter((entry) => state.get(entry.goal_id)?.state === 'covered')
   let next: citation_answer = { ...answer, covered }
 
-  if (coverage_question.test(question)) {
+  if (is_coverage_question(question)) {
     // The whole coverage answer from the Clerk's state, critical points first.
     const open = meeting.agenda
       .filter((item) => item.state !== 'covered')

@@ -61,7 +61,7 @@ describe('create_clerk_loop', () => {
     expect(ensure_group).toHaveBeenCalledTimes(1)
   })
 
-  test('checks the time every 30 s without new phrases', async () => {
+  test('checks the time every 15 s without new phrases', async () => {
     await loop.tick(0)
     await loop.tick(clerk_tick_ms - 1)
     expect(run).toHaveBeenCalledTimes(1)
@@ -132,7 +132,7 @@ describe('create_clerk_loop', () => {
     run.mockResolvedValue({ ran: true, transcript_sealed_at: new Date(20_000), host_user_id: 1, changed_items: 0, items: [], alerts: [], private: [] })
     await loop.tick(10_000)
     expect(redis.sets.get(lib_room_stream_active_key)?.has(room_uid)).toBe(true)
-    // The seal time is known now, so the run happens at the seal, not 30 s after the last one.
+    // The seal time is known now, so the run happens at the seal, not 15 s after the last one.
     await loop.tick(20_000)
     expect(run).toHaveBeenCalledTimes(2)
     expect(redis.sets.get(lib_room_stream_active_key)?.has(room_uid)).toBe(false)

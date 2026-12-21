@@ -12,6 +12,7 @@ import {
   dueNudges,
   loadBrief,
   loadMemory,
+  nudgeKey,
   nudgeFromServer,
   saveBrief,
   saveMemory,
@@ -125,7 +126,7 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
         setServerStates(statesFromServer(data?.items))
         // Alerts already sent count as fired here too, so this page does not repeat them.
         for (const alert of data?.alerts || [])
-          firedRef.current = { ...firedRef.current, [alert.kind]: true }
+          firedRef.current = { ...firedRef.current, [nudgeKey(alert.item_keys?.[0])]: true }
         if (server && (server.items.length || server.goal)) {
           lastSentRef.current = JSON.stringify(briefToServer(roomCode, server))
           setBriefState(server)
@@ -175,6 +176,17 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
   const pushFeed = useCallback((entries) => {
     setFeed((prev) => [...prev, ...entries].slice(-FEED_MAX))
   }, [])
+
+  // Every card goes in the conversation; the floating one shows a critical point first, and a
+  // lesser one does not take its place.
+  const showNudges = useCallback((entries) => {
+    pushFeed(entries)
+    if (panelVisibleRef.current)
+      return
+    const first = entries.find((entry) => entry.tone === 'alert') || entries[0]
+    setNudge((shown) => (shown?.tone === 'alert' && first.tone !== 'alert' ? shown : first))
+    setUnseen(true)
+  }, [pushFeed])
 
   // The answer from what this page heard (no server, or the server did not answer in time).
   const answerLocally = useCallback((text) => {
@@ -316,24 +328,18 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
       if (!due.length)
         return
       for (const entry of due)
-        firedRef.current = { ...firedRef.current, [entry.kind]: true }
-      // Several due at once (a late join): the latest one says it all.
-      const latest = { ...due.at(-1), id: feedId(), kind: 'nudge', nudge: due.at(-1).kind, at: elapsed }
-      pushFeed([latest])
-      if (!panelVisibleRef.current) {
-        setNudge(latest)
-        setUnseen(true)
-      }
+        firedRef.current = { ...firedRef.current, [nudgeKey(entry.items[0])]: true }
+      showNudges(due.map((entry) => ({ ...entry, id: feedId(), kind: 'nudge', nudge: entry.kind, at: elapsed })))
     }
     check()
     const interval = setInterval(check, NUDGE_CHECK_MS)
     return () => clearInterval(interval)
-  }, [getElapsed, pushFeed, brief.minutes, brief.items.length])
+  }, [getElapsed, showNudges, brief.minutes, brief.items.length])
 
-  // mawiid.anis.v1. Anyone: answers to their own questions. The server Clerk's point states
-  // (from the saved transcript) and time alerts: about the meeting's brief for the host, about
-  // their private agenda (private: true) for anyone else. Each kind of alert shows once,
-  // whichever of this page or the server is first.
+  // mawiid.anis.v1. Anyone: answers to their own questions, and the goal cards of the meeting's
+  // brief. The point states (from the saved transcript) are the meeting's for the host, and those
+  // of their private agenda (private: true, with its own cards) for anyone else. Each goal's card
+  // shows once, whichever of this page or the server is first.
   useEffect(() => {
     if (!subscribeAnis)
       return
@@ -342,24 +348,23 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
         showServerAnswer(event)
         return
       }
-      // Only events about this person's own brief: the meeting's for the host, private otherwise.
-      if (Boolean(event.private) === isHost)
-        return
+      // The points on this page are this person's own: the meeting's for the host, private otherwise.
+      const own = Boolean(event.private) !== isHost
       if (event.type === 'anis.items') {
-        setServerStates(statesFromServer(event.items))
+        if (own)
+          setServerStates(statesFromServer(event.items))
         return
       }
-      if (event.type !== 'anis.alert' || firedRef.current[event.kind])
+      if (event.type !== 'anis.alert')
         return
-      firedRef.current = { ...firedRef.current, [event.kind]: true }
-      const entry = { ...nudgeFromServer(event), id: feedId(), kind: 'nudge', nudge: event.kind, at: getElapsed() }
-      pushFeed([entry])
-      if (!panelVisibleRef.current) {
-        setNudge(entry)
-        setUnseen(true)
-      }
+      const key = own ? nudgeKey(event.item_keys[0]) : `meeting:${nudgeKey(event.item_keys[0])}`
+      if (firedRef.current[key])
+        return
+      firedRef.current = { ...firedRef.current, [key]: true }
+      const card = nudgeFromServer(event)
+      showNudges([{ ...card, text: own ? card.text : `Meeting agenda: ${card.text}`, id: feedId(), kind: 'nudge', nudge: event.kind, at: getElapsed() }])
     })
-  }, [isHost, subscribeAnis, getElapsed, pushFeed, showServerAnswer])
+  }, [isHost, subscribeAnis, getElapsed, showNudges, showServerAnswer])
 
   useEffect(() => {
     if (!nudge)

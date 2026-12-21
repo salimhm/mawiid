@@ -122,6 +122,7 @@ model Transcript {
   transcript_text       String
   transcript_started_ms Int
   transcript_ended_ms   Int
+  transcript_confidence Float?
   created_at            DateTime      @default(now())
   deleted_at            DateTime?
   room                  Room          @relation(fields: [room_id], references: [room_id])
@@ -264,6 +265,7 @@ model AnisPrivateAlert {
   agent                           String   @default("anis")
   user_id                         Int
   anis_private_alert_kind         String
+  anis_private_alert_goal_id      String   @default("")
   anis_private_alert_severity     String
   anis_private_alert_title        String
   anis_private_alert_text         String
@@ -272,7 +274,7 @@ model AnisPrivateAlert {
   created_at                      DateTime @default(now())
   room                            Room     @relation(fields: [room_id], references: [room_id])
 
-  @@unique([room_id, user_id, anis_private_alert_kind], map: "anis_private_alert_room_id_user_id_kind_idx")
+  @@unique([room_id, user_id, anis_private_alert_kind, anis_private_alert_goal_id], map: "anis_private_alert_room_id_user_id_kind_goal_id_idx")
   @@map("anis_private_alert")
 }
 
@@ -283,6 +285,7 @@ model AnisAlert {
   tenant_id               String   @default("")
   agent                   String   @default("anis")
   anis_alert_kind         String
+  anis_alert_goal_id      String   @default("")
   anis_alert_severity     String
   anis_alert_title        String
   anis_alert_text         String
@@ -292,7 +295,7 @@ model AnisAlert {
   created_at              DateTime @default(now())
   room                    Room     @relation(fields: [room_id], references: [room_id])
 
-  @@unique([room_id, anis_alert_kind], map: "anis_alert_room_id_kind_idx")
+  @@unique([room_id, anis_alert_kind, anis_alert_goal_id], map: "anis_alert_room_id_kind_goal_id_idx")
   @@map("anis_alert")
 }
 

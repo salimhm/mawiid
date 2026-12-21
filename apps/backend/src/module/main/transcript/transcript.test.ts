@@ -80,6 +80,7 @@ describe('service_transcript.internal', () => {
         transcript_text: 'Bonjour à tous.',
         transcript_started_ms: 1200,
         transcript_ended_ms: 2400,
+        transcript_confidence: null,
       },
       update: {},
     });

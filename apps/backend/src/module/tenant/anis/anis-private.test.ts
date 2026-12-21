@@ -96,7 +96,7 @@ async function say(user_id: number, text: string, seconds: number) {
 }
 
 const host_brief = () =>
-  service_anis.brief_update({ room_uid, room_brief_goal: 'Close Q1', room_brief_minutes: 30, items: [item('p1', 'Budget review')] }, host, database, send())
+  service_anis.brief_update({ room_uid, room_brief_goal: 'Close Q1', room_brief_minutes: 30, items: [item('p1', 'Budget review', { room_agenda_item_hints: 'budget' })] }, host, database, send())
 
 const alice_brief = (minutes = 30) =>
   service_anis.private_brief_update(
@@ -221,26 +221,26 @@ describe('the Clerk follows private agendas', () => {
   test('private alerts go to their owner only, once each, never in the host alerts', async () => {
     await host_brief()
     await alice_brief(10)
-    // 10 planned minutes: closing at 8 min (a fifth of a short meeting), with both points open.
-    const result = await run(8 * 60 + 5)
+    // 10 planned minutes: from minute 3, a card for each of the two open points.
+    const result = await run(3 * 60 + 5)
     if (!result.ran) throw new Error('not ran')
     expect(result.alerts).toEqual([])
-    expect(result.private[0]?.alerts.map((alert) => [alert.kind, alert.recipient_user_id])).toEqual([['closing', 2]])
+    expect(result.private[0]?.alerts.map((alert) => [alert.kind, alert.recipient_user_id])).toEqual([['goal_open', 2], ['goal_open', 2]])
     expect(await fixture.vault.anisAlert.count()).toBe(0)
-    expect(await fixture.vault.anisPrivateAlert.count({ where: { user_id: 2, anis_private_alert_kind: 'closing' } })).toBe(1)
+    expect(await fixture.vault.anisPrivateAlert.count({ where: { user_id: 2, anis_private_alert_kind: 'goal_open' } })).toBe(2)
 
-    // Once per kind.
-    const again = await run(8 * 60 + 40)
+    // Once per point.
+    const again = await run(3 * 60 + 40)
     if (!again.ran) throw new Error('not ran')
     expect(again.private[0]?.alerts).toEqual([])
 
     // The owner reads it with their agenda; the host's alerts do not have it.
-    expect((await service_anis.private_brief_find({ room_uid }, alice, database, send())).data?.alerts.map((alert) => alert.kind)).toEqual(['closing'])
+    expect((await service_anis.private_brief_find({ room_uid }, alice, database, send())).data?.alerts.map((alert) => alert.kind)).toEqual(['goal_open', 'goal_open'])
     expect((await service_anis.brief_find({ room_uid }, host, database, send())).data?.alerts).toEqual([])
 
     // Delivery: the private alert and states to Alice's identity only, marked private.
     const events = clerk_deliver.events(room_uid, result)
-    expect(events.map((entry) => [entry.identity, entry.event.type, (entry.event as { private?: true }).private])).toEqual([['user_2', 'anis.alert', true]])
+    expect(events.map((entry) => [entry.identities, entry.event.type, (entry.event as { private?: true }).private])).toEqual([[['user_2'], 'anis.alert', true], [['user_2'], 'anis.alert', true]])
   })
 })
 

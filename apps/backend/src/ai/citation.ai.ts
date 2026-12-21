@@ -1,4 +1,4 @@
-import type { type_anis_answer } from '@contracts/room'
+import type { type_anis_answer, type_anis_reason_code } from '@contracts/room'
 import type { type_agent_anis_voice } from '@agents/constant/types'
 
 export type citation_answer = Omit<type_anis_answer, 'question_id'>
@@ -6,12 +6,17 @@ export type citation_answer = Omit<type_anis_answer, 'question_id'>
 // The Citation Check (guideline §5.3 layer 5, red line 7). Runs on every model answer before
 // it is saved or sent: a span_id must be a phrase of this meeting, a goal_id a point of its
 // brief. Unbacked claims are dropped, and moved to not_sure with the reason, never kept.
+const citation_failed: type_anis_reason_code = 'citation'
 export type citation_scope = { span_ids: Set<string>; goals: Map<string, string> }
 
 // A model that writes the placeholder instead of leaving the answer empty.
 const citation_placeholder = /^\s*(not?[_ ]?sure|n\/a|none)\.?\s*$/i
 
 const citation_escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+// What is left of a sentence that only gave the source: "This information is [cited in SG_1]."
+const citation_leftover =
+  /^(?:(?:this|that|it|the)(?:\s+(?:information|statement|answer|detail|fact|figure))?(?:\s+(?:is|was|comes?|came|has been))?(?:\s+(?:stated|cited|mentioned|said|found|based|supported|backed|confirmed|noted|given|referenced))?|(?:ceci|cela|cette (?:information|réponse)|c['\u2019]est)(?:\s+(?:est|a été|vient|provient))?(?:\s+(?:indiquée?|citée?|mentionnée?|dite?|basée?|confirmée?))?)\s*[.!?]?$/i
 
 // The answer text is read by people: ids belong in the fields, not in the sentences. Qwen3
 // writes them anyway ("(goal_id: p1)", "with span_id SG_1"), so they are taken out here.
@@ -35,10 +40,15 @@ export function citation_clean_text(text: string, ids: Iterable<string>) {
     .trim()
   if (cleaned === text.trim()) return cleaned
   // An id taken out can leave its preposition behind: "This was covered in." (seen with Qwen3).
-  return cleaned
+  const repaired = cleaned
     .replace(/\s+(?:in|under|from|by|with|at|see|on|of|dans|sous|par|avec|selon|de|du|des)(?=\s*(?:[.,;:!?)]|$))/gi, '')
     .replace(/\s+([.,;:!?])/g, '$1')
     .trim()
+  // Only sentences the cleaning cut short: one the model wrote that way stays.
+  return repaired
+    .split(/(?<=[.!?])\s+/)
+    .filter((sentence) => text.includes(sentence) || !citation_leftover.test(sentence))
+    .join(' ')
 }
 
 export function ai_citation_check(output: type_agent_anis_voice, scope: citation_scope) {
@@ -63,10 +73,7 @@ export function ai_citation_check(output: type_agent_anis_voice, scope: citation
     }
     dropped++
     if (title === undefined) invented++
-    not_sure.push({
-      point: title ?? entry.goal_id,
-      reason: title === undefined ? 'not a point of this meeting' : 'no phrase of this meeting backs it',
-    })
+    not_sure.push({ point: title ?? 'the answer', reason: citation_failed })
   }
 
   const covered_ids = new Set(covered.map((entry) => entry.goal_id))
@@ -91,7 +98,7 @@ export function ai_citation_check(output: type_agent_anis_voice, scope: citation
   // something else: it is not shown.
   if (invented && text && !span_ids.length && !covered.length) {
     text = ''
-    not_sure.unshift({ point: 'the answer', reason: 'it cited phrases or points that are not in this meeting' })
+    not_sure.unshift({ point: 'the answer', reason: citation_failed })
   }
 
   return {

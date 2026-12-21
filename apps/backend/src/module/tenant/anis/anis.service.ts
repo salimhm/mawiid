@@ -111,9 +111,8 @@ export const service_anis = {
     }
   },
 
-  // The Clerk's alerts are for the host (guideline §8.5).
-  async alerts(vault: room_vault, room_id: number, role: string) {
-    if (role !== 'host') return []
+  // The Clerk's goal cards on the meeting's brief, for every member (book §6).
+  async alerts(vault: room_vault, room_id: number) {
     return await vault.anisAlert.findMany({ where: { room_id }, orderBy: { created_at: 'asc' } })
   },
 
@@ -134,10 +133,10 @@ export const service_anis = {
     database: ReturnType<typeof create_database_client>,
     redis: RedisClient,
   ): Promise<Static<(typeof dto_anis.brief_find.response)[200]>> {
-    const { vault, room, member } = await service_room.authorize(query.room_uid, payload, database, redis)
+    const { vault, room } = await service_room.authorize(query.room_uid, payload, database, redis)
     const found = await service_vault_migration.run(room.room_uid, database, () => service_anis.load(vault, room.room_id))
     if (!found) return { data: null }
-    const alerts = await service_anis.alerts(vault, room.room_id, member.room_member_role)
+    const alerts = await service_anis.alerts(vault, room.room_id)
     return { data: service_anis.view(room.room_uid, found.brief, found.items, alerts) }
   },
 
@@ -208,7 +207,7 @@ export const service_anis = {
     // The Clerk follows rooms with a brief, even before the first phrase is saved.
     await lib_room_stream_activate(redis, room.room_uid)
     const found = await service_anis.load(vault, room.room_id)
-    const alerts = await service_anis.alerts(vault, room.room_id, member.room_member_role)
+    const alerts = await service_anis.alerts(vault, room.room_id)
     return { data: service_anis.view(room.room_uid, found!.brief, found!.items, alerts) }
   },
 

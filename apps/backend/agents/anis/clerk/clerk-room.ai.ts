@@ -16,7 +16,6 @@ import {
   clerk_tally,
   type clerk_progress,
   type clerk_alert,
-  type clerk_alert_kind,
   type clerk_brief,
   type clerk_segment,
   type clerk_state,
@@ -33,7 +32,7 @@ const clerk_hit_ats_max = 200
 
 // Per room, the counts so far and the last transcript row they include. Many rooms run at once
 // for hours: each run adds only the phrases saved since the last one instead of re-reading the
-// whole transcript every 30 s. In memory: after a restart, or on another agents instance, the
+// whole transcript every 15 s. In memory: after a restart, or on another agents instance, the
 // first run reads the room once. Started over when the brief's words change, when a phrase
 // already counted was removed, and for the last run of a closed room.
 type clerk_cache_entry = { progress: clerk_progress; cursor: number; rows: number; last_at: number | null }
@@ -66,6 +65,8 @@ export type clerk_run_result =
       changed_items: number
       items: { key: string; state: clerk_state; hits: number }[]
       alerts: clerk_saved_alert[]
+      // Who sees the meeting's goal cards: everyone in the meeting (book §6). Set with new alerts.
+      alert_user_ids?: number[]
       // Each participant's private agenda, for its owner only.
       private: clerk_private_result[]
     }
@@ -96,6 +97,14 @@ async function clerk_host(vault: room_vault, room: Room) {
     select: { user_id: true },
   })
   return host?.user_id ?? room.user_id
+}
+
+async function clerk_members(vault: room_vault, room: Room, host_user_id: number) {
+  const members = await vault.roomMember.findMany({
+    where: { room_id: room.room_id, room_member_status: 'active', room_member_banned_at: null, deleted_at: null },
+    select: { user_id: true },
+  })
+  return [...new Set([host_user_id, ...members.map((member) => member.user_id)])]
 }
 
 export const clerk_room = {
@@ -192,6 +201,7 @@ export const clerk_room = {
         user_id: true,
         transcript_text: true,
         transcript_started_ms: true,
+        transcript_confidence: true,
         created_at: true,
         translations: { where: { deleted_at: null }, select: { translation_text: true } },
       },
@@ -201,6 +211,7 @@ export const clerk_room = {
       speaker_id: row.user_id,
       text: [row.transcript_text, ...row.translations.map((translation) => translation.translation_text)].join('\n'),
       at: clerk_at(room, row.created_at, row.transcript_started_ms),
+      confidence: row.transcript_confidence,
     }))
 
     const progress = clerk_tally(all, transcript, cached?.progress, { span_ids: clerk_span_ids_max, hit_ats: clerk_hit_ats_max })
@@ -258,8 +269,8 @@ export const clerk_room = {
         },
       })
 
-    const fired_rows = await vault.anisAlert.findMany({ where: { room_id: room.room_id }, select: { anis_alert_kind: true } })
-    const fired = Object.fromEntries(fired_rows.map((row) => [row.anis_alert_kind, true])) as Partial<Record<clerk_alert_kind, boolean>>
+    const fired_rows = await vault.anisAlert.findMany({ where: { room_id: room.room_id, anis_alert_kind: 'goal_open' }, select: { anis_alert_goal_id: true } })
+    const fired = new Set(fired_rows.map((row) => row.anis_alert_goal_id))
     const due = clerk_due_alerts(brief, analysis, elapsed, fired)
     const host_user_id = await clerk_host(vault, room)
     const alerts: clerk_saved_alert[] = []
@@ -272,6 +283,7 @@ export const clerk_room = {
               tenant_id,
               room_id: room.room_id,
               anis_alert_kind: alert.kind,
+              anis_alert_goal_id: alert.item_keys[0]!,
               anis_alert_severity: alert.severity,
               anis_alert_title: alert.title,
               anis_alert_text: alert.text,
@@ -290,7 +302,7 @@ export const clerk_room = {
           })
           alerts.push({ ...alert, recipient_user_id, anis_alert_id: saved.anis_alert_id, created_at: saved.created_at })
         } catch (error) {
-          // Already fired (unique room and kind): another run saved it first.
+          // Already fired (unique room, kind and goal): another run saved it first.
           if (clerk_p2002(error)) continue
           throw error
         }
@@ -339,10 +351,10 @@ export const clerk_room = {
         })
 
       const own_fired_rows = await vault.anisPrivateAlert.findMany({
-        where: { room_id: room.room_id, user_id: own.user_id },
-        select: { anis_private_alert_kind: true },
+        where: { room_id: room.room_id, user_id: own.user_id, anis_private_alert_kind: 'goal_open' },
+        select: { anis_private_alert_goal_id: true },
       })
-      const own_fired = Object.fromEntries(own_fired_rows.map((row) => [row.anis_private_alert_kind, true])) as Partial<Record<clerk_alert_kind, boolean>>
+      const own_fired = new Set(own_fired_rows.map((row) => row.anis_private_alert_goal_id))
       const own_alerts: clerk_saved_alert[] = []
       for (const alert of clerk_due_alerts(own.brief, own_analysis, elapsed, own_fired)) {
         try {
@@ -352,6 +364,7 @@ export const clerk_room = {
               room_id: room.room_id,
               user_id: own.user_id,
               anis_private_alert_kind: alert.kind,
+              anis_private_alert_goal_id: alert.item_keys[0]!,
               anis_private_alert_severity: alert.severity,
               anis_private_alert_title: alert.title,
               anis_private_alert_text: alert.text,
@@ -388,6 +401,7 @@ export const clerk_room = {
       changed_items,
       items: analysis.items.map((item) => ({ key: item.key, state: item.state, hits: item.hits })),
       alerts,
+      ...(alerts.length ? { alert_user_ids: await clerk_members(vault, room, host_user_id) } : {}),
       private: private_results,
     }
   },

@@ -73,7 +73,7 @@ const isMessage = (value) =>
     && typeof value.message_text === 'string'
     && typeof value.created_at === 'string'
 
-const ANIS_KINDS = ['halfway', 'closing', 'overtime']
+const ANIS_KINDS = ['goal_open']
 const ANIS_STATES = ['open', 'touched', 'covered']
 
 const isAnisAlert = (value) =>

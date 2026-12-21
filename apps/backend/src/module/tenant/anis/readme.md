@@ -48,7 +48,21 @@ How the red lines still hold:
 - Tests: `anis-private.test.ts` (owner-only reads, host refused, shared brief never contains it,
   separate counts, alerts to the owner only, Voice and Citation Check scoped to the asker).
 
+## Which document wins
+
+`MAWIID-AI-BOOK.md` (27 Nov 2026) wins over the MVP1 guideline wherever they disagree (team decision
+of 21 Dec 2026). For Anis that sets: the coverage rule, the 0.45 confidence floor, the goal card at
+7 minutes, the 15 s tick, 12 phrases for Voice, sampling (Voice 0.1 / 800, Scribe 0.1 / 2000), the
+reason codes, goal cards for every participant, and the count of lines Scribe left out.
+
 ## Clerk (`agents/anis/clerk/`, run by `src/agents.ts`)
+
+Coverage (book §7.1): a phrase that contains a **cue** as whole words covers the point. The cues are
+the point's hints, separated by commas. Without a cue, a phrase that shares three content words with
+the title marks it `touched`. So a point with no cue can never be covered; the editor says so.
+A phrase whose `transcript_confidence` is under 0.45 is saved and is not coverage. The caption worker
+sends it (Whisper's average word probability); a phrase without one counts.
+
 
 - `clerk.ai.ts`: `clerk_analyze`, `clerk_due_alerts`, `clerk_wake_query`, ported from
   `frontend/src/lib/anis.js` with the same thresholds. `clerk.ai.test.ts` checks both agree.
@@ -59,12 +73,13 @@ How the red lines still hold:
   when a point's title or hints change, when a counted phrase was removed, and for the last run
   of a closed room. It skips questions to Anis, writes each
   point's `state`, `hits`, `covered_span_ids` (transcript_segment_id) and `covered_at`, and saves
-  due time alerts (`halfway`, `closing`, `overtime`) for the host in `anis_alert`, once per kind.
-  `closing` ("X minutes left") names every goal still open, critical ones first.
+  due time alerts (`goal_open`) in `anis_alert`: from
+  420 s before the planned end (`ANIS_WARN_SECONDS`), one card for each goal whose state is still
+  `open`, critical ones first, once per goal. A touched goal gets none.
   The meeting clock is `room_started_at`. A Redis lock keeps one writer per room.
 - `clerk-loop.ai.ts`: follows the rooms in `room_streams:active` (any room with a stream or a
   brief) with the `anis` consumer group on `room:{uid}:events`. Runs on new phrases, otherwise
-  every 30 s; after `room.closed` it runs once more when the transcript is sealed, then stops
+  every 15 s; after `room.closed` it runs once more when the transcript is sealed, then stops
   following the room. It then puts `room.sealed` on the room stream, once per room (a Redis
   marker), without making the room active again (guideline §8.1). Each run also returns the
   seal time from the vault (`room_closed_at` + grace), so a restarted service that never read
@@ -74,20 +89,22 @@ Run it: `bun run dev:agents` (local), or the `agents` service in `infra/compose/
 
 ## Delivery (`mawiid.anis.v1`, `agents/anis/clerk/clerk-deliver.ai.ts`)
 
-After each run the agents service sends, to the host's identity only:
+After each run the agents service sends the goal cards to every active member of the meeting (book
+§6) and the point states to the host only; a private agenda's go to its owner only:
 
 | Event | When | Carries |
 |---|---|---|
-| `anis.alert` | A new alert was saved | id, kind, severity, title, text, item keys, `goals` (`goal_id`, `title`, `state`: open or touched, the guideline's alert shape), minutes left |
+| `anis.alert` | A new alert was saved | id, kind, severity, title, text, item keys, `goals` (the one goal: `goal_id`, `title`, `state`), minutes left |
 | `anis.items` | A point's state changed | `{ key, state, hits }` per point, no titles |
 
 Flat events with a `type`, like the other LiveKit topics (types in `packages/contracts/src/room.ts`).
 The browser accepts them only from the server (no participant). A lost packet loses nothing:
-`GET /anis/brief` returns the states and, to the host, the saved alerts.
+`GET /anis/brief` returns the states and the saved alerts.
 
-In the panel (`useAnis`, host only): a point shows the further of the browser's and the server's
+In the panel (`useAnis`): a point shows the further of the browser's and the server's
 state (a manual mark wins), so points covered while the host's captions were off still show.
-Each alert kind shows once, whichever of the page or the server is first.
+The browser does not know a caption's confidence, so for a phrase heard badly it can show a point
+covered that the server does not count. Each goal's card shows once, whichever of the page or the server is first.
 
 Where the transcript comes from: the caption worker (`services/ai`) in agents mode (guideline
 §8.1). The backend dispatches it when the LiveKit room is created (`lib_livekit_translator`,
@@ -110,14 +127,25 @@ calls at a time, and for each question:
    (`anis-voice.prompt.agent.ts`, a draft for Sagin), its six tools only (Tool Broker), the
    answer schema forced by vLLM and checked by zod, one retry. The whole answer has 8 s
    (`AI_ANIS_VOICE_TIMEOUT_MS`), counted from the question, so time waiting for a model slot
-   counts; past it the answer is `not_sure`.
+   counts; past it the answer is `model_unavailable` (below).
 2. `ai_citation_check`: every span_id must be a phrase of this meeting and every goal_id a point
    of its brief; the rest is dropped and listed in `not_sure` with the reason.
 3. Saved: the answer, an `ai_usage` row (model, tokens, latency, outcome; no prompt), an audit row.
 4. Sent to the asker only on `mawiid.anis.v1` (`anis.answer`).
 
-A timeout, an error or an answer outside the schema gives `not_sure` with the reason, never a
-guess. Each tool call is audited (`ai.tool.call` / `ai.tool.denied`, ids only).
+Never a guess. These codes can stand in `not_sure[].reason`; the page writes the sentence:
+
+- `model_unavailable`: a timeout or an error. `answer` is empty, and `covered` / `uncovered` are
+  the Clerk's lists (rules, no model), with the asker's own private points. Status `failed`;
+  `ai_usage` keeps `timeout` or `error`.
+- `citation`: nothing in this meeting backs the claim, which was left out.
+- `schema`: the model did not answer in the expected form.
+- `needs_azimuth`: the question needs company data. Either the model says so, or the router would
+  send it to Azimuth (its name, or a data question with a term of the approved catalog), and the
+  answer cites nothing from this meeting: its text is then dropped. An answer that cites the
+  meeting stands. Status `answered`. Voice does not call Azimuth.
+
+ Each tool call is audited (`ai.tool.call` / `ai.tool.denied`, ids only).
 
 The tools (`meeting_get_agenda`, `_goals`, `_briefing`, `_search_transcript`, `_roster`, `_clock`)
 are read-only and take the room from the platform context, never from the model. Search is
@@ -171,6 +199,22 @@ confirmed. "Recap ready" (`anis.recap`, ids and status only) goes to the host wh
 ready and to every member when the host confirms or discards it; as the room has usually ended,
 the end page also keeps checking for members while the host reviews. The browser recap stays below it.
 
+### My meetings (`GET /anis/meetings`, page `/meetings`)
+
+Someone who leaves a meeting early, or joins another one, no longer depends on the end page to
+reach its recap. Each join (`POST /room/join`) records a `room_visit` row in the main database
+(`user_id`, `room_uid`, last join time: ids only, best effort, a failed save never blocks the
+join). `GET /anis/meetings?page=&take=` lists the caller's visits, newest first, and reads each
+room from its own vault behind the usual membership check: rooms the caller was removed or banned
+from, and deleted rooms, are left out. Each row carries the title, dates, role, the recap status
+as GET /anis/recap would give it to the caller, `can_confirm`, `can_export` (confirmed only), and
+for a participant the counts of their own private agenda. No recap body, no agenda titles: the
+page opens a meeting with `AnisServerRecap` and `AnisPrivateRecap`, so the host confirms there,
+members read and export the confirmed recap, and each participant sees their private agenda.
+Nothing new leaves the tenant: the same endpoints, confirmed recaps only, each export audited.
+Meetings joined before this change are not listed (there was no visit to record).
+Tests: `src/module/tenant/anis/anis-meetings.test.ts`.
+
 ## Health and metrics (`src/ai/metrics.ai.ts`)
 
 The agents service serves `GET /health` and `GET /metrics` on `AGENTS_HEALTH_PORT` (3200),
@@ -198,8 +242,8 @@ are settings (`AI_ANIS_VOICE_TIMEOUT_MS`, `AI_ANIS_SCRIBE_TIMEOUT_MS`).
   removed row. A unique index on the link stops the chain forking (guideline §8.2, challenge 14).
 - Both Clerk writes append audit (architecture §9.1).
 - An answer may be empty when the list is the answer; it carries `question_id` (architecture §5.1).
-- Temperature, token limit, timeout and the closing-alert threshold are deployment settings
-  (`AI_<PROFILE>_*`, `ANIS_CLOSING_*`; architecture §10).
+- Temperature, token limit, timeout and the goal card lead are deployment settings
+  (`AI_<PROFILE>_*`, `ANIS_WARN_SECONDS`; architecture §10).
 - No meeting text in logs (red line 11): the agents use `ai_agent_logger` (`src/ai/log.ai.ts`)
   instead of VoltAgent's logger, which writes model error messages; failures are logged with ids,
   the reason and the error's name only (`ai_error_name`).

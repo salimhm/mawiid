@@ -16,7 +16,7 @@
 ## Anis (Saad)
 
 - `anis/index.ts`: `agent_anis`, the entry the workflow calls. `meeting_id` is the room uid. It refuses another tenant, answers from that room's vault only with Anis Voice and the Citation Check, and writes one `ai_usage` row and one audit row (ids and counts only). The workflow returns the answer as text; `POST /anis/ask` returns the full shape (covered and uncovered goals, span ids). It also exports the three loops the agents service (`src/agents.ts`) runs.
-- `anis/clerk/`: rules, no model. Goal coverage (open, touched, covered) and the host's alerts (`halfway`, "X min left, goal open", `overtime`). Works when the model is down.
+- `anis/clerk/`: rules, no model. Goal coverage (open, touched, covered) and the host's alerts (`goal_open`, one card per goal still open 7 minutes before the end). Works when the model is down.
 - `anis/voice/`: live questions. Prompt, agent (the `meeting_*` tools through the Tool Broker, schema-forced answer), the run (8 s from the question, then Citation Check, vault, `ai_usage`, audit) and the loop that answers questions saved by `POST /anis/ask`.
 - `anis/scribe/`: the recap draft after the room ends, within 40 s, confirmed by the host.
 - `anis/anis-meetings.test.ts`: French and Darija meetings end to end, with the red lines.

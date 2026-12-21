@@ -146,6 +146,7 @@ class Segment:
     # Mawiid language -> text. Finals that ended mid-sentence are translated with the next one:
     # the translation is saved on the last of them and the earlier ones have none.
     translations: dict[str, str]
+    confidence: float | None = None  # how sure speech-to-text was, 0 to 1
 
 
 class _Speaker:
@@ -631,6 +632,7 @@ class RoomPipeline:
                         started_ms=round((speaker.offset + result.start) * 1000),
                         ended_ms=round((speaker.offset + result.end) * 1000),
                         translations=translations if i == len(segments) - 1 else {},
+                        confidence=result.confidence,
                     )
                 )
 

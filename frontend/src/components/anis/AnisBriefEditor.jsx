@@ -96,18 +96,24 @@ export default function AnisBriefEditor({ value, onChange, autoFocus = false }) 
                   <BiX className='w-5 h-5' />
                 </button>
               </div>
-              {/* Other words people may use for the point; shown while the point is being edited. */}
+              {/* The cues: hearing one of them is what covers the point. */}
               <input
-                className={`${FIELD} h-8 text-[12px] ml-[26px] w-[calc(100%-110px)] ${item.hints ? '' : 'hidden group-focus-within:block'}`}
+                className={`${FIELD} h-8 text-[12px] ml-[26px] w-[calc(100%-110px)]`}
                 value={item.hints}
                 maxLength={160}
-                aria-label={`Other words for ${item.title}`}
-                placeholder='Also listen for: price, cost…'
+                aria-label={`Cue words for ${item.title}`}
+                placeholder='Cue words, one is enough: price, cost…'
                 onChange={(e) => updateItem(item.id, { hints: e.target.value })}
               />
             </li>
           ))}
         </ol>
+
+        {items.some((item) => !item.hints?.trim()) && (
+          <p className='font-inter text-[11px] leading-snug text-amber-300/80'>
+            Add cue words, separated by commas. Anis marks a point covered when it hears one of them; without any, it can only see the point was mentioned.
+          </p>
+        )}
 
         {!full && (
           <form

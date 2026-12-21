@@ -269,6 +269,13 @@ export default function MeetEndedPage() {
               Back to home
             </button>
           </div>
+          <button
+            type='button'
+            onClick={() => navigate('/meetings')}
+            className='mt-4 font-inter text-[13px] text-primary-white/60 hover:text-primary-white underline-offset-4 hover:underline cursor-pointer'
+          >
+            No need to wait here: the recap stays in My meetings
+          </button>
 
           <AnisServerRecap roomCode={roomCode} />
           <AnisPrivateRecap roomCode={roomCode} />

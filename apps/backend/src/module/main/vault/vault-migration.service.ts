@@ -6,12 +6,12 @@ import { lib_error } from '@lib/error.lib'
 const vault_migration_directory = join(import.meta.dir, '../../../../prisma/tenant/migrations')
 
 // Vaults created before a migration get it on first use: a query that hits a missing table
-// applies the pending migrations to the room's vault, then runs once more.
+// or column // applies the pending migrations to the room's vault, then runs once more.
 export const service_vault_migration = {
-  table_missing(error: unknown) {
+  schema_missing(error: unknown) {
     if (typeof error !== 'object' || error === null) return false
-    if ('code' in error && error.code === 'P2021') return true
-    return 'message' in error && String(error.message).includes('no such table')
+    if ('code' in error && (error.code === 'P2021' || error.code === 'P2022')) return true
+    return 'message' in error && /no such (?:table|column)|has no column named/.test(String(error.message))
   },
 
   async room(room_uid: string, database: ReturnType<typeof create_database_client>) {
@@ -27,7 +27,7 @@ export const service_vault_migration = {
     try {
       return await work()
     } catch (error) {
-      if (!service_vault_migration.table_missing(error)) throw error
+      if (!service_vault_migration.schema_missing(error)) throw error
       await service_vault_migration.room(room_uid, database)
       return await work()
     }

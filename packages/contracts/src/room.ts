@@ -156,12 +156,12 @@ export type type_room_event_anis_alert = {
   type: 'anis.alert'
   room_uid: string
   anis_alert_id: number
-  kind: 'halfway' | 'closing' | 'overtime'
+  kind: 'goal_open'
   severity: 'warn' | 'alert'
   title: string
   text: string
   item_keys: string[]
-  // The alert's goals with their state when it fired (guideline §6.1 alert shape).
+  // The goal the card is about: one per card.
   goals: { goal_id: string; title: string; state: 'open' | 'touched' }[]
   minutes_left: number | null
   created_at: string
@@ -177,6 +177,13 @@ export type type_room_event_anis_items = {
   items: { key: string; state: type_anis_state; hits: number }[]
   private?: true
 }
+
+// Codes Anis Voice puts in not_sure.reason (the page writes the sentence):
+//   model_unavailable: the model is down or too slow; covered and uncovered are the Clerk's.
+//   needs_azimuth: the question needs company data, which Anis does not read.
+//   citation: nothing in this meeting backs the claim, so it was left out.
+//   schema: the model did not answer in the expected form.
+export type type_anis_reason_code = 'model_unavailable' | 'needs_azimuth' | 'citation' | 'schema'
 
 // Anis Voice's answer, to the asker only. Every claim cites a span_id (transcript_segment_id)
 // or a goal_id (agenda item key) that the Citation Check found in this meeting.
@@ -208,6 +215,8 @@ export type type_anis_recap = {
   action_items: { key: string; text: string; proposed_owner: number | null; due: string | null; status: 'proposed' | 'confirmed' | 'discarded'; span_ids: string[] }[]
   uncovered_goals: { goal_id: string; title: string }[]
   contributors: { speaker_label: string; roster_user_id: number }[]
+  // Lines Scribe wrote that no phrase backs: left out, and counted for the host.
+  dropped_lines?: number
 }
 
 // To the host: a recap draft is ready to review (ids and counts only; the recap comes over HTTP).
