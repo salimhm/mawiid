@@ -212,6 +212,7 @@ for a participant the counts of their own private agenda. No recap body, no agen
 page opens a meeting with `AnisServerRecap` and `AnisPrivateRecap`, so the host confirms there,
 members read and export the confirmed recap, and each participant sees their private agenda.
 Nothing new leaves the tenant: the same endpoints, confirmed recaps only, each export audited.
+`expires_at` is the day the meeting and its recap are deleted (`module/main/retention/readme.md`).
 Meetings joined before this change are not listed (there was no visit to record).
 Tests: `src/module/tenant/anis/anis-meetings.test.ts`.
 

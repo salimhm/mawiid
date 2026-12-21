@@ -96,7 +96,7 @@ describe('room visits', () => {
 
 describe('GET /anis/meetings', () => {
   test('meeting A left early and meeting B: both listed, each with its own recap status', async () => {
-    const a = await room(1, 'Meeting A', 'closed', [[1, 'host'], [2, 'member']], { room_closed_at: new Date() })
+    const a = await room(1, 'Meeting A', 'closed', [[1, 'host'], [2, 'member']], { room_closed_at: new Date('2026-12-18T10:00:00.000Z') })
     await room(2, 'Meeting B', 'live', [[3, 'host'], [2, 'member']])
     await tenant.vault.recapDraft.create({
       data: { room_id: a.room_id, recap_draft_body: recap, recap_draft_status: 'confirmed', confirmed_at: new Date() },
@@ -116,6 +116,8 @@ describe('GET /anis/meetings', () => {
       ['Meeting B', 'none', false],
       ['Meeting A', 'confirmed', true],
     ])
+    // Kept 90 days after it ended; no date while a meeting is still going.
+    expect(result.data.map((meeting) => meeting.expires_at?.toISOString() ?? null)).toEqual([null, '2027-03-18T10:00:00.000Z'])
     expect(result.data[1]!.private_agenda).toEqual({ covered: 1, total: 2 })
     expect(result.data[0]!.private_agenda).toBeNull()
     // Status and counts only: no recap body, no agenda titles.

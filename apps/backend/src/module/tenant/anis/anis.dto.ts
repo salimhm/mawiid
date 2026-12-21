@@ -145,6 +145,7 @@ export const dto_anis = {
             room_status: t.String(),
             room_started_at: t.Nullable(t.Date()),
             room_closed_at: t.Nullable(t.Date()),
+            expires_at: t.Nullable(t.Date({ description: 'When the meeting and its recap are deleted: 90 days after it ended.' })),
             visited_at: t.Date({ description: 'When you last joined it.' }),
             room_member_role: t.String(),
             recap_status: t.String(),

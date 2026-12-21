@@ -11,6 +11,7 @@
         "test": "bun test src agents",
         "email:check": "bun run --env-file=../../.env scripts/check-email.ts",
         "llm:check": "bun run --env-file=../../.env scripts/check-llm.ts",
+        "retention:check": "bun run --env-file=../../.env scripts/check-retention.ts",
         "adel:check": "bun run --env-file=../../.env scripts/check-adel.ts",
         "azimuth:check": "bun run --env-file=../../.env scripts/check-azimuth.ts",
         "azimuth:seed": "bun run --env-file=../../.env scripts/azimuth-seed.ts",

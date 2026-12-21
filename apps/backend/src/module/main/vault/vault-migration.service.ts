@@ -20,7 +20,22 @@ export const service_vault_migration = {
       select: { vault: { select: { vault_database_url: true } } },
     })
     if (!route) throw lib_error.room_not_found
-    await apply_migration(route.vault.vault_database_url, vault_migration_directory, process.env.TURSODB_GROUP_TOKEN!)
+    await service_vault_migration.vault(route.vault.vault_database_url)
+  },
+
+  async vault(vault_database_url: string) {
+    await apply_migration(vault_database_url, vault_migration_directory, process.env.TURSODB_GROUP_TOKEN!)
+  },
+
+  // The same for work on a vault rather than on one of its rooms.
+  async run_vault<T>(vault_database_url: string, work: () => Promise<T>): Promise<T> {
+    try {
+      return await work()
+    } catch (error) {
+      if (!service_vault_migration.schema_missing(error)) throw error
+      await service_vault_migration.vault(vault_database_url)
+      return await work()
+    }
   },
 
   async run<T>(room_uid: string, database: ReturnType<typeof create_database_client>, work: () => Promise<T>): Promise<T> {

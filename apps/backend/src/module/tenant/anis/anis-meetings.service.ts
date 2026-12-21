@@ -2,6 +2,7 @@ import type { RedisClient } from 'bun'
 import type { Static } from 'elysia'
 import type { create_database_client } from '@db/client.db'
 import type { lib_dto_payload } from '@lib/dto.lib'
+import { lib_meeting_expires_at } from '@lib/retention.lib'
 import { service_room } from '@module/main/participants/room.service'
 import { service_vault_migration } from '@module/main/vault/vault-migration.service'
 import { service_anis } from '@module/tenant/anis/anis.service'
@@ -55,6 +56,7 @@ export const service_anis_meetings = {
             room_status: room.room_status,
             room_started_at: room.room_started_at,
             room_closed_at: room.room_closed_at,
+            expires_at: lib_meeting_expires_at(room.room_closed_at),
             visited_at: visit.updated_at,
             room_member_role: member.room_member_role,
             recap_status: recap.status,

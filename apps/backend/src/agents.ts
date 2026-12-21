@@ -13,6 +13,8 @@ import { lib_error, type lib_error_value } from '@lib/error.lib'
 import { create_ai_slots } from '@ai/slots.ai'
 import { ai_agents_serve, ai_metrics, ai_model_probe } from '@ai/metrics.ai'
 import { ai_error_name } from '@ai/log.ai'
+import { lib_retention } from '@lib/retention.lib'
+import { service_retention } from '@module/main/retention/retention.service'
 
 // The agents service (guideline §5.1, §8.6): same image as the backend, its own process.
 //   bun run src/agents.ts
@@ -21,6 +23,8 @@ import { ai_error_name } from '@ai/log.ai'
 // LOCAL_LLM_* is set; the Clerk and Adel run either way (sign-off check 3; Adel then flags with
 // the default note).
 const agents_poll_ms = Number(process.env.AGENTS_POLL_MS) || 1000
+// Looks this often whether the daily retention run is due.
+const agents_retention_poll_ms = 60_000
 // How often the local model is asked for its model list (health and mawiid_agents_model_up).
 const agents_model_probe_ms = 30_000
 
@@ -122,6 +126,15 @@ if (import.meta.main) {
   )
   console.log(azimuth ? `azimuth on: gate ${gate!.url}` : `azimuth off: ${voice ? 'MAWIID_GATE_URL or GATE_SERVICE_TOKEN not set' : 'LOCAL_LLM_* not set'}`)
 
+  const { meeting_days, audit_days } = lib_retention()
+  console.log(`retention on: meetings ${meeting_days} days after they end, audit ${audit_days} days`)
+
+  // Not awaited with the loops below: it sleeps longer than a stop should wait.
+  void every(agents_retention_poll_ms, is_stopping, 'Retention', async () => {
+    const result = await service_retention.tick(database, redis)
+    if (result) console.log(`[retention] ${result.meetings} meetings and ${result.audits} audits deleted in ${result.vaults} vaults, ${result.failed} failed`)
+  })
+
   await Promise.all([
     every(agents_poll_ms, is_stopping, 'Clerk', () => clerk.tick()),
     // POST /anis/ask refuses questions at once (503) when this key is missing.
@@ -148,4 +161,5 @@ if (import.meta.main) {
   redis.close()
   await database.close()
   console.log('agents service stopped')
+  process.exit(0)
 }

@@ -30,6 +30,7 @@ const TONE = {
   muted: 'bg-transparent text-white/40 border-white/10',
 }
 
+const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 const DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 function MeetingRow({ meeting, open, onToggle }) {
@@ -69,6 +70,11 @@ function MeetingRow({ meeting, open, onToggle }) {
         <div id={panelId} className='px-4 pb-5 sm:px-5 -mt-6'>
           <AnisServerRecap roomCode={meeting.room_uid} />
           <AnisPrivateRecap roomCode={meeting.room_uid} />
+          {meeting.expires_at && (
+            <p className='mt-8 font-inter text-[12px] text-white/50'>
+              Available until {DAY.format(new Date(meeting.expires_at))}. The meeting and its recap are deleted after that.
+            </p>
+          )}
         </div>
       )}
     </li>
