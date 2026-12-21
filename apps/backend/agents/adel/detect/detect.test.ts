@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { type_adel_detector } from '@agents/constant/types'
-import { adel_detect_run, adel_iban_valid, adel_luhn, type adel_span } from '@agents/adel/detect/detect.ai'
+import { adel_detect_run, adel_iban_valid, adel_luhn, adel_terms_run, type adel_span } from '@agents/adel/detect/detect.ai'
 
 // Labelled phrases as a transcript would write them. The sprint's targets (guideline §6.2):
 // clear-cut detectors (card, IBAN, ID) find at least 95%, context rules at least 80%, and
@@ -222,5 +222,42 @@ describe('adel_detect_run', () => {
 
   test('a phrase without a known language runs every word list', () => {
     expect(adel_detect_run([{ span_id: 'a', text: 'Il est en arrêt maladie' }]).map((hit) => hit.detector_id)).toEqual(['health_terms_fr'])
+  })
+})
+
+describe('adel_terms_run (book §12: the pack words are the pilot detectors)', () => {
+  const clause = { detectors: [], severity: 'watch' as const, host_line: 'x', participant_visible: false as const }
+  const packs = [
+    {
+      pack_id: 'pack.gdpr',
+      pack_version: '1.0.0-test',
+      forbids_sentiment: true,
+      clauses: [
+        { ...clause, clause_id: 'gdpr.identifier.1', terms: ["carte d'identité", 'numéro de sécurité sociale', 'passport number'] },
+        { ...clause, clause_id: 'gdpr.secret.1', terms: ['mot de passe', 'password is', 'api key'] },
+      ],
+    },
+  ]
+  const run = (text: string) => adel_terms_run([{ span_id: 'a', text }], packs).map((hit) => hit.detector_id)
+
+  test('case, accents, curly apostrophes, spacing and a plural s do not hide a term', () => {
+    expect(run('Montre ta CARTE D’IDENTITE stp')).toEqual(['term.gdpr.identifier.1'])
+    expect(run('le numero de securite  sociale')).toEqual(['term.gdpr.identifier.1'])
+    expect(run('Rotate the API keys tonight')).toEqual(['term.gdpr.secret.1'])
+    expect(run('Mot de passe oublié, and the password is on the wiki')).toEqual(['term.gdpr.secret.1', 'term.gdpr.secret.1'])
+  })
+
+  test('only whole words', () => {
+    expect(run('a rapid keyboard and a passport numbering scheme')).toEqual([])
+    expect(run('The budget review is next on the agenda')).toEqual([])
+  })
+
+  test('the rest of the sentence is masked with the term, not the next sentence', () => {
+    const text = 'The password is hunter for now. Next item.'
+    const [hit] = adel_terms_run([{ span_id: 'a', text }], packs)
+    expect(text.slice(hit!.start, hit!.end)).toBe('The password is hunter for now'.slice(4))
+    expect(hit!.preview).toBe('password is […]')
+    const [alone] = adel_terms_run([{ span_id: 'a', text: 'mot de passe' }], packs)
+    expect(alone!.preview).toBe('mot de passe')
   })
 })

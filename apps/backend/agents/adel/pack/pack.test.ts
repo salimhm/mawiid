@@ -57,6 +57,23 @@ describe('adel_pack_load', () => {
     expect(await thrown(() => adel_pack_load('gdpr', { dir: signed, public_key: other_key }))).toBe(lib_error.adel_pack_signature_invalid)
   })
 
+  test('the raw signature openssl writes is read too (book §12: openssl pkeyutl -sign -rawin)', async () => {
+    const original = await readFile(join(adel_packs_dir(), 'gdpr.json'))
+    const folder = await pack_folder(original.toString('utf8'))
+    await writeFile(join(folder, 'gdpr.json.sig'), sign(null, original, privateKey))
+    expect((await adel_pack_load('gdpr', { dir: folder, public_key: public_pem, env: 'production' })).signature).toBe('verified')
+  })
+
+  test('one flipped byte of a signed pack is refused (Friday check 5)', async () => {
+    const original = await readFile(join(adel_packs_dir(), 'gdpr.json'))
+    const flipped = Buffer.from(original)
+    flipped[10] = flipped[10]! ^ 1
+    const folder = await pack_folder(flipped.toString('latin1'))
+    await writeFile(join(folder, 'gdpr.json'), flipped)
+    await writeFile(join(folder, 'gdpr.json.sig'), sign(null, original, privateKey))
+    expect(await thrown(() => adel_pack_load('gdpr', { dir: folder, public_key: public_pem }))).toBe(lib_error.adel_pack_signature_invalid)
+  })
+
   test('without a public key, packs load unsigned in dev only', async () => {
     const pack = await adel_pack_load('gdpr', { public_key: '', env: 'dev' })
     expect(pack.signature).toBe('unsigned_dev')
@@ -77,16 +94,33 @@ describe('adel_pack_load', () => {
     expect(await load('{ not json')).toBe(lib_error.adel_pack_invalid)
     expect(await load(JSON.stringify({ ...original, pack_id: 'pack.dora' }))).toBe(lib_error.adel_pack_invalid)
     expect(await load(JSON.stringify({ ...original, clauses: [...original.clauses, original.clauses[0]] }))).toBe(lib_error.adel_pack_invalid)
-    const unknown_detector = { ...original.clauses[0], clause_id: 'gdpr.x', detectors: ['mind_reading'] }
+    const base = original.clauses[0]
+    const unknown_detector = { ...base, clause_id: 'gdpr.x', detectors: ['mind_reading'] }
     expect(await load(JSON.stringify({ ...original, clauses: [unknown_detector] }))).toBe(lib_error.adel_pack_invalid)
+    // A clause needs words or detectors, a host_line, and must stay off the participants' screens.
+    expect(await load(JSON.stringify({ ...original, clauses: [{ ...base, terms: [] }] }))).toBe(lib_error.adel_pack_invalid)
+    expect(await load(JSON.stringify({ ...original, clauses: [{ ...base, host_line: undefined }] }))).toBe(lib_error.adel_pack_invalid)
+    expect(await load(JSON.stringify({ ...original, clauses: [{ ...base, participant_visible: true }] }))).toBe(lib_error.adel_pack_invalid)
   })
 })
 
 describe('adel_pack_selection', () => {
-  test('the shipped draft packs load together, with clause ids unique across them', async () => {
-    const packs = await adel_pack_selection({ packs: 'gdpr, dora,nis2', overlay: '', env: 'dev', public_key: '' })
-    expect(packs.map((pack) => pack.pack_id)).toEqual(['pack.gdpr', 'pack.dora', 'pack.nis2'])
-    for (const pack of packs) expect(pack.pack_version).toEndWith('-draft')
+  test('the book §12 pilot packs: each loads alone, at 1.0.0-pilot', async () => {
+    const loaded = []
+    for (const name of ['gdpr', 'dora', 'nis2']) loaded.push(...(await adel_pack_selection({ packs: name, overlay: '', env: 'dev', public_key: '' })))
+    expect(loaded.map((pack) => [pack.pack_id, pack.pack_version, pack.forbids_sentiment, pack.clauses.map((clause) => clause.clause_id)])).toEqual([
+      ['pack.gdpr', '1.0.0-pilot', true, ['gdpr.identifier.1', 'gdpr.secret.1']],
+      ['pack.dora', '1.0.0-pilot', false, ['dora.ict.1']],
+      ['pack.nis2', '1.0.0-pilot', false, ['nis2.incident.1']],
+    ])
+    for (const clause of loaded.flatMap((pack) => pack.clauses)) expect(clause).toMatchObject({ participant_visible: false, detectors: [] })
+  })
+
+  test('one meeting, one pack: naming several is refused', async () => {
+    expect(await thrown(() => adel_pack_selection({ packs: 'gdpr,dora', overlay: '', env: 'dev', public_key: '' }))).toBe(lib_error.adel_pack_one_only)
+    expect(await thrown(() => adel_pack_selection({ packs: ' , ', overlay: '', env: 'dev', public_key: '' }))).toBe(lib_error.adel_pack_one_only)
+    // The same name twice is still one pack.
+    expect((await adel_pack_selection({ packs: 'dora, DORA', overlay: '', env: 'dev', public_key: '' })).map((pack) => pack.name)).toEqual(['dora'])
   })
 
   test('gdpr alone by default, and an unknown or hook pack stops the selection', async () => {
@@ -97,8 +131,8 @@ describe('adel_pack_selection', () => {
     } finally {
       if (saved !== undefined) process.env.ADEL_PACKS = saved
     }
-    expect(await thrown(() => adel_pack_selection({ packs: 'gdpr,hipaa', overlay: '', env: 'dev', public_key: '' }))).toBe(lib_error.adel_pack_not_available)
-    expect(await thrown(() => adel_pack_selection({ packs: 'gdpr,sox', overlay: '', env: 'dev', public_key: '' }))).toBe(lib_error.adel_pack_unknown)
+    expect(await thrown(() => adel_pack_selection({ packs: 'hipaa', overlay: '', env: 'dev', public_key: '' }))).toBe(lib_error.adel_pack_not_available)
+    expect(await thrown(() => adel_pack_selection({ packs: 'sox', overlay: '', env: 'dev', public_key: '' }))).toBe(lib_error.adel_pack_unknown)
   })
 
   test('a signed client overlay loads next to the templates; a clause id clash stops the selection', async () => {
@@ -108,7 +142,7 @@ describe('adel_pack_selection', () => {
         pack_id: 'pack.custom.acme',
         pack_version: '1',
         forbids_sentiment: true,
-        clauses: [{ clause_id, title: 'Acme: no client names', detectors: ['email'], severity: 'watch' }],
+        clauses: [{ clause_id, terms: ['project falcon'], severity: 'watch', host_line: 'This pack flags an Acme code name.', participant_visible: false }],
       })
     const write = async (body: string) => {
       await writeFile(join(dir, 'custom.acme.json'), body)
@@ -120,19 +154,19 @@ describe('adel_pack_selection', () => {
       ['pack.gdpr', 'verified'],
       ['pack.custom.acme', 'verified'],
     ])
-    await write(overlay('gdpr.art9.health'))
+    await write(overlay('gdpr.secret.1'))
     expect(await thrown(() => adel_pack_selection({ dir, packs: 'gdpr', overlay: 'acme', public_key: public_pem }))).toBe(lib_error.adel_pack_invalid)
     expect(await thrown(() => adel_overlay_load('../acme', { dir, public_key: public_pem }))).toBe(lib_error.adel_pack_unknown)
   })
 })
 
 describe('adel_pack_clauses', () => {
-  test('returns the clauses that name one of the detectors', async () => {
+  test("a term hit points at its own clause; a built-in detector at the clauses that name it", async () => {
     const pack = await adel_pack_load('gdpr', { env: 'dev', public_key: '' })
-    expect(adel_pack_clauses([pack], ['card'])).toMatchObject([{ clause_id: 'gdpr.art32.security', pack_id: 'pack.gdpr', pack_version: pack.pack_version }])
-    expect(adel_pack_clauses([pack], ['email', 'health_terms_ar']).map((clause) => clause.clause_id).sort()).toEqual([
-      'gdpr.art5.minimisation',
-      'gdpr.art9.health',
-    ])
+    expect(adel_pack_clauses([pack], ['term.gdpr.secret.1'])).toMatchObject([{ clause_id: 'gdpr.secret.1', pack_id: 'pack.gdpr', pack_version: '1.0.0-pilot' }])
+    // The pilot packs name no built-in detector.
+    expect(adel_pack_clauses([pack], ['card', 'secret', 'term.dora.ict.1'])).toEqual([])
+    const named = { ...pack, clauses: [{ ...pack.clauses[0]!, detectors: ['ma_cin' as const] }] }
+    expect(adel_pack_clauses([named], ['ma_cin']).map((clause) => clause.clause_id)).toEqual(['gdpr.identifier.1'])
   })
 })

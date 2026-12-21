@@ -1,4 +1,10 @@
-import { enum_adel_detector, type type_adel_detector } from '@agents/constant/types'
+import {
+  adel_term_detector,
+  enum_adel_detector,
+  type type_adel_detector,
+  type type_adel_detector_id,
+  type type_adel_pack,
+} from '@agents/constant/types'
 
 // Adel's detectors (guideline §6.2, tool detect_run): rules, no model. Deterministic, fast and
 // testable, and they keep working when the model is down. Each hit carries the span_id, the
@@ -12,7 +18,7 @@ import { enum_adel_detector, type type_adel_detector } from '@agents/constant/ty
 // French ("Karim est مريض", "صاحبي عندو cancer").
 export type adel_span = { span_id: string; text: string; language?: string }
 export type adel_hit = {
-  detector_id: type_adel_detector
+  detector_id: type_adel_detector_id
   span_id: string
   start: number
   end: number
@@ -334,6 +340,79 @@ export function adel_detect_run(spans: adel_span[], detector_ids: readonly type_
       for (const match of adel_matches(span.text, pattern))
         hits.push({ detector_id: detector, span_id: span.span_id, start: match.start, end: match.end, preview: adel_preview(detector, match.value) })
     }
+  }
+  return hits
+}
+
+// ---------------------------------------------------------------- pack terms
+
+// The pack's own words (book §12: on the pilot, the lexicons are the detectors). A term hit is
+// named term.<clause_id>, so it can only point at its own clause. Matching ignores case and
+// accents ("numero" is "numéro"), takes ’ for ', any spacing between words and a plural s
+// ("api keys"), but only whole words: "rapid keyboard" is not "api key". Every pack's words run on
+// every phrase, whatever its language: the pilot lists mix French and English.
+//
+// What follows the term, up to the end of its sentence, is masked with it before the model:
+// "the password is hunter" reaches the model as "the password is […]", so a value said after
+// the words cannot be repeated in the note.
+
+function adel_fold(text: string) {
+  let folded = ''
+  const at: number[] = []
+  let index = 0
+  for (const char of text) {
+    const part = char.normalize('NFD').replace(/\p{M}/gu, '').replace(/[’‘`´]/g, "'").toLowerCase()
+    for (let unit = 0; unit < part.length; unit++) {
+      folded += part[unit]
+      at.push(index)
+    }
+    index += char.length
+  }
+  at.push(index)
+  return { folded, at }
+}
+
+const adel_term_patterns = new WeakMap<object, RegExp | null>()
+
+function adel_term_pattern(clause: { terms: readonly string[] }) {
+  if (adel_term_patterns.has(clause)) return adel_term_patterns.get(clause)!
+  const words = [...new Set(clause.terms.map((term) => adel_fold(term.trim()).folded).filter(Boolean))]
+    .sort((a, b) => b.length - a.length)
+    .map((term) =>
+      term
+        .split(/\s+/)
+        .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/'/g, "(?:'\\s*|\\s+)"))
+        .join('\\s+'),
+    )
+  const pattern = words.length ? new RegExp(`(?<![\\p{L}\\p{N}])(?:${words.join('|')})s?(?![\\p{L}\\p{N}])`, 'gu') : null
+  adel_term_patterns.set(clause, pattern)
+  return pattern
+}
+
+export function adel_terms_run(spans: adel_span[], packs: readonly type_adel_pack[]): adel_hit[] {
+  const hits: adel_hit[] = []
+  for (const span of spans) {
+    const { folded, at } = adel_fold(span.text)
+    for (const pack of packs)
+      for (const clause of pack.clauses) {
+        const pattern = adel_term_pattern(clause)
+        if (!pattern) continue
+        for (const match of folded.matchAll(pattern)) {
+          const start = at[match.index]!
+          const end = at[match.index + match[0].length]!
+          // The rest of the sentence goes with the term (see above).
+          const stop = span.text.slice(end).search(/[.!?؟\n]/)
+          const masked_end = stop < 0 ? span.text.trimEnd().length : end + stop
+          const said = span.text.slice(start, end)
+          hits.push({
+            detector_id: adel_term_detector(clause.clause_id),
+            span_id: span.span_id,
+            start,
+            end: Math.max(end, masked_end),
+            preview: masked_end > end && span.text.slice(end, masked_end).trim() ? `${said} […]` : said,
+          })
+        }
+      }
   }
   return hits
 }

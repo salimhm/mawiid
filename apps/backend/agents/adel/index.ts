@@ -9,8 +9,8 @@ import { adel_deliver } from '@agents/adel/adel-loop.ai'
 
 // Adel (guideline §6.2): compliance watch. He flags; he never certifies.
 //   pack/      the pack loader: signed packs, read only (red line 9).
-//   packs/     the draft packs (gdpr, dora, nis2) until Sagin approves the content.
-//   detect/    the detectors, rules and no model.
+//   packs/     the pilot packs from the book §12 (gdpr, dora, nis2 at 1.0.0-pilot), one at a time.
+//   detect/    the detectors, rules and no model: the pack's own words, and built-in value detectors.
 //   flag/      hits to flags: candidate clauses, the clause check, the rules fallback.
 //   explainer/ the host-facing line, written by Qwen3 (profile adel_explainer).
 //   adel.run.ai.ts   one room's new phrases: detect, explain, check, save, audit.
