@@ -1,4 +1,4 @@
-// The five profiles on the one local model (guideline §5.2). A profile is a prompt, the tools
+// The six profiles on the one local model (guideline §5.2). A profile is a prompt, the tools
 // the model may see, an output schema and these limits. Writes (recap, action, flag) are not
 // model tools: the platform runs them after the schema and Citation Check (§5.2, §7).
 
@@ -45,6 +45,15 @@ export const ai_profile = {
     // The whole answer, queue and retry included: "Anis answers within 8 s" (sprint plan).
     timeout_ms: 8_000,
     priority: 0,
+  },
+  // Cue words proposed while someone writes an agenda. A person is waiting, a live question first.
+  anis_cues: {
+    agent: 'anis',
+    tools: [],
+    temperature: 0.1,
+    max_tokens: 200,
+    timeout_ms: 8_000,
+    priority: 1,
   },
   adel_explainer: {
     agent: 'adel',

@@ -9,9 +9,9 @@ const fake_tool = (name: string) => ({ name }) as unknown as Tool<any, any>
 const all_tools = Object.fromEntries(ai_tool_name.map((name) => [name, fake_tool(name)]))
 
 describe('ai_profile', () => {
-  test('has the five MVP1 profiles', () => {
+  test('has the five MVP1 profiles and the cue suggestions', () => {
     expect(Object.keys(ai_profile).sort()).toEqual(
-      ['adel_explainer', 'anis_scribe', 'anis_voice', 'azimuth_planner', 'azimuth_speaker'].sort(),
+      ['adel_explainer', 'anis_cues', 'anis_scribe', 'anis_voice', 'azimuth_planner', 'azimuth_speaker'].sort(),
     )
   })
 
@@ -27,6 +27,7 @@ describe('ai_profile', () => {
 
   test('a person waiting comes first, the recap last', () => {
     expect(ai_profile.anis_voice.priority).toBeLessThan(ai_profile.adel_explainer.priority)
+    expect(ai_profile.anis_voice.priority).toBeLessThan(ai_profile.anis_cues.priority)
     expect(ai_profile.adel_explainer.priority).toBeLessThan(ai_profile.azimuth_planner.priority)
     expect(ai_profile.azimuth_planner.priority).toBeLessThan(ai_profile.anis_scribe.priority)
   })

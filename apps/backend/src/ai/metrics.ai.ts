@@ -15,6 +15,7 @@ const counters = {
   clerk_runs: new Map() as counter,
   clerk_alerts: new Map() as counter,
   voice_answers: new Map() as counter,
+  cues: new Map() as counter,
   scribe_runs: new Map() as counter,
   azimuth_answers: new Map() as counter,
 }
@@ -43,6 +44,9 @@ export const ai_metrics = {
     })
     voice_latency.count++
     voice_latency.sum += seconds
+  },
+  cues(outcome: string) {
+    add(counters.cues, outcome)
   },
   scribe_run(status: string) {
     add(counters.scribe_runs, status)
@@ -91,6 +95,8 @@ export const ai_metrics = {
     voice_buckets_s.forEach((bucket, index) => rows.push(`mawiid_agents_anis_voice_seconds_bucket{le="${bucket}"} ${voice_latency.buckets[index]}`))
     rows.push(`mawiid_agents_anis_voice_seconds_bucket{le="+Inf"} ${voice_latency.count}`)
     rows.push(`mawiid_agents_anis_voice_seconds_sum ${voice_latency.sum}`, `mawiid_agents_anis_voice_seconds_count ${voice_latency.count}`)
+    family('mawiid_agents_anis_cues_total', 'counter', 'Anis cue suggestions by outcome (answered, timeout, invalid, error).')
+    labelled('mawiid_agents_anis_cues_total', 'outcome', counters.cues)
     family('mawiid_agents_anis_scribe_runs_total', 'counter', 'Anis Scribe runs by status (draft, failed, exists, empty, no_room).')
     labelled('mawiid_agents_anis_scribe_runs_total', 'status', counters.scribe_runs)
     family('mawiid_agents_azimuth_answers_total', 'counter', 'Azimuth answers by outcome (answered, answered_template, no_rows, no_view, no_grant, cap, not_sure, timeout, ...).')

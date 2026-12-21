@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { analyze, answerFromServer, briefFromServer, briefToServer, dueNudges, nudgeFromServer, nudgeKey, withEvidence, withServerStates } from './anis'
+import { addCue, analyze, answerFromServer, briefFromServer, briefToServer, dueNudges, nudgeFromServer, nudgeKey, withEvidence, withServerStates } from './anis'
 import { createRoomSignal, ROOM_TOPIC } from '../services/roomSignal'
 
 const brief = {
@@ -171,5 +171,15 @@ describe('what covered a point', () => {
     expect(local.items[0].cue).toBe('costs')
     const server = withServerStates(analyze(brief, [], {}, 10), { p1: { state: 'covered', hits: 1 } })
     expect(withEvidence(server, [{ item_key: 'p1', cue: 'costs', text: 'Costs went up' }]).items[0]).toMatchObject({ cue: 'costs', evidence: 'Costs went up' })
+  })
+})
+
+describe('addCue', () => {
+  it('adds a cue once, and stops when the field is full', () => {
+    expect(addCue('', 'cost')).toBe('cost')
+    expect(addCue('cost, ', 'coût')).toBe('cost, coût')
+    expect(addCue('Coût', 'cout')).toBe('Coût')
+    const full = 'x'.repeat(155)
+    expect(addCue(full, 'price')).toBe(full)
   })
 })

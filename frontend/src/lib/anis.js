@@ -87,6 +87,16 @@ export function itemCues(item) {
 }
 const CUE_SEPARATOR = /[,،;\n]/
 
+export const ANIS_HINTS_MAX = 160
+
+// Adds a cue to a point's cues; the same text back when it has it already or there is no room.
+export function addCue(hints, cue) {
+  if (itemCues({ hints }).includes(wholeWords(cue)))
+    return hints
+  const next = [String(hints || '').trim().replace(/[,،;\s]+$/, ''), cue].filter(Boolean).join(', ')
+  return next.length > ANIS_HINTS_MAX ? hints : next
+}
+
 // The cue, as typed, that a phrase contains; null without one.
 export function heardCue(hints, text) {
   const phrase = ` ${wholeWords(text)} `

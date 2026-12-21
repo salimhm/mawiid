@@ -117,6 +117,9 @@ export function anis_language() {
   return /^[\p{L} ()-]{2,40}$/u.test(value) ? value : 'English'
 }
 
+// Cue words proposed for one agenda point.
+export const schema_agent_anis_cues = z.object({ cues: z.array(z.string().max(80)).min(1).max(16) })
+
 // The live answer shape (guideline §6.1). vLLM forces it on the final answer; zod checks it
 // again here, then the Citation Check keeps only claims this meeting can back.
 export const anis_voice_answer_max = 1200

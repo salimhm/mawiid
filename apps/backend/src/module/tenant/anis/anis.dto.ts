@@ -218,6 +218,22 @@ export const dto_anis = {
     response: { 200: t.Object({ data: dto_schema_anis_question }) },
   },
 
+  cues: {
+    detail: {
+      tags: ['Anis'],
+      summary: 'Cue words Anis proposes for one agenda point',
+      description:
+        'For anyone writing an agenda, before the meeting (no `room_uid`) or in it (`room_uid`, members only). Nothing is saved: the cues you keep are saved with the agenda. 503 `agents-unavailable` when the model does not answer.',
+    },
+    body: t.Object({
+      title: t.String({ minLength: 2, maxLength: 80, pattern: '\\S' }),
+      goal: t.Optional(t.String({ maxLength: 200 })),
+      kept: t.Optional(t.String({ maxLength: 160, description: 'The cues the point already has: they are not proposed again.' })),
+      room_uid: t.Optional(t.String({ format: 'uuid' })),
+    }),
+    response: { 200: t.Object({ data: t.Object({ cues: t.Array(t.String()) }) }) },
+  },
+
   ask_find: {
     detail: {
       tags: ['Anis'],

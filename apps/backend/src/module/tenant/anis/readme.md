@@ -48,6 +48,19 @@ How the red lines still hold:
 - Tests: `anis-private.test.ts` (owner-only reads, host refused, shared brief never contains it,
   separate counts, alerts to the owner only, Voice and Citation Check scoped to the asker).
 
+## Cue suggestions (`POST /anis/cues`, `agents/anis/cues/`)
+
+When a point is added to an agenda, Anis proposes cue words for it in English, French and Arabic; the
+person adds the ones they want. Nothing is saved until then, and the Clerk still uses cues only, with
+no model. In the book as a proposal (§7.1), to be approved by the team.
+
+- Works before a meeting exists. Only the agents service calls the model: the web server leaves the
+  title in Redis (`lib/anis-cues.lib.ts`), where it stays until it is read, 15 s at most.
+- `anis_cues_clean` keeps short cues, each once, and drops words that fit any meeting ("project").
+- In a meeting (`room_uid`) each request writes `ai_usage` and an audit row, counts only. Before one
+  there is no vault: only `mawiid_agents_anis_cues_total` counts it.
+- Without the model the editor says so, and cues are typed by hand.
+
 ## Which document wins
 
 `MAWIID-AI-BOOK.md` (27 Nov 2026) wins over the MVP1 guideline wherever they disagree (team decision

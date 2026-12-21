@@ -252,7 +252,7 @@ export default function AnisPanel({ anis, visible, inputRef, onEnableListening }
               ? 'This is the meeting\'s agenda. Anis follows it live and warns only you about the critical points before time runs out. People in the meeting can ask Anis about it.'
               : 'Your private agenda. Anis follows it live and warns only you before time runs out. The host and the others don\'t see it.'}
           </p>
-          <AnisBriefEditor value={brief} onChange={anis.setBrief} autoFocus={!hasAgenda} />
+          <AnisBriefEditor value={brief} onChange={anis.setBrief} autoFocus={!hasAgenda} roomCode={anis.roomCode} />
         </div>
         <div className='shrink-0 p-3 border-t border-white/[0.08]'>
           <button

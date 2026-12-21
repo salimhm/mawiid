@@ -14,11 +14,13 @@ import { ai_metrics } from '@ai/metrics.ai';
 // Anis (guideline §6.1): three parts.
 //   clerk/   rules, no model: goal coverage and the "X min left, goal open" alert to the host.
 //   voice/   live questions, answered by Qwen3 with the meeting_* tools (tools/anis_tool).
+//   cues/    cue words proposed while an agenda is written; the person keeps the ones they want.
 //   scribe/  the recap draft after the room ends, confirmed by the host.
 // The agents service (src/agents.ts) runs the three loops below. agent_anis is the entry
 // the workflow (workflow/index.ts) calls when the router picks Anis.
 export { create_clerk_loop } from '@agents/anis/clerk/clerk-loop.ai';
 export { clerk_deliver } from '@agents/anis/clerk/clerk-deliver.ai';
+export { create_cues_loop } from '@agents/anis/cues/anis-cues-loop.ai';
 export { create_voice_loop } from '@agents/anis/voice/anis-voice-loop.ai';
 export { create_scribe_loop } from '@agents/anis/scribe/anis-scribe-loop.ai';
 

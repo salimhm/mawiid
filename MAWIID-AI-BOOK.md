@@ -133,7 +133,7 @@ Idempotency: a span id is stored once. One goal-open alert per goal. One flag pe
 3. **Egress.** This turn opens no socket off the box. The model call stays on the local model port.
 4. **Router,** when a person is talking to the copilot. A caption span skips the router and goes to the Clerk and Adel.
 5. **Tool broker.** The tool name is on that agent’s list, or the call is denied and audited.
-6. **Model,** only for Voice, Scribe, Adel’s optional sentence, and Azimuth’s planner and speaker. The Clerk, the detectors, and the Purpose Gate do not call it.
+6. **Model,** only for Voice, Scribe, Anis’s cue suggestions (section 7.1), Adel’s optional sentence, and Azimuth’s planner and speaker. The Clerk, the detectors, and the Purpose Gate do not call it.
 7. **Citation check.** Ids in the saved body must have come back from a tool on this turn. Failures move to `not_sure`.
 8. **Adel on the way out** for any host-visible answer or draft.
 9. **Audit append.**
@@ -180,6 +180,8 @@ Denied: catalog, warehouse, packs, publish, grant, export.
 3. Else the state stays `open`.
 
 An embedding may help search. An embedding alone does not mark a goal covered. The host can see the cue and the span.
+
+**Cue suggestions.** *Proposed 21 Dec 2026, waiting for the team’s approval.* While someone writes a goal, Anis may propose cues for it, with the model. Only cues the person keeps are saved and used. The Clerk still marks a goal covered by cues alone and never calls the model, and an agenda can be written with the model stopped.
 
 Alert when the goal is `must_cover` or is a normal goal, the state is `open`, now is at or after `ends_at - 420 seconds`, and no `goal_open` alert exists yet. The card is goal id, title, and minutes left. The model can be stopped and this card still fires.
 

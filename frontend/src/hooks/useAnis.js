@@ -534,6 +534,7 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
   }, [])
 
   return {
+    roomCode,
     isHost,
     brief,
     setBrief,

@@ -5,7 +5,7 @@ import { lib_tenant_id } from '@lib/tenant.lib'
 import { lib_agents_alive_key, lib_agents_alive_ttl_seconds, lib_azimuth_alive_key } from '@lib/room-stream.lib'
 import { create_redis_client } from '@storage/redis.storage'
 import { ai_model_id } from '@agents/registery'
-import { clerk_deliver, create_clerk_loop, create_scribe_loop, create_voice_loop } from '@agents/anis'
+import { clerk_deliver, create_clerk_loop, create_cues_loop, create_scribe_loop, create_voice_loop } from '@agents/anis'
 import { adel_pack_selection, create_adel_loop } from '@agents/adel'
 import { create_azimuth_loop } from '@agents/azimuth/azimuth-loop.ai'
 import { azimuth_gate_config } from '@agents/azimuth/gate/gate-client.ai'
@@ -23,6 +23,7 @@ import { service_retention } from '@module/main/retention/retention.service'
 // LOCAL_LLM_* is set; the Clerk and Adel run either way (sign-off check 3; Adel then flags with
 // the default note).
 const agents_poll_ms = Number(process.env.AGENTS_POLL_MS) || 1000
+const agents_cues_poll_ms = 250
 // Looks this often whether the daily retention run is due.
 const agents_retention_poll_ms = 60_000
 // How often the local model is asked for its model list (health and mawiid_agents_model_up).
@@ -87,6 +88,7 @@ if (import.meta.main) {
   const slots = create_ai_slots(3)
   const voice = voice_configured() ? create_voice_loop(database, redis, { consumer, slots }) : null
   const scribe = voice ? create_scribe_loop(database, redis, { slots }) : null
+  const cues = voice ? create_cues_loop(redis, { slots }) : null
   // Adel's packs, loaded once (guideline §6.2). A failed signature or a missing pack stops Adel
   // only: he flags nothing and audits why in each room; the other loops run.
   const adel_packs = await adel_pack_selection().catch((error: unknown) => {
@@ -144,6 +146,8 @@ if (import.meta.main) {
           await voice.tick()
         })
       : Promise.resolve(),
+    // Someone is writing an agenda and waiting: looked at more often.
+    cues ? every(agents_cues_poll_ms, is_stopping, 'Anis cues', () => cues.tick()) : Promise.resolve(),
     // Adel: detectors on every new phrase, the Explainer within the shared model slots.
     every(agents_poll_ms, is_stopping, 'Adel', () => adel.tick()),
     azimuth
