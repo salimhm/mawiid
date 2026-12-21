@@ -71,7 +71,10 @@ function AgendaRow({ item, isCurrent, open, onToggle, onMark }) {
 
       {open && (
         <div className='anis-in flex flex-col gap-2.5 pl-[42px] pr-3 pb-3'>
-          {item.quotes.length > 0
+          {item.cue && <p className='font-inter text-[12px] text-white/55'>Covered by the cue “{item.cue}”</p>}
+          {item.evidence
+            ? <blockquote className='border-l-2 border-white/15 pl-3 py-0.5 font-inter text-[12px] leading-relaxed text-white/70 select-text'>“{item.evidence}”</blockquote>
+            : item.quotes.length > 0
             ? item.quotes.map((quote) => <Quote key={quote.id} quote={quote} />)
             : <p className='font-inter text-[12px] text-white/40'>Nothing heard about this yet.</p>}
           <div>
@@ -367,6 +370,16 @@ export default function AnisPanel({ anis, visible, inputRef, onEnableListening }
       </div>
 
       <div className='shrink-0 border-t border-white/[0.08] pt-2.5 pb-3 flex flex-col gap-2.5'>
+        {anis.captureDown && (
+          <p role='status' className='mx-3 rounded-[12px] bg-amber-400/[0.08] px-3 py-2 font-inter text-[12px] text-amber-200'>
+            Voice capture unavailable, type to Anis
+          </p>
+        )}
+        {(anis.talk !== 'off' || anis.talkError) && (
+          <p role='status' className='px-4 font-inter text-[12px] text-white/60'>
+            {anis.talk === 'hold' ? 'Listening to your question… Everyone in the meeting hears you.' : anis.talk === 'wait' ? 'Writing down your question…' : anis.talkError}
+          </p>
+        )}
         <div className='meet-scrollbar flex gap-1.5 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none]'>
           {SUGGESTIONS.map((suggestion) => (
             <button
@@ -391,10 +404,42 @@ export default function AnisPanel({ anis, visible, inputRef, onEnableListening }
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             maxLength={300}
-            placeholder='Ask Anis, or say “Hey Anis…”'
+            placeholder='Ask Anis, or hold to talk'
             aria-label='Ask Anis'
             className='flex-1 min-w-0 h-11 rounded-full bg-white/[0.06] border border-transparent px-4 font-inter text-[13px] text-white placeholder:text-white/35 outline-none focus:border-white/20 focus:bg-white/[0.08] transition-colors'
           />
+          <button
+            type='button'
+            disabled={anis.captureDown || anis.talk === 'wait'}
+            aria-label='Hold to ask Anis by voice'
+            aria-pressed={anis.talk === 'hold'}
+            title='Hold to talk'
+            onPointerDown={(e) => {
+              if (e.button !== 0)
+                return
+              // Keeps the release here even when the pointer slides off the button.
+              e.currentTarget.setPointerCapture(e.pointerId)
+              anis.startTalk()
+            }}
+            onPointerUp={anis.stopTalk}
+            onPointerCancel={anis.stopTalk}
+            onContextMenu={(e) => e.preventDefault()}
+            onKeyDown={(e) => {
+              if (e.key !== ' ' && e.key !== 'Enter')
+                return
+              e.preventDefault()
+              if (!e.repeat)
+                anis.startTalk()
+            }}
+            onKeyUp={(e) => {
+              if (e.key === ' ' || e.key === 'Enter')
+                anis.stopTalk()
+            }}
+            onBlur={anis.stopTalk}
+            className={`shrink-0 w-11 h-11 grid place-items-center rounded-full touch-none select-none transition-colors cursor-pointer disabled:text-white/30 disabled:cursor-default ${anis.talk === 'hold' ? 'bg-primary-red_accent text-white' : 'bg-white/[0.08] text-white/80 hover:bg-white/[0.14]'}`}
+          >
+            <BiMicrophone className='w-5 h-5' aria-hidden='true' />
+          </button>
           <button
             type='submit'
             disabled={!question.trim()}

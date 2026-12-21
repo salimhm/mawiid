@@ -11,6 +11,7 @@ import { room_stream_event, type type_anis_answer } from '@contracts/room'
 import { service_room, type room_vault } from '@module/main/participants/room.service'
 import { service_vault_migration } from '@module/main/vault/vault-migration.service'
 import { dto_anis } from '@module/tenant/anis/anis.dto'
+import { clerk_heard_cue } from '@agents/anis/clerk/clerk.ai'
 
 type anis_brief_view = Static<typeof dto_anis.brief_find.response[200]>['data']
 
@@ -52,6 +53,7 @@ export const service_anis = {
           room_id: room.room_id,
           user_id: payload.user_id,
           anis_question_text: body.question.trim(),
+          anis_question_span_ids: [...new Set(body.transcript_segment_ids ?? [])],
         },
       }),
     )
@@ -78,6 +80,13 @@ export const service_anis = {
     // Answers go to the asker only.
     if (!question || question.user_id !== payload.user_id) throw lib_error.not_found
     return { data: service_anis.question_view(question) }
+  },
+
+  // The phrases that were questions to Anis, as `user:segment`. The user is part of it: nobody can
+  // take someone else's phrase out of the meeting by naming it in a question.
+  async asked_phrases(vault: room_vault, room_id: number) {
+    const rows = await vault.anisQuestion.findMany({ where: { room_id }, select: { user_id: true, anis_question_span_ids: true } })
+    return new Set(rows.flatMap((row) => anis_span_ids(row.anis_question_span_ids).map((id) => `${row.user_id}:${id}`)))
   },
 
   view(room_uid: string, brief: RoomBrief, items: RoomAgendaItem[], alerts: AnisAlert[] = []): NonNullable<anis_brief_view> {
@@ -116,6 +125,30 @@ export const service_anis = {
     return await vault.anisAlert.findMany({ where: { room_id }, orderBy: { created_at: 'asc' } })
   },
 
+  // The phrase that covered each covered point and the cue heard in it (book §7.1: "the host can
+  // see the cue and the span"). For the person the points belong to, or the meeting's members.
+  async evidence(vault: room_vault, room_id: number, items: { key: string; hints: string; state: string; span_ids: unknown }[]) {
+    const covered = items.flatMap((item) => {
+      const span_id = item.state === 'covered' ? anis_span_ids(item.span_ids)[0] : undefined
+      return span_id ? [{ ...item, span_id }] : []
+    })
+    if (!covered.length) return []
+    const spans = await vault.transcript.findMany({
+      where: { room_id, deleted_at: null, transcript_segment_id: { in: covered.map((item) => item.span_id) } },
+      select: { transcript_segment_id: true, transcript_text: true, translations: { where: { deleted_at: null }, select: { translation_text: true } } },
+    })
+    return covered.flatMap((item): { item_key: string; span_id: string; cue: string | null; text: string }[] => {
+      const span = spans.find((entry) => entry.transcript_segment_id === item.span_id)
+      if (!span) return []
+      // The cue can be in a translation: that text is the one to show.
+      for (const text of [span.transcript_text, ...span.translations.map((entry) => entry.translation_text)]) {
+        const cue = clerk_heard_cue(item.hints, text)
+        if (cue) return [{ item_key: item.key, span_id: item.span_id, cue, text }]
+      }
+      return [{ item_key: item.key, span_id: item.span_id, cue: null, text: span.transcript_text }]
+    })
+  },
+
   // The brief of a room and its live points, in order. Null when there is none.
   async load(vault: room_vault, room_id: number) {
     const brief = await vault.roomBrief.findFirst({ where: { room_id, deleted_at: null } })
@@ -137,7 +170,12 @@ export const service_anis = {
     const found = await service_vault_migration.run(room.room_uid, database, () => service_anis.load(vault, room.room_id))
     if (!found) return { data: null }
     const alerts = await service_anis.alerts(vault, room.room_id)
-    return { data: service_anis.view(room.room_uid, found.brief, found.items, alerts) }
+    const evidence = await service_anis.evidence(
+      vault,
+      room.room_id,
+      found.items.map((item) => ({ key: item.room_agenda_item_key, hints: item.room_agenda_item_hints, state: item.room_agenda_item_state, span_ids: item.room_agenda_item_covered_span_ids })),
+    )
+    return { data: { ...service_anis.view(room.room_uid, found.brief, found.items, alerts), evidence } }
   },
 
   async brief_update(
@@ -289,7 +327,12 @@ export const service_anis = {
       const found = await service_anis.private_load(vault, room.room_id, payload.user_id)
       if (!found) return { data: null }
       const alerts = await service_anis.private_alerts(vault, room.room_id, payload.user_id)
-      return { data: service_anis.private_view(room.room_uid, found.brief, found.items, alerts) }
+      const evidence = await service_anis.evidence(
+        vault,
+        room.room_id,
+        found.items.map((item) => ({ key: item.room_private_item_key, hints: item.room_private_item_hints, state: item.room_private_item_state, span_ids: item.room_private_item_covered_span_ids })),
+      )
+      return { data: { ...service_anis.private_view(room.room_uid, found.brief, found.items, alerts), evidence } }
     })
   },
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { analyze, answerFromServer, briefFromServer, briefToServer, dueNudges, nudgeFromServer, nudgeKey, withServerStates } from './anis'
+import { analyze, answerFromServer, briefFromServer, briefToServer, dueNudges, nudgeFromServer, nudgeKey, withEvidence, withServerStates } from './anis'
 import { createRoomSignal, ROOM_TOPIC } from '../services/roomSignal'
 
 const brief = {
@@ -162,5 +162,14 @@ describe('reasons from the server', () => {
   it('a claim nothing backs names its point', () => {
     const entry = answerFromServer({ answer: 'Yes.', span_ids: [], covered: [], uncovered: [], not_sure: [{ point: 'Budget', reason: 'citation' }] })
     expect(entry.notSure).toEqual(['nothing said in this meeting backs “Budget”.'])
+  })
+})
+
+describe('what covered a point', () => {
+  it('names the cue as typed, or takes it from the server when this page did not hear it', () => {
+    const local = analyze(brief, [{ ...heard[0], text: 'The Costs doubled' }], {}, 10)
+    expect(local.items[0].cue).toBe('costs')
+    const server = withServerStates(analyze(brief, [], {}, 10), { p1: { state: 'covered', hits: 1 } })
+    expect(withEvidence(server, [{ item_key: 'p1', cue: 'costs', text: 'Costs went up' }]).items[0]).toMatchObject({ cue: 'costs', evidence: 'Costs went up' })
   })
 })

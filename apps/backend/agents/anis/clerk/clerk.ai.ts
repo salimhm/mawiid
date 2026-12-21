@@ -117,9 +117,17 @@ const whole_words = (text: unknown) =>
     .map((word) => word.replace(/^ال(?=.{3,})/, ''))
     .join(' ')
 
+const cue_separator = /[,،;\n]/
+
 // The cues the host typed for a point: "bridge, 75", "20 novembre". One is enough to cover it.
 export function clerk_cues(item: clerk_item) {
-  return [...new Set(String(item.hints || '').split(/[,،;\n]/).map(whole_words).filter(Boolean))]
+  return [...new Set(String(item.hints || '').split(cue_separator).map(whole_words).filter(Boolean))]
+}
+
+// The cue, as typed, that a phrase contains: what the host sees next to it. Null without one.
+export function clerk_heard_cue(hints: string, text: string) {
+  const phrase = ` ${whole_words(text)} `
+  return String(hints || '').split(cue_separator).map((cue) => cue.trim()).find((cue) => whole_words(cue) && phrase.includes(` ${whole_words(cue)} `)) ?? null
 }
 
 // The words that stand for an agenda point: those of its title and of its cues.

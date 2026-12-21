@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import type { RedisClient } from 'bun';
 import type { Static } from 'elysia';
 import type { create_database_client } from '@db/client.db';
+import { ai_audit_append } from '@ai/audit.ai';
+import { ai_error_name } from '@ai/log.ai';
 import { apply_migration } from '@db/utils.db';
 import { lib_error } from '@lib/error.lib';
 import { lib_room_stream_append, lib_room_transcript_sealed_at } from '@lib/room-stream.lib';
@@ -43,8 +45,18 @@ export const service_transcript = {
     if (
       room.room_status === 'closed' &&
       (!room.room_closed_at || Date.now() > lib_room_transcript_sealed_at(room.room_closed_at).getTime())
-    )
+    ) {
+      // Dropped, and on the record: how many, never what was said (book §6).
+      await ai_audit_append(vault, {
+        room_id: room.room_id,
+        room_uid: body.room_uid,
+        user_id: null,
+        agent: 'ingest',
+        action: 'span_rejected_sealed',
+        metadata: { segments: body.segments.length },
+      }).catch((error) => console.error('Could not audit phrases refused after the seal', body.room_uid, ai_error_name(error)));
       throw lib_error.room_closed;
+    }
 
     const save = () =>
       vault.$transaction(async (transaction) => {

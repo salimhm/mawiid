@@ -196,6 +196,7 @@ export function useRoom(roomUid, {
     const [reactions, setReactions] = useState([])
     const [settings, setSettings] = useState({ locked: false, lobby: false })
     const [captions, setCaptions] = useState([])
+    const [captionWorker, setCaptionWorker] = useState(false)
     // The AI worker reduces captions when it cannot keep up: 0 normal, 1-2 fewer live
     // previews, 3 originals only (no translation). See services/ai agent/pipeline.py.
     const [captionLevel, setCaptionLevel] = useState(0)
@@ -297,6 +298,7 @@ export function useRoom(roomUid, {
             return
         setLocalUser(toParticipant(room.localParticipant, true))
         // The AI translation worker joins as a participant too; it has no tile.
+        setCaptionWorker([...room.remoteParticipants.values()].some((p) => p.isAgent))
         setParticipants([...room.remoteParticipants.values()].filter((p) => !p.isAgent).map((p) => toParticipant(p, false)))
     }, [toParticipant])
 
@@ -923,6 +925,7 @@ export function useRoom(roomUid, {
         settings,
         captions,
         captionLevel,
+        captionWorker,
         clearCaptions,
         spotlightId,
         isStaff: STAFF_ROLES.includes(localUser.role),

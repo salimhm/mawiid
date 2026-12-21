@@ -58,6 +58,10 @@ export default function MeetRoomPage() {
         initialBrief: location.state?.anisBrief,
         isHost: room.localUser.role === 'host',
         subscribeAnis: room.subscribeAnis,
+        micOn: room.localUser.isMicOn,
+        onMicToggle: room.toggleMic,
+        onEnableListening: room.toggleTranslation,
+        captureUp: room.status === 'connected' ? room.captionWorker : null,
     })
     // Adel's flags: host and moderators only (architecture §8.5).
     const adel = useAdel({

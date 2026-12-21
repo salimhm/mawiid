@@ -83,7 +83,14 @@ const wholeWords = (text) => normalize(text).split(' ').map((word) => word.repla
 
 // The cues typed for a point: "bridge, 75", "20 novembre". One is enough to cover it.
 export function itemCues(item) {
-  return [...new Set(String(item.hints || '').split(/[,،;\n]/).map(wholeWords).filter(Boolean))]
+  return [...new Set(String(item.hints || '').split(CUE_SEPARATOR).map(wholeWords).filter(Boolean))]
+}
+const CUE_SEPARATOR = /[,،;\n]/
+
+// The cue, as typed, that a phrase contains; null without one.
+export function heardCue(hints, text) {
+  const phrase = ` ${wholeWords(text)} `
+  return String(hints || '').split(CUE_SEPARATOR).map((cue) => cue.trim()).find((cue) => wholeWords(cue) && phrase.includes(` ${wholeWords(cue)} `)) ?? null
 }
 
 function matchCount(keywords, phraseWords) {
@@ -164,6 +171,7 @@ export function analyze(brief, transcript, manual = {}, now = 0) {
       firstAt: hits[0]?.at ?? null,
       lastAt: hits.at(-1)?.at ?? null,
       recent,
+      cue: cued.length ? heardCue(item.hints, cued[0].text) : null,
       // What covered it, when something did.
       quotes: (cued.length ? cued : hits).slice(-3).map((hit) => ({ id: hit.id, speaker: hit.speaker, at: hit.at, text: quoteOf(hit.text, keywords) })),
     }
@@ -178,6 +186,21 @@ export function analyze(brief, transcript, manual = {}, now = 0) {
 }
 
 const STATE_RANK = { open: 0, touched: 1, covered: 2 }
+
+// What covered each point according to the server (GET /anis/brief, evidence): the cue and the
+// phrase, for points this page did not hear itself.
+export function withEvidence(analysis, evidence) {
+  if (!evidence?.length)
+    return analysis
+  const byItem = new Map(evidence.map((entry) => [entry.item_key, entry]))
+  return {
+    ...analysis,
+    items: analysis.items.map((item) => {
+      const found = item.state === 'covered' && !item.cue ? byItem.get(item.id) : null
+      return found ? { ...item, cue: found.cue, evidence: found.text } : item
+    }),
+  }
+}
 
 // The server Clerk follows the whole saved transcript, so it can know a point was covered
 // while this page heard nothing (captions off, joined late). A point shows the further of

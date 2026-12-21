@@ -297,8 +297,9 @@ export const api = {
     apiFetch(`/anis/brief/private?${new URLSearchParams({ room_uid })}`),
   saveAnisPrivateBrief: (body) => apiFetch('/anis/brief/private', { method: 'PUT', body }),
   // Anis Voice: the answer comes on mawiid.anis.v1 (anis.answer), or from getAnisAnswer.
-  askAnis: (room_uid, question) =>
-    apiFetch('/anis/ask', { method: 'POST', body: { room_uid, question } }),
+  // segmentIds: your phrases a spoken question was said in, so they do not count as coverage.
+  askAnis: (room_uid, question, segmentIds = []) =>
+    apiFetch('/anis/ask', { method: 'POST', body: { room_uid, question, ...(segmentIds.length ? { transcript_segment_ids: segmentIds.slice(-20) } : {}) } }),
   // My meetings: the meetings I joined, newest first, with their recap status (no content).
   getMyMeetings: (page = 1, take = 20) =>
     apiFetch(`/anis/meetings?${new URLSearchParams({ page: String(page), take: String(take) })}`),

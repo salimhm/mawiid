@@ -31,6 +31,24 @@ function is_coverage_question(question: string) {
 const presence_question =
   /\bwho(?:'s| is| are)\s+(?:here|present|connected|online|in (?:the|this) (?:meeting|call|room))\b|\bqui (?:est|sont) (?:là|présents?|connectés?|dans (?:la|cette) (?:réunion|salle))|\bchkoun\b|شكون|من حاضر/i
 
+// Questions the platform's own data answers (clock, people, brief, Anis itself), so an answer has
+// no phrase to cite. Anything else about the meeting needs one.
+const clock_question =
+  /\bhow long\b|\bwhat time\b|\b(?:on|over) ?time\b|\b(?:are|running) (?:we )?late\b|\bquelle heure\b|\ben retard\b|\b(?:meeting|call)\b.*\b(?:start\w*|end\w*|finish\w*|over)\b|\bréunion\b.*(?:commenc|termin|fini)|الساعة/i
+const people_question = /\b(?:hosts?|participants?|attendees?|hôte|how many people|combien de (?:personnes|participants))\b|\bwho(?:'s| is| are| was) (?:invited|attending)\b/i
+const about_question = /\b(?:what|why)\b.*\b(?:this|the) (?:meeting|call) (?:about|for)\b|\b(?:sujet|but) de (?:la|cette) réunion\b|\bwhat can you do\b|\bque peux-tu faire\b/i
+
+export function anis_voice_platform_question(question: string) {
+  return (
+    is_coverage_question(question) ||
+    presence_question.test(question) ||
+    clock_question.test(question) ||
+    (left_question.test(question) && time_question.test(question)) ||
+    people_question.test(question) ||
+    about_question.test(question)
+  )
+}
+
 const phrases = {
   English: {
     all_covered: 'All agenda points are covered.',

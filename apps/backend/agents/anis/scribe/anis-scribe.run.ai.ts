@@ -6,6 +6,7 @@ import { lib_tenant_id } from '@lib/tenant.lib'
 import type { type_anis_recap } from '@contracts/room'
 import { service_room_route } from '@module/main/participants/room-route.service'
 import { service_vault_migration } from '@module/main/vault/vault-migration.service'
+import { service_anis } from '@module/tenant/anis/anis.service'
 import { service_anis_meeting } from '@module/tenant/anis/anis-meeting.service'
 import { ai_model_id } from '@agents/registery'
 import { clerk_agent_question, clerk_normalize } from '@agents/anis/clerk/clerk.ai'
@@ -80,7 +81,8 @@ export async function anis_scribe_draft(
         translations: { where: { deleted_at: null }, select: { translation_language: true, translation_text: true } },
       },
     })
-    const spoken = rows.filter((row) => !clerk_agent_question(row.transcript_text))
+    const asked = await service_anis.asked_phrases(vault, room.room_id)
+    const spoken = rows.filter((row) => !clerk_agent_question(row.transcript_text) && !asked.has(`${row.user_id}:${row.transcript_segment_id}`))
     if (!spoken.length) return { status: 'empty' as const }
 
     const [brief, roster] = await Promise.all([service_anis_meeting.brief(scope), service_anis_meeting.roster(scope)])

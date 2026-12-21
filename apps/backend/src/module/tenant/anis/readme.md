@@ -62,6 +62,7 @@ the point's hints, separated by commas. Without a cue, a phrase that shares thre
 the title marks it `touched`. So a point with no cue can never be covered; the editor says so.
 A phrase whose `transcript_confidence` is under 0.45 is saved and is not coverage. The caption worker
 sends it (Whisper's average word probability); a phrase without one counts.
+`GET /anis/brief` returns, as `evidence`, the phrase and the cue that covered each point; the panel shows both.
 
 
 - `clerk.ai.ts`: `clerk_analyze`, `clerk_due_alerts`, `clerk_wake_query`, ported from
@@ -128,7 +129,7 @@ calls at a time, and for each question:
    answer schema forced by vLLM and checked by zod, one retry. The whole answer has 8 s
    (`AI_ANIS_VOICE_TIMEOUT_MS`), counted from the question, so time waiting for a model slot
    counts; past it the answer is `model_unavailable` (below).
-2. `ai_citation_check`: every span_id must be a phrase of this meeting and every goal_id a point
+2. `ai_citation_check`: every span_id must be a phrase this answer was given (book §5) and every goal_id a point
    of its brief; the rest is dropped and listed in `not_sure` with the reason.
 3. Saved: the answer, an `ai_usage` row (model, tokens, latency, outcome; no prompt), an audit row.
 4. Sent to the asker only on `mawiid.anis.v1` (`anis.answer`).
@@ -138,7 +139,9 @@ Never a guess. These codes can stand in `not_sure[].reason`; the page writes the
 - `model_unavailable`: a timeout or an error. `answer` is empty, and `covered` / `uncovered` are
   the Clerk's lists (rules, no model), with the asker's own private points. Status `failed`;
   `ai_usage` keeps `timeout` or `error`.
-- `citation`: nothing in this meeting backs the claim, which was left out.
+- `citation`: nothing in this meeting backs the claim, which was left out. An answer with no phrase and
+  no goal behind it is not shown at all (red line 7), except on what the platform itself knows: the
+  clock, the people, the brief (`anis_voice_platform_question`).
 - `schema`: the model did not answer in the expected form.
 - `needs_azimuth`: the question needs company data. Either the model says so, or the router would
   send it to Azimuth (its name, or a data question with a term of the approved catalog), and the
@@ -153,6 +156,15 @@ keyword scoring over the spoken text and its saved translations, at most 20 span
 marks each person `in_room` from the LiveKit webhook (`participant_joined` / `participant_left`,
 guideline §8.2), kept in Redis at `room:{uid}:present` (one field per LiveKit participant, so
 two tabs count once) and cleared when the room closes.
+
+Push-to-talk (book §10): while the microphone button of the ask box is held, what you say is the
+question, with no name needed (`frontend/src/lib/pushToTalk.js`). It turns the microphone and captions
+on when they are off, and puts the microphone back after. The words come from your own captions, so
+everyone in the meeting hears the question. `POST /anis/ask` gets the phrases as
+`transcript_segment_ids`: they are kept with the question and left out of coverage, answers and the
+recap ("did we cover FX?" does not cover FX). A phrase counts only when it is the asker's own.
+"Voice capture unavailable, type to Anis" shows when captions are on and no caption worker is in the
+room.
 
 In the panel, a question goes to Voice; the page answers from what it heard when Voice is not
 running or has not answered in 10 s. Cited phrases this page heard show as quotes.
@@ -184,7 +196,7 @@ by the time the transcript is sealed). The agents service takes due rooms one at
    chunk and an audit row with counts only. `tenant_id` is `MAWIID_TENANT_ID` (required outside
    `ENV=dev`).
 
-A failed run is retried a minute later, five times at most. Scribe shares the three model slots
+A failed run is retried a minute later, five times at most; while the model is down it waits, and no try is used up. Scribe shares the three model slots
 with Voice and goes last (`src/ai/slots.ai.ts`, guideline §5.5).
 
 | Endpoint | Who | Does |
@@ -213,6 +225,7 @@ page opens a meeting with `AnisServerRecap` and `AnisPrivateRecap`, so the host 
 members read and export the confirmed recap, and each participant sees their private agenda.
 Nothing new leaves the tenant: the same endpoints, confirmed recaps only, each export audited.
 `expires_at` is the day the meeting and its recap are deleted (`module/main/retention/readme.md`).
+The host can reword or remove lines, and change a task's owner, before confirming.
 Meetings joined before this change are not listed (there was no visit to record).
 Tests: `src/module/tenant/anis/anis-meetings.test.ts`.
 
@@ -255,7 +268,6 @@ are settings (`AI_ANIS_VOICE_TIMEOUT_MS`, `AI_ANIS_SCRIBE_TIMEOUT_MS`).
 
 - Manual marks ("done", "not yet") stay in the browser; the server Clerk does not see them.
 - The Voice and Scribe prompts are drafts until Sagin approves them.
-- Editing recap text in the page (the API accepts edits; the page only keeps or drops action items).
 
 Test meetings in French and Darija (`src/ai/anis-meetings.test.ts`): each goes from the brief
 through the Clerk, a live question, Scribe, the host's confirm and the export, and checks the red

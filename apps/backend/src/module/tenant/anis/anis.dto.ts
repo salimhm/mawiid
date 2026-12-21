@@ -33,6 +33,17 @@ export const dto_schema_anis_brief = t.Object({
   updated_at: t.Date(),
   items: t.Array(dto_schema_anis_agenda_item),
   alerts: t.Array(dto_schema_anis_alert, { description: "The Clerk's alerts so far. Host only: empty for other members." }),
+  evidence: t.Optional(
+    t.Array(
+      t.Object({
+        item_key: t.String(),
+        span_id: t.String(),
+        cue: t.Nullable(t.String({ description: 'The cue heard, as typed. Null when the cues changed since.' })),
+        text: t.String(),
+      }),
+      { description: 'For each covered point, the phrase that covered it. On reads only.' },
+    ),
+  ),
 })
 
 const dto_anis_brief_item_body = t.Object({
@@ -197,6 +208,12 @@ export const dto_anis = {
     body: t.Object({
       room_uid: t.String({ format: 'uuid' }),
       question: t.String({ minLength: 2, maxLength: 500 }),
+      transcript_segment_ids: t.Optional(
+        t.Array(t.String({ minLength: 1, maxLength: 64 }), {
+          maxItems: 20,
+          description: 'Your own phrases the question was spoken in (push-to-talk). They are not counted as agenda coverage, and are left out of answers and the recap.',
+        }),
+      ),
     }),
     response: { 200: t.Object({ data: dto_schema_anis_question }) },
   },

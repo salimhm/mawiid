@@ -245,11 +245,29 @@ describe('create_scribe_loop', () => {
     expect(redis.zsets.get(lib_scribe_due_key)?.has(room_uid)).toBe(false)
   })
 
+  test('waits while the model is down, however long, then drafts when it is back (book §13)', async () => {
+    draft.mockResolvedValue({ status: 'failed', reason: 'error' })
+    await redis.redis.send('ZADD', [lib_scribe_due_key, '0', room_uid])
+    let up = false
+    const loop = create_scribe_loop(database, send(), { notify: async () => undefined, model_up: async () => up })
+    let now = 0
+    for (let minute = 0; minute < scribe_attempts_max * 4; minute++) {
+      await loop.tick(now)
+      now += scribe_retry_ms
+      expect(redis.zsets.get(lib_scribe_due_key)?.get(room_uid)).toBe(now)
+    }
+    up = true
+    draft.mockResolvedValue({ status: 'draft', room_uid, host_user_id: 1, recap_draft_version: 1, dropped: 0, chunks: 1 })
+    expect((await loop.tick(now))?.outcome.status).toBe('draft')
+    expect(redis.zsets.get(lib_scribe_due_key)?.has(room_uid)).toBe(false)
+    draft.mockReset()
+  })
+
   test('retries a failed draft a minute later, then gives up', async () => {
     draft.mockResolvedValue({ status: 'failed', reason: 'timeout' })
     const error = spyOn(console, 'error').mockImplementation(() => undefined)
     await redis.redis.send('ZADD', [lib_scribe_due_key, '0', room_uid])
-    const loop = create_scribe_loop(database, send(), { notify: async () => undefined })
+    const loop = create_scribe_loop(database, send(), { notify: async () => undefined, model_up: async () => true })
 
     let now = 0
     for (let attempt = 1; attempt < scribe_attempts_max; attempt++) {

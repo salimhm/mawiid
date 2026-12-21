@@ -8,7 +8,7 @@ import { lib_tenant_id } from '@lib/tenant.lib'
 // cannot fork (guideline §11.2, challenge 14); the loser reads the new end and tries again.
 // Every row carries tenant_id and agent (architecture §8). Ids and counts only, never content.
 
-export type ai_agent_name = 'anis' | 'adel' | 'azimuth' | 'router' | 'gate' | 'retention'
+export type ai_agent_name = 'anis' | 'adel' | 'azimuth' | 'router' | 'gate' | 'ingest' | 'retention'
 
 export type ai_audit_entry = {
   room_id: number

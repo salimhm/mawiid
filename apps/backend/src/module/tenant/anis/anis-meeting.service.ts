@@ -24,8 +24,9 @@ export const anis_search_limit_max = 20
 const anis_rows_ttl_ms = 2_000
 const anis_rows = new WeakMap<anis_meeting_scope, { at: number; rows: ReturnType<typeof anis_read_rows> }>()
 
-function anis_read_rows(scope: anis_meeting_scope) {
-  return scope.vault.transcript.findMany({
+async function anis_read_rows(scope: anis_meeting_scope) {
+  const asked = await service_anis.asked_phrases(scope.vault, scope.room.room_id)
+  const rows = await scope.vault.transcript.findMany({
     where: { room_id: scope.room.room_id, deleted_at: null },
     orderBy: [{ created_at: 'asc' }, { transcript_started_ms: 'asc' }],
     select: {
@@ -38,6 +39,7 @@ function anis_read_rows(scope: anis_meeting_scope) {
       translations: { where: { deleted_at: null }, select: { translation_language: true, translation_text: true } },
     },
   })
+  return rows.filter((row) => !asked.has(`${row.user_id}:${row.transcript_segment_id}`))
 }
 
 function anis_transcript_rows(scope: anis_meeting_scope) {

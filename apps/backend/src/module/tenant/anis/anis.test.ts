@@ -210,3 +210,23 @@ describe('service_anis.ask', () => {
     await expect(service_anis.ask_find({ room_uid, anis_question_uid: uid }, host, database, send())).rejects.toBe(lib_error.not_found)
   })
 })
+
+describe('the cue and the phrase behind a covered point', () => {
+  test('GET /anis/brief gives them, from the translation when the cue is there', async () => {
+    const send = redis.redis as unknown as RedisClient
+    const items = [item('p1', 'Bridge of +75', { room_agenda_item_hints: 'bridge, 75' }), item('p2', 'FX', { room_agenda_item_hints: 'couverture' }), item('p3', 'Venue')]
+    await service_anis.brief_update({ room_uid, room_brief_minutes: 30, items }, host, database, send)
+    const say = async (id: string, transcript_text: string, translation_text?: string) => {
+      const row = await fixture.vault.transcript.create({ data: { room_id: room.room_id, user_id: 1, transcript_segment_id: id, transcript_language: 'ar-MA', transcript_text, transcript_started_ms: 0, transcript_ended_ms: 1 } })
+      if (translation_text) await fixture.vault.translation.create({ data: { transcript_id: row.transcript_id, translation_language: 'fr-FR', translation_text } })
+    }
+    await say('SG_a', 'On reste à 75.')
+    await say('SG_b', 'التغطية واضحة', 'La couverture est claire')
+    for (const [key, id] of [['p1', 'SG_a'], ['p2', 'SG_b']] as const)
+      await fixture.vault.roomAgendaItem.updateMany({ where: { room_agenda_item_key: key }, data: { room_agenda_item_state: 'covered', room_agenda_item_covered_span_ids: [id] } })
+    expect((await service_anis.brief_find({ room_uid }, host, database, send)).data?.evidence).toEqual([
+      { item_key: 'p1', span_id: 'SG_a', cue: '75', text: 'On reste à 75.' },
+      { item_key: 'p2', span_id: 'SG_b', cue: 'couverture', text: 'La couverture est claire' },
+    ])
+  })
+})

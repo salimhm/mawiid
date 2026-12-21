@@ -109,7 +109,7 @@ describe('service_anis_meeting', () => {
 
   test("a question's searches share one read of the transcript", async () => {
     let reads = 0
-    const vault = { transcript: { findMany: (args: never) => (reads++, fixture.vault.transcript.findMany(args)) } }
+    const vault = { transcript: { findMany: (args: never) => (reads++, fixture.vault.transcript.findMany(args)) }, anisQuestion: fixture.vault.anisQuestion }
     const counted = { ...scope, vault: vault as never }
     const [matched, latest] = await Promise.all([
       service_anis_meeting.search_transcript(counted, { query: 'budget' }),
@@ -118,6 +118,15 @@ describe('service_anis_meeting', () => {
     expect(reads).toBe(1)
     expect(matched.spans.length).toBeGreaterThan(0)
     expect(latest.spans.length).toBeGreaterThan(0)
+  })
+
+  test('a question spoken to Anis is not a phrase of the meeting', async () => {
+    const before = (await service_anis_meeting.search_transcript({ ...scope }, { query: '' })).spans
+    const { span_id, user_id } = before[0]!
+    await fixture.vault.anisQuestion.create({ data: { anis_question_uid: crypto.randomUUID(), room_id: scope.room.room_id, user_id, anis_question_text: 'x', anis_question_span_ids: [span_id] } })
+    const after = (await service_anis_meeting.search_transcript({ ...scope }, { query: '' })).spans
+    expect(after.map((span) => span.span_id)).toEqual(before.slice(1).map((span) => span.span_id))
+    await fixture.vault.anisQuestion.deleteMany()
   })
 
   test('roster from the room members and their names', async () => {

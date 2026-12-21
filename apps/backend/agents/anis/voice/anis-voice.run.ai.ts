@@ -13,7 +13,7 @@ import { ai_error_name } from '@ai/log.ai'
 import { ai_metrics } from '@ai/metrics.ai'
 import { lib_tenant_id } from '@lib/tenant.lib'
 import { agent_anis_voice } from '@agents/anis/voice/anis-voice.agent'
-import { anis_voice_ground } from '@agents/anis/voice/anis-voice.ground.ai'
+import { anis_voice_ground, anis_voice_platform_question } from '@agents/anis/voice/anis-voice.ground.ai'
 import { azimuth_catalog_terms } from '@agents/azimuth/catalog/catalog.ai'
 import { ai_router, ai_router_data_question } from '@agents/workflow/router'
 import { ai_profile, ai_profile_settings } from '@ai/profile.ai'
@@ -66,6 +66,15 @@ async function voice_company_check(scope: anis_meeting_scope, text: string, answ
   return flagged ? { ...answer, not_sure: answer.not_sure.map((entry) => (coded(entry.reason) ? { ...entry, reason: needs_azimuth } : entry)) } : answer
 }
 
+// Red line 7: a claim cites a phrase or a goal, otherwise it is not shown and the gap is named.
+// The clock, the people and the brief come from the platform and have no phrase to cite.
+function voice_cited(text: string, answer: voice_answer): voice_answer {
+  if (answer.span_ids.length || answer.covered.length || answer.uncovered.length) return answer
+  // An empty answer with a reason already names its gap.
+  if (answer.answer ? anis_voice_platform_question(text) : answer.not_sure.length) return answer
+  return ai_answer_not_sure('citation' satisfies type_anis_reason_code)
+}
+
 export type anis_voice_outcome = {
   room_uid: string
   anis_question_uid: string
@@ -106,9 +115,12 @@ export async function anis_voice_reply(
   let answer: anis_voice_reply['answer']
   let dropped = 0
   if (result.success) {
-    const checked = ai_citation_check(result.data, await service_anis_meeting.citable(scope, options.user_id))
+    // Only what this answer was given can be cited (book §5.7), and only if it still exists.
+    const { goals, span_ids } = await service_anis_meeting.citable(scope, options.user_id)
+    const given = [...result.meeting.transcript.map((span) => span.span_id), ...result.meeting.agenda.flatMap((item) => item.covered_span_ids)]
+    const checked = ai_citation_check(result.data, { goals, span_ids: new Set(given.filter((id) => span_ids.has(id))) })
     // Then the facts the platform knows: coverage from the Clerk, presence from LiveKit.
-    answer = await voice_company_check(scope, text, anis_voice_ground(text, checked.answer, result.meeting))
+    answer = voice_cited(text, await voice_company_check(scope, text, anis_voice_ground(text, checked.answer, result.meeting)))
     dropped = checked.dropped
   } else {
     answer = result.reason === 'invalid' ? ai_answer_not_sure(schema_failed) : await voice_clerk_answer(scope, options.user_id)

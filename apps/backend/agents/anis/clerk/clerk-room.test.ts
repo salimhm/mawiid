@@ -200,6 +200,21 @@ describe('clerk_room.run', () => {
     expect(await fixture.vault.anisAlert.count()).toBe(2)
   })
 
+  test('a question spoken to Anis covers nothing, even when it was counted before it was asked', async () => {
+    await brief([{ key: 'p1', title: 'FX risks', hints: 'FX' }])
+    const asked = await say(2, 'Did we cover FX?', 60)
+    // Its phrase was saved first: counted, until the question that it was arrives.
+    expect(await run(70)).toMatchObject({ items: [{ state: 'covered' }] })
+    const ask = (user_id: number, ids: string[]) =>
+      fixture.vault.anisQuestion.create({ data: { anis_question_uid: crypto.randomUUID(), room_id: room.room_id, user_id, anis_question_text: 'x', anis_question_span_ids: ids } })
+    await ask(2, [asked])
+    expect(await run(80)).toMatchObject({ items: [{ state: 'open', hits: 0 }] })
+    // Someone else's phrase cannot be taken out of the meeting by naming it in a question.
+    const said = await say(1, 'FX is hedged.', 90)
+    await ask(2, [said])
+    expect(await run(100)).toMatchObject({ items: [{ state: 'covered', hits: 1 }] })
+  })
+
   test('no time alerts before the room starts or after it closes', async () => {
     await brief([{ key: 'p1', title: 'Budget review', critical: true }], 30)
     await fixture.vault.room.update({ where: { room_id: room.room_id }, data: { room_status: 'closed', room_closed_at: at(1500) } })

@@ -33,9 +33,10 @@ const clerk_hit_ats_max = 200
 // Per room, the counts so far and the last transcript row they include. Many rooms run at once
 // for hours: each run adds only the phrases saved since the last one instead of re-reading the
 // whole transcript every 15 s. In memory: after a restart, or on another agents instance, the
-// first run reads the room once. Started over when the brief's words change, when a phrase
+// first run reads the room once. Started over when the brief's words change, when a question was
+// spoken (its phrases may be counted already), when a phrase
 // already counted was removed, and for the last run of a closed room.
-type clerk_cache_entry = { progress: clerk_progress; cursor: number; rows: number; last_at: number | null }
+type clerk_cache_entry = { progress: clerk_progress; cursor: number; rows: number; last_at: number | null; asked: string }
 const clerk_cache = new Map<string, clerk_cache_entry>()
 const clerk_cache_max_rooms = 2_000
 
@@ -181,9 +182,13 @@ export const clerk_room = {
       ],
     }
 
+    // What people said to Anis is not said to the meeting: "did we cover FX?" does not cover FX.
+    const asked_phrases = await service_anis.asked_phrases(vault, room.room_id)
+    const asked = [...asked_phrases].sort().join('\n')
+
     const closed = room.room_status === 'closed'
     let cached = closed ? undefined : clerk_cache.get(room_uid)
-    if (cached && cached.progress.signature !== clerk_brief_signature(all)) cached = undefined
+    if (cached && (cached.progress.signature !== clerk_brief_signature(all) || cached.asked !== asked)) cached = undefined
     if (cached) {
       const still = await vault.transcript.count({ where: { room_id: room.room_id, deleted_at: null, transcript_id: { lte: cached.cursor } } })
       if (still !== cached.rows) cached = undefined
@@ -206,7 +211,7 @@ export const clerk_room = {
         translations: { where: { deleted_at: null }, select: { translation_text: true } },
       },
     })
-    const transcript: clerk_segment[] = rows.map((row) => ({
+    const transcript: clerk_segment[] = rows.filter((row) => !asked_phrases.has(`${row.user_id}:${row.transcript_segment_id}`)).map((row) => ({
       id: row.transcript_segment_id,
       speaker_id: row.user_id,
       text: [row.transcript_text, ...row.translations.map((translation) => translation.translation_text)].join('\n'),
@@ -220,7 +225,7 @@ export const clerk_room = {
     else {
       clerk_cache.delete(room_uid) // re-inserted last: the oldest room is the first key
       if (clerk_cache.size >= clerk_cache_max_rooms) clerk_cache.delete(clerk_cache.keys().next().value!)
-      clerk_cache.set(room_uid, { progress, cursor: rows.at(-1)?.transcript_id ?? cached?.cursor ?? 0, rows: (cached?.rows ?? 0) + rows.length, last_at })
+      clerk_cache.set(room_uid, { progress, cursor: rows.at(-1)?.transcript_id ?? cached?.cursor ?? 0, rows: (cached?.rows ?? 0) + rows.length, last_at, asked })
     }
 
     const running = room.room_started_at !== null && !closed

@@ -173,6 +173,28 @@ describe('Anis Voice through the local OpenAI-compatible server', () => {
     expect(ids).toEqual(['SG_1', ...Array.from({ length: 11 }, (_, index) => `SG_${index + 30}`)])
   })
 
+  test('red line 7: a claim without a phrase is not shown, and the gap is named', async () => {
+    final_answer = { answer: 'Karim agreed to the plan.', span_ids: [], covered: [], uncovered: [], not_sure: [] }
+    const claim = await anis_voice_answer(room_uid, await question('What did Karim agree to?'), database, send())
+    expect(claim).toMatchObject({ status: 'failed', answer: { answer: '', not_sure: [{ point: 'the question', reason: 'citation' }] } })
+    final_answer = { ...final_answer, answer: '' }
+    expect((await anis_voice_answer(room_uid, await question('Did Karim agree?'), database, send()))?.answer.not_sure).toEqual([{ point: 'the question', reason: 'citation' }])
+    // The clock and the people come from the platform.
+    final_answer = { ...final_answer, answer: 'You have four minutes.' }
+    expect((await anis_voice_answer(room_uid, await question('How many minutes are left?'), database, send()))?.answer.answer).toBe('You have four minutes.')
+  })
+
+  test('a phrase of the meeting that was not given to this answer cannot be cited', async () => {
+    for (let n = 2; n <= 40; n++)
+      await fixture.vault.transcript.create({
+        data: { room_id: room.room_id, user_id: 1, transcript_segment_id: `SG_${n}`, transcript_language: 'en-US', transcript_text: `Line number ${n}.`, transcript_started_ms: n * 1000, transcript_ended_ms: n * 1000 + 900, created_at: new Date(Date.now() + n * 1000) },
+      })
+    final_answer = { answer: 'Costs are fine.', span_ids: ['SG_1', 'SG_5'], covered: [], uncovered: [], not_sure: [] }
+    // SG_5 exists in the meeting, but neither matches the question nor is recent.
+    const outcome = await anis_voice_answer(room_uid, await question('What about the budget?'), database, send())
+    expect(outcome?.answer).toMatchObject({ answer: 'Costs are fine.', span_ids: ['SG_1'] })
+  })
+
   test('answers a question once', async () => {
     const uid = await question()
     await anis_voice_answer(room_uid, uid, database, send())
