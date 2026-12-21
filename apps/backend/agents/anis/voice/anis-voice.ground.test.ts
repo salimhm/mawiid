@@ -71,3 +71,22 @@ describe('anis_voice_ground', () => {
     expect(answer.answer).toBe('Hana Test spoke.')
   })
 })
+
+describe('"left" is about the agenda only when it is not about time or a person', () => {
+  const clock: citation_answer = { answer: 'About four minutes.', span_ids: [], covered: [], uncovered: [], not_sure: [] }
+  test.each([
+    'How many minutes are left?',
+    'How much time is remaining?',
+    'How long is left?',
+    'Combien de temps reste-t-il ?',
+    'Il reste combien de minutes ?',
+    'ch7al ba9i d lwe9t?',
+    'شحال باقي ديال الوقت؟',
+    'Who left?',
+  ])('%s keeps its own answer', (question) => {
+    expect(anis_voice_ground(question, clock, meeting, 'English')).toEqual(clock)
+  })
+  test.each(['What is left?', 'What remains?', "Qu'est-ce qui reste ?", 'chno ba9i?', 'شنو باقي؟', 'Is there time left to cover the budget?'])('%s gets the Clerk state', (question) => {
+    expect(anis_voice_ground(question, clock, meeting, 'English').answer).toStartWith('Not covered yet: traffic')
+  })
+})

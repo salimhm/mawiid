@@ -128,13 +128,13 @@ describe('service_anis.brief_update', () => {
 })
 
 describe('service_anis alerts', () => {
-  test('the host sees the saved Clerk alerts, other members do not', async () => {
+  test('every member sees the saved goal cards', async () => {
     const send = redis.redis as unknown as RedisClient
     await service_anis.brief_update({ room_uid, room_brief_minutes: 30, items: [item('p1', 'Budget')] }, host, database, send)
     await fixture.vault.anisAlert.create({
       data: {
         room_id: room.room_id,
-        anis_alert_kind: 'closing',
+        anis_alert_kind: 'goal_open',
         anis_alert_severity: 'alert',
         anis_alert_title: '5 minutes left',
         anis_alert_text: 'Still open: “Budget”.',
@@ -146,10 +146,10 @@ describe('service_anis alerts', () => {
 
     const for_host = await service_anis.brief_find({ room_uid }, host, database, send)
     expect(for_host.data?.alerts).toEqual([
-      expect.objectContaining({ kind: 'closing', severity: 'alert', title: '5 minutes left', item_keys: ['p1'], minutes_left: 5 }),
+      expect.objectContaining({ kind: 'goal_open', severity: 'alert', title: '5 minutes left', item_keys: ['p1'], minutes_left: 5 }),
     ])
     const for_member = await service_anis.brief_find({ room_uid }, member_payload, database, send)
-    expect(for_member.data?.alerts).toEqual([])
+    expect(for_member.data?.alerts).toEqual(for_host.data!.alerts)
   })
 })
 

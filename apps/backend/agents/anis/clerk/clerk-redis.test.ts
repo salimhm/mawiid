@@ -35,6 +35,7 @@ describe.skipIf(!url)('Clerk on a real Redis', () => {
           room_id: room.room_id,
           room_agenda_item_key: `p${position}`,
           room_agenda_item_title: title,
+          room_agenda_item_hints: position === 0 ? 'budget' : '',
           room_agenda_item_critical: position === 1,
           room_agenda_item_position: position,
           room_agenda_item_covered_span_ids: [],
@@ -86,7 +87,7 @@ describe.skipIf(!url)('Clerk on a real Redis', () => {
       ['covered', ['SG_0', 'SG_1']],
       ['open', []],
     ])
-    expect((await fixture.vault.anisAlert.findMany()).map((alert) => alert.anis_alert_kind)).toEqual(['closing'])
+    expect((await fixture.vault.anisAlert.findMany()).map((alert) => alert.anis_alert_kind)).toEqual(['goal_open'])
 
     // Every entry was read and acknowledged by the anis group.
     const pending = (await redis.send('XPENDING', [lib_room_stream_key(room_uid), 'anis'])) as unknown[]

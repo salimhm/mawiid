@@ -6,15 +6,18 @@
 //
 //   brief      = { goal, minutes, items: [{ id, title, hints, critical }] }
 //   segment    = { id, speaker, speakerId, text, at }   (at: meeting second it was heard)
-//   item state = 'open' (not heard yet), 'touched' (mentioned), 'covered' (discussed)
+//   hints      = the cues the person typed, separated by commas
+//   item state = 'covered' (a phrase has a cue), 'touched' (a phrase shares three words with the
+//                title), 'open' (neither)
 
 export const ANIS_DURATIONS = [15, 30, 45, 60, 90]
 export const ANIS_MAX_ITEMS = 12
 export const EMPTY_BRIEF = { goal: '', minutes: 30, items: [] }
 
-// A point counts as discussed after this many phrases about it, or after two phrases by
-// two different people (a back and forth).
-const COVERED_HITS = 3
+// Without a cue, a phrase must share this many content words with the title to touch a point.
+const TOUCHED_WORDS = 3
+// A point still open this long before the planned end gets a card (same as the server Clerk).
+const WARN_S = 420
 // "Now discussing": the point most talked about in this recent window.
 const CURRENT_WINDOW_S = 120
 
@@ -72,19 +75,28 @@ export function itemKeywords(item) {
   return [...new Set([...titleWords(item), ...hintWords(item)])]
 }
 const titleWords = (item) => [...new Set(contentWords(item.title))]
-const hintWords = (item) => [...new Set(String(item.hints || '').split(',').flatMap(contentWords))]
+const hintWords = (item) => [...new Set(itemCues(item).flatMap(contentWords))]
+
+// A phrase or a cue as whole words, so "bridge" is not found in "bridges". Arabic words match
+// with or without their article.
+const wholeWords = (text) => normalize(text).split(' ').map((word) => word.replace(/^ال(?=.{3,})/, '')).join(' ')
+
+// The cues typed for a point: "bridge, 75", "20 novembre". One is enough to cover it.
+export function itemCues(item) {
+  return [...new Set(String(item.hints || '').split(/[,،;\n]/).map(wholeWords).filter(Boolean))]
+}
 
 function matchCount(keywords, phraseWords) {
   return keywords.filter((keyword) => phraseWords.some((word) => sameWord(keyword, word))).length
 }
 
-// A long title needs two of its words in a phrase, so one common word ("date", "app")
-// does not count as the topic. A hint is chosen on purpose: one is enough.
+// Which point a question is about (not coverage): a long title needs two of its words, so one
+// common word ("date", "app") is not taken for the topic. A cue word is enough.
 function needed(keywords) {
   return keywords.length >= 3 ? 2 : 1
 }
 
-function mentions(item, phraseWords) {
+function isAbout(item, phraseWords) {
   const title = titleWords(item)
   return matchCount(hintWords(item), phraseWords) > 0 || (title.length > 0 && matchCount(title, phraseWords) >= needed(title))
 }
@@ -121,17 +133,22 @@ const quoteOf = (text, keywords) => {
 export function analyze(brief, transcript, manual = {}, now = 0) {
   const items = (brief?.items || []).map((item) => {
     const keywords = itemKeywords(item)
+    const cues = itemCues(item)
+    const title = titleWords(item)
     const hits = []
-    if (keywords.length) {
-      for (const segment of transcript) {
-        if (segment.wake)
-          continue
-        if (mentions(item, contentWords(segment.text)))
-          hits.push(segment)
-      }
+    const cued = []
+    for (const segment of transcript) {
+      if (segment.wake)
+        continue
+      const phrase = ` ${wholeWords(segment.text)} `
+      const cue = cues.some((value) => phrase.includes(` ${value} `))
+      if (cue)
+        cued.push(segment)
+      if (cue || matchCount(title, contentWords(segment.text)) >= TOUCHED_WORDS)
+        hits.push(segment)
     }
     const speakers = new Set(hits.map((hit) => hit.speakerId))
-    let state = hits.length === 0 ? 'open' : hits.length >= COVERED_HITS || (hits.length >= 2 && speakers.size >= 2) ? 'covered' : 'touched'
+    let state = cued.length ? 'covered' : hits.length ? 'touched' : 'open'
     if (manual[item.id] === 'done')
       state = 'covered'
     if (manual[item.id] === 'open')
@@ -147,7 +164,8 @@ export function analyze(brief, transcript, manual = {}, now = 0) {
       firstAt: hits[0]?.at ?? null,
       lastAt: hits.at(-1)?.at ?? null,
       recent,
-      quotes: hits.slice(-3).map((hit) => ({ id: hit.id, speaker: hit.speaker, at: hit.at, text: quoteOf(hit.text, keywords) })),
+      // What covered it, when something did.
+      quotes: (cued.length ? cued : hits).slice(-3).map((hit) => ({ id: hit.id, speaker: hit.speaker, at: hit.at, text: quoteOf(hit.text, keywords) })),
     }
   })
 
@@ -197,6 +215,26 @@ export function nudgeFromServer(alert) {
   }
 }
 
+// The codes Anis Voice can give as a reason, in words.
+const REASON_TEXT = {
+  model_unavailable: "I can't write an answer right now. Ask again in a moment.",
+  citation: "Nothing said in this meeting backs an answer to that, so I won't guess.",
+  schema: "I couldn't write a proper answer. Ask again in a moment.",
+  needs_azimuth: 'That needs company data, and I only know this meeting. It is a question for Azimuth.',
+}
+
+// The model is down or too slow: the server still sends the coverage it tracks by rules.
+function coverageText(result) {
+  const open = (result.uncovered || []).map((entry) => entry.title).filter(Boolean)
+  const covered = (result.covered || []).length
+  if (!open.length && !covered)
+    return REASON_TEXT.model_unavailable
+  const state = open.length
+    ? `Not covered yet: ${open.join(', ')}.${covered ? ` Covered: ${covered} of ${covered + open.length}.` : ''}`
+    : 'All agenda points are covered.'
+  return `I can't write an answer right now, but here is the agenda. ${state}`
+}
+
 // Anis Voice's answer (anis.answer, or GET /anis/ask) as a feed entry. Cited phrases this page
 // heard become quotes; points it names become item links. Without an answer, the reasons.
 export function answerFromServer(result, transcript = []) {
@@ -206,7 +244,13 @@ export function answerFromServer(result, transcript = []) {
     .filter(Boolean)
     .slice(-3)
     .map((segment) => ({ id: segment.id, speaker: segment.speaker, at: segment.at, text: quoteOf(segment.text, []) }))
-  const notSure = (result.not_sure || []).map((entry) => entry.reason).filter(Boolean)
+  const notSure = (result.not_sure || []).filter((entry) => entry.reason).map(({ point, reason }) => {
+    if (reason === 'model_unavailable')
+      return coverageText(result)
+    if (reason === 'citation' && point && point !== 'the answer')
+      return `nothing said in this meeting backs “${point}”.`
+    return REASON_TEXT[reason] || reason
+  })
   return {
     text: result.answer || notSure[0] || "I'm not sure, and I won't guess.",
     itemIds: [...(result.covered || []), ...(result.uncovered || [])].map((entry) => entry.goal_id),
@@ -234,52 +278,26 @@ export function missingSummary(analysis) {
   return { critical, others }
 }
 
-// The time checks Anis makes by itself. Each fires once per meeting.
-//   halfway: half the planned time is gone and a critical point has not come up at all.
-//   closing: five minutes left (a fifth of a short meeting) and points are still open: names them all.
-//   overtime: the planned time is over and critical points are still open.
+// The one time check Anis makes by itself (same as the server Clerk): a card for each point
+// still open 7 minutes before the planned end or later, critical first, once per point
+// (fired['goal_open:<item id>']). A touched point is not open.
+export const nudgeKey = (itemId) => `goal_open:${itemId}`
 export function dueNudges(brief, analysis, elapsed, fired = {}) {
   const planned = (brief?.minutes || 0) * 60
-  if (!planned || !analysis.items.length || elapsed == null)
+  if (!planned || elapsed == null || elapsed < planned - WARN_S)
     return []
-  const due = []
-  const untouchedCritical = analysis.items.filter((item) => item.critical && item.state === 'open')
-  const closingAt = planned - Math.min(300, planned * 0.2)
-
-  if (!fired.halfway && elapsed >= planned / 2 && elapsed < closingAt && untouchedCritical.length)
-    due.push({
-      kind: 'halfway',
-      tone: 'warn',
-      title: 'Halfway through',
-      text: `${list(untouchedCritical.map((item) => `“${item.title}”`))} ${untouchedCritical.length > 1 ? "haven't" : "hasn't"} come up yet.`,
-      items: untouchedCritical.map((item) => item.id),
-    })
-
-  if (!fired.closing && elapsed >= closingAt && elapsed < planned && analysis.open.length) {
-    // Every open goal is named, critical first (same text as the server Clerk).
-    const { critical, others } = missingSummary(analysis)
-    const open = [...critical, ...others]
-    const quoted = (items) => items.map((item) => `“${item.title}”`)
-    const left = Math.max(1, Math.round((planned - elapsed) / 60))
-    due.push({
-      kind: 'closing',
-      tone: critical.length ? 'alert' : 'warn',
-      title: `${minutesText(left)} left`,
-      text: `Still open: ${list(quoted(open))}.${critical.length ? ` Marked critical: ${list(quoted(critical))}.` : ''}`,
-      items: open.map((item) => item.id),
-    })
-  }
-
-  if (!fired.overtime && elapsed >= planned && analysis.criticalOpen.length)
-    due.push({
-      kind: 'overtime',
-      tone: 'alert',
-      title: 'Planned time is over',
-      text: `${list(analysis.criticalOpen.map((item) => `“${item.title}”`))} ${analysis.criticalOpen.length > 1 ? 'are' : 'is'} critical and still open.`,
-      items: analysis.criticalOpen.map((item) => item.id),
-    })
-
-  return due
+  const left = planned - elapsed
+  const title = left > 0 ? `${minutesText(Math.max(1, Math.round(left / 60)))} left` : 'Planned time is over'
+  return analysis.items
+    .filter((item) => item.state === 'open' && !fired[nudgeKey(item.id)])
+    .sort((a, b) => Number(b.critical) - Number(a.critical))
+    .map((item) => ({
+      kind: 'goal_open',
+      tone: item.critical ? 'alert' : 'warn',
+      title,
+      text: `“${item.title}” is still open.${item.critical ? ' It is marked critical.' : ''}`,
+      items: [item.id],
+    }))
 }
 
 const INTENTS = [
@@ -304,7 +322,7 @@ export function answer(question, { brief, analysis, transcript, elapsed }) {
   const aboutMatch = q.match(ABOUT)
   const topicWords = contentWords(aboutMatch ? aboutMatch[1] : '')
   if (topicWords.length && intent !== 'time') {
-    const item = analysis.items.find((entry) => mentions(entry, topicWords) || matchCount(entry.keywords, topicWords) >= Math.min(2, topicWords.length))
+    const item = analysis.items.find((entry) => isAbout(entry, topicWords) || matchCount(entry.keywords, topicWords) >= Math.min(2, topicWords.length))
     if (item)
       return describeItem(item)
     const quotes = transcript

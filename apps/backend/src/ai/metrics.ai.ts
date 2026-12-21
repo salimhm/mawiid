@@ -85,7 +85,7 @@ export const ai_metrics = {
     labelled('mawiid_agents_clerk_runs_total', 'result', counters.clerk_runs)
     family('mawiid_agents_clerk_alerts_total', 'counter', 'Clerk alerts saved, by kind.')
     labelled('mawiid_agents_clerk_alerts_total', 'kind', counters.clerk_alerts)
-    family('mawiid_agents_anis_voice_answers_total', 'counter', 'Anis Voice answers by outcome (answered, empty, timeout, invalid, error).')
+    family('mawiid_agents_anis_voice_answers_total', 'counter', 'Anis Voice answers by outcome (answered, needs_azimuth, empty, timeout, invalid, error).')
     labelled('mawiid_agents_anis_voice_answers_total', 'outcome', counters.voice_answers)
     family('mawiid_agents_anis_voice_seconds', 'histogram', 'Anis Voice answer time, model call and checks (target: 8 s).')
     voice_buckets_s.forEach((bucket, index) => rows.push(`mawiid_agents_anis_voice_seconds_bucket{le="${bucket}"} ${voice_latency.buckets[index]}`))

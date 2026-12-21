@@ -5,6 +5,7 @@ import { notify } from '../../services/notifications'
 import dark_logo from '../../assets/logo/mawiid_logo_dark_header.png'
 import AnisRecap from '../../components/anis/AnisRecap'
 import AnisServerRecap from '../../components/anis/AnisServerRecap'
+import AnisPrivateRecap from '../../components/anis/AnisPrivateRecap'
 
 const RATING_LABELS = {
   1: 'Poor',
@@ -268,8 +269,16 @@ export default function MeetEndedPage() {
               Back to home
             </button>
           </div>
+          <button
+            type='button'
+            onClick={() => navigate('/meetings')}
+            className='mt-4 font-inter text-[13px] text-primary-white/60 hover:text-primary-white underline-offset-4 hover:underline cursor-pointer'
+          >
+            No need to wait here: the recap stays in My meetings
+          </button>
 
           <AnisServerRecap roomCode={roomCode} />
+          <AnisPrivateRecap roomCode={roomCode} />
           <AnisRecap roomCode={roomCode} />
         </div>
       </main>

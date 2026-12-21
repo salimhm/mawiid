@@ -27,8 +27,8 @@ describe.skipIf(!url)('Anis Voice on a real Redis', () => {
     server = Bun.serve({
       port: 0,
       async fetch(request) {
-        const body = (await request.json()) as { messages: { role: string }[] }
-        const answered = body.messages.some((message) => message.role === 'tool')
+        const body = (await request.json()) as { messages: { role: string }[]; response_format?: { type: string } }
+        const answered = body.messages.some((message) => message.role === 'tool') || body.response_format?.type === 'json_schema'
         const message = answered
           ? { role: 'assistant', content: JSON.stringify({ answer: 'Four minutes left.', span_ids: [], covered: [], uncovered: [], not_sure: [] }) }
           : { role: 'assistant', content: null, tool_calls: [{ id: 'c', type: 'function', function: { name: 'meeting_get_clock', arguments: '{}' } }] }

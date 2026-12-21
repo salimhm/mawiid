@@ -12,6 +12,7 @@ import {
   dueNudges,
   loadBrief,
   loadMemory,
+  nudgeKey,
   nudgeFromServer,
   saveBrief,
   saveMemory,
@@ -48,9 +49,11 @@ const feedId = () => `f${Date.now().toString(36)}${(feedCounter++).toString(36)}
 //   captions:  room.captions (turns of final segments, in this person's caption language)
 //   timer:     room.timer (meeting clock from the backend; may be null before it starts)
 //   listening: whether captions are switched on, so phrases reach this page at all
-//   isHost:    the host's brief is saved on the server (PUT /anis/brief) for the server Clerk;
-//              other people's briefs stay on their device
-//   subscribeAnis: room.subscribeAnis, the server Clerk's alerts and point states for the host
+//   isHost:    the host's brief is the meeting's (PUT /anis/brief, members can read it); anyone
+//              else's is their private agenda (PUT /anis/brief/private, only they can read it).
+//              Both are followed by the server Clerk; this page's analysis is an instant preview.
+//   subscribeAnis: room.subscribeAnis, the server Clerk's alerts and point states: the host's
+//              brief for the host, each person's private agenda for that person
 export function useAnis({ roomCode, captions, timer, listening, initialBrief, isHost = false, subscribeAnis }) {
   const [brief, setBriefState] = useState(() => {
     const saved = roomCode ? loadBrief(roomCode) : null
@@ -102,18 +105,20 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
     })
   }, [roomCode])
 
-  // Host: the server brief wins when there is one (another device may have written it);
-  // otherwise the brief written here is sent up. Then every edit is saved after a pause.
-  // A failed save keeps the brief on this device; the next edit tries again.
+  // The server copy wins when there is one (another device may have written it); otherwise the
+  // brief written here is sent up. Then every edit is saved after a pause. A failed save keeps
+  // the brief on this device; the next edit tries again. The host saves the meeting's brief,
+  // everyone else their private agenda.
   const [briefSynced, setBriefSynced] = useState(false)
   const [serverStates, setServerStates] = useState({})
   const lastSentRef = useRef(null)
   useEffect(() => {
-    if (!isHost || !roomCode)
+    if (!roomCode)
       return
     let cancelled = false
     setBriefSynced(false)
-    api.getAnisBrief(roomCode)
+    lastSentRef.current = null
+    ;(isHost ? api.getAnisBrief : api.getAnisPrivateBrief)(roomCode)
       .then((data) => {
         if (cancelled)
           return
@@ -121,7 +126,7 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
         setServerStates(statesFromServer(data?.items))
         // Alerts already sent count as fired here too, so this page does not repeat them.
         for (const alert of data?.alerts || [])
-          firedRef.current = { ...firedRef.current, [alert.kind]: true }
+          firedRef.current = { ...firedRef.current, [nudgeKey(alert.item_keys?.[0])]: true }
         if (server && (server.items.length || server.goal)) {
           lastSentRef.current = JSON.stringify(briefToServer(roomCode, server))
           setBriefState(server)
@@ -138,7 +143,7 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
     }
   }, [isHost, roomCode])
   useEffect(() => {
-    if (!isHost || !roomCode || !briefSynced)
+    if (!roomCode || !briefSynced)
       return
     const body = briefToServer(roomCode, brief)
     const key = JSON.stringify(body)
@@ -148,7 +153,7 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
     if (lastSentRef.current === null && !body.items.length && !body.room_brief_goal)
       return
     const save = setTimeout(() => {
-      api.saveAnisBrief(body)
+      ;(isHost ? api.saveAnisBrief : api.saveAnisPrivateBrief)(body)
         .then(() => {
           lastSentRef.current = key
         })
@@ -171,6 +176,17 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
   const pushFeed = useCallback((entries) => {
     setFeed((prev) => [...prev, ...entries].slice(-FEED_MAX))
   }, [])
+
+  // Every card goes in the conversation; the floating one shows a critical point first, and a
+  // lesser one does not take its place.
+  const showNudges = useCallback((entries) => {
+    pushFeed(entries)
+    if (panelVisibleRef.current)
+      return
+    const first = entries.find((entry) => entry.tone === 'alert') || entries[0]
+    setNudge((shown) => (shown?.tone === 'alert' && first.tone !== 'alert' ? shown : first))
+    setUnseen(true)
+  }, [pushFeed])
 
   // The answer from what this page heard (no server, or the server did not answer in time).
   const answerLocally = useCallback((text) => {
@@ -312,23 +328,18 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
       if (!due.length)
         return
       for (const entry of due)
-        firedRef.current = { ...firedRef.current, [entry.kind]: true }
-      // Several due at once (a late join): the latest one says it all.
-      const latest = { ...due.at(-1), id: feedId(), kind: 'nudge', nudge: due.at(-1).kind, at: elapsed }
-      pushFeed([latest])
-      if (!panelVisibleRef.current) {
-        setNudge(latest)
-        setUnseen(true)
-      }
+        firedRef.current = { ...firedRef.current, [nudgeKey(entry.items[0])]: true }
+      showNudges(due.map((entry) => ({ ...entry, id: feedId(), kind: 'nudge', nudge: entry.kind, at: elapsed })))
     }
     check()
     const interval = setInterval(check, NUDGE_CHECK_MS)
     return () => clearInterval(interval)
-  }, [getElapsed, pushFeed, brief.minutes, brief.items.length])
+  }, [getElapsed, showNudges, brief.minutes, brief.items.length])
 
-  // mawiid.anis.v1. Anyone: answers to their own questions. Host: the server Clerk's point
-  // states (from the saved transcript) and time alerts; each kind of alert shows once,
-  // whichever of this page or the server is first.
+  // mawiid.anis.v1. Anyone: answers to their own questions, and the goal cards of the meeting's
+  // brief. The point states (from the saved transcript) are the meeting's for the host, and those
+  // of their private agenda (private: true, with its own cards) for anyone else. Each goal's card
+  // shows once, whichever of this page or the server is first.
   useEffect(() => {
     if (!subscribeAnis)
       return
@@ -337,23 +348,23 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
         showServerAnswer(event)
         return
       }
-      if (!isHost)
-        return
+      // The points on this page are this person's own: the meeting's for the host, private otherwise.
+      const own = Boolean(event.private) !== isHost
       if (event.type === 'anis.items') {
-        setServerStates(statesFromServer(event.items))
+        if (own)
+          setServerStates(statesFromServer(event.items))
         return
       }
-      if (event.type !== 'anis.alert' || firedRef.current[event.kind])
+      if (event.type !== 'anis.alert')
         return
-      firedRef.current = { ...firedRef.current, [event.kind]: true }
-      const entry = { ...nudgeFromServer(event), id: feedId(), kind: 'nudge', nudge: event.kind, at: getElapsed() }
-      pushFeed([entry])
-      if (!panelVisibleRef.current) {
-        setNudge(entry)
-        setUnseen(true)
-      }
+      const key = own ? nudgeKey(event.item_keys[0]) : `meeting:${nudgeKey(event.item_keys[0])}`
+      if (firedRef.current[key])
+        return
+      firedRef.current = { ...firedRef.current, [key]: true }
+      const card = nudgeFromServer(event)
+      showNudges([{ ...card, text: own ? card.text : `Meeting agenda: ${card.text}`, id: feedId(), kind: 'nudge', nudge: event.kind, at: getElapsed() }])
     })
-  }, [isHost, subscribeAnis, getElapsed, pushFeed, showServerAnswer])
+  }, [isHost, subscribeAnis, getElapsed, showNudges, showServerAnswer])
 
   useEffect(() => {
     if (!nudge)
@@ -395,6 +406,7 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
   }, [])
 
   return {
+    isHost,
     brief,
     setBrief,
     analysis,

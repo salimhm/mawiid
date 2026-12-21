@@ -43,6 +43,7 @@ class TranscriptUploader:
                 "transcript_text": segment.text,
                 "transcript_started_ms": segment.started_ms,
                 "transcript_ended_ms": max(segment.ended_ms, segment.started_ms),
+                "transcript_confidence": None if segment.confidence is None else round(segment.confidence, 3),
                 "translations": [
                     {"translation_language": language, "translation_text": text}
                     for language, text in segment.translations.items()

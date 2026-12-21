@@ -112,9 +112,9 @@ beforeEach(async () => {
   for (const [user_id, role] of [[1, 'host'], [2, 'member']] as const)
     await fixture.vault.roomMember.create({ data: { room_id: room.room_id, user_id, room_member_role: role, room_member_status: 'active' } })
   await fixture.vault.roomBrief.create({ data: { room_id: room.room_id, user_id: 1, room_brief_goal: '', room_brief_minutes: 30 } })
-  for (const [position, [key, title]] of ([['p1', 'Budget review'], ['p2', 'Roadmap dates']] as const).entries())
+  for (const [position, [key, title, hints]] of ([['p1', 'Budget review', 'budget'], ['p2', 'Roadmap dates', '']] as const).entries())
     await fixture.vault.roomAgendaItem.create({
-      data: { room_id: room.room_id, room_agenda_item_key: key, room_agenda_item_title: title, room_agenda_item_position: position, room_agenda_item_covered_span_ids: [] },
+      data: { room_id: room.room_id, room_agenda_item_key: key, room_agenda_item_title: title, room_agenda_item_hints: hints, room_agenda_item_position: position, room_agenda_item_covered_span_ids: [] },
     })
   await say('SG_1', 1, 'The budget review: costs are fine.', 60)
   await say('SG_2', 2, 'Budget review approved, I will send the budget on Friday.', 120)

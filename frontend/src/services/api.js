@@ -291,9 +291,17 @@ export const api = {
   getAnisBrief: (room_uid) =>
     apiFetch(`/anis/brief?${new URLSearchParams({ room_uid })}`),
   saveAnisBrief: (body) => apiFetch('/anis/brief', { method: 'PUT', body }),
+  // Anis: your own private agenda (members other than the host). Same shape as the brief; only
+  // you can read it, and the server Clerk alerts only you about it.
+  getAnisPrivateBrief: (room_uid) =>
+    apiFetch(`/anis/brief/private?${new URLSearchParams({ room_uid })}`),
+  saveAnisPrivateBrief: (body) => apiFetch('/anis/brief/private', { method: 'PUT', body }),
   // Anis Voice: the answer comes on mawiid.anis.v1 (anis.answer), or from getAnisAnswer.
   askAnis: (room_uid, question) =>
     apiFetch('/anis/ask', { method: 'POST', body: { room_uid, question } }),
+  // My meetings: the meetings I joined, newest first, with their recap status (no content).
+  getMyMeetings: (page = 1, take = 20) =>
+    apiFetch(`/anis/meetings?${new URLSearchParams({ page: String(page), take: String(take) })}`),
   // Scribe's recap: the host reviews the draft, then confirms or discards it.
   getAnisRecap: (room_uid) =>
     apiFetch(`/anis/recap?${new URLSearchParams({ room_uid })}`),

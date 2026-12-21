@@ -44,6 +44,7 @@ def test_segments_are_sent_in_the_backend_format():
                     "transcript_text": "phrase 1",
                     "transcript_started_ms": 1000,
                     "transcript_ended_ms": 1800,
+                    "transcript_confidence": None,
                     "translations": [{"translation_language": "en-US", "translation_text": "phrase one"}],
                 }
             ],

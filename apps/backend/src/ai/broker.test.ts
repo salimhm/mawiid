@@ -3,7 +3,7 @@ import type { Tool } from '@voltagent/core'
 import { lib_error } from '@lib/error.lib'
 import { ai_broker } from '@ai/broker.ai'
 import { ai_profile, ai_profile_settings, ai_tool_name, type type_ai_profile } from '@ai/profile.ai'
-import { clerk_closing_settings } from '@agents/anis/clerk/clerk.ai'
+import { clerk_warn_seconds } from '@agents/anis/clerk/clerk.ai'
 
 const fake_tool = (name: string) => ({ name }) as unknown as Tool<any, any>
 const all_tools = Object.fromEntries(ai_tool_name.map((name) => [name, fake_tool(name)]))
@@ -94,16 +94,16 @@ describe('deployment settings (architecture §10)', () => {
   })
 
   test('profile defaults, overridable per install, bad values ignored', () => {
-    expect(ai_profile_settings('anis_voice')).toEqual({ temperature: 0.2, max_tokens: 600, timeout_ms: 8_000 })
+    expect(ai_profile_settings('anis_voice')).toEqual({ temperature: 0.1, max_tokens: 800, timeout_ms: 8_000 })
     process.env.AI_ANIS_VOICE_TEMPERATURE = '0.05'
     process.env.AI_ANIS_VOICE_TIMEOUT_MS = '9000'
     process.env.AI_ANIS_VOICE_MAX_TOKENS = 'lots'
-    expect(ai_profile_settings('anis_voice')).toEqual({ temperature: 0.05, max_tokens: 600, timeout_ms: 9000 })
+    expect(ai_profile_settings('anis_voice')).toEqual({ temperature: 0.05, max_tokens: 800, timeout_ms: 9000 })
   })
 
-  test('the closing alert threshold is a tenant setting', () => {
-    expect(clerk_closing_settings({})).toEqual({ minutes: 5, fraction: 0.2 })
-    expect(clerk_closing_settings({ ANIS_CLOSING_MINUTES: '7', ANIS_CLOSING_FRACTION: '0.25' })).toEqual({ minutes: 7, fraction: 0.25 })
-    expect(clerk_closing_settings({ ANIS_CLOSING_MINUTES: '-1', ANIS_CLOSING_FRACTION: '2' })).toEqual({ minutes: 5, fraction: 0.2 })
+  test('the goal card lead is a tenant setting, 420 seconds by default', () => {
+    expect(clerk_warn_seconds({})).toBe(420)
+    expect(clerk_warn_seconds({ ANIS_WARN_SECONDS: '300' })).toBe(300)
+    expect(clerk_warn_seconds({ ANIS_WARN_SECONDS: '-1' })).toBe(420)
   })
 })

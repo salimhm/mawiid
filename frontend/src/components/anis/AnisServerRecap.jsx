@@ -13,7 +13,7 @@ const POLL_MAX = 60
 // still open: it closes about 20 s after the last person leaves. 'pending' that never ends means
 // Scribe had nothing to draft (no captions, so no transcript) or the model failed.
 const STATUS_TEXT = {
-  none: 'Anis writes the recap once everyone has left the meeting. Stay on this page: it updates by itself.',
+  none: 'Anis writes the recap once everyone has left the meeting. This updates by itself, and the recap stays in My meetings.',
   pending: 'Anis is writing the recap from the meeting transcript… This takes a few seconds.',
   draft: 'The host is reviewing the recap Anis drafted.',
   discarded: 'The host discarded the recap.',
@@ -109,7 +109,7 @@ export default function AnisServerRecap({ roomCode }) {
         <AnisMark size={32} live={waiting && (data.status === 'none' || data.status === 'pending')} />
         <div className='flex-1 min-w-0'>
           <h2 id='anis-server-recap-title' className='font-montserrat text-[14px] font-semibold text-white'>
-            Meeting recap{data.status === 'draft' && data.can_confirm ? ' · draft' : ''}
+            Meeting recap{data.status === 'draft' && data.can_confirm ? ' · proposed' : ''}
           </h2>
           <p aria-live='polite' className='font-inter text-[12px] text-white/45'>
             {data.status === 'confirmed'
@@ -169,6 +169,11 @@ export default function AnisServerRecap({ roomCode }) {
                   ))}
               </ul>
             </div>
+          )}
+          {data.can_confirm && recap.dropped_lines > 0 && (
+            <p className='text-[12px] text-amber-300/80'>
+              {recap.dropped_lines} line{recap.dropped_lines === 1 ? '' : 's'} left out: nothing said in the meeting backs {recap.dropped_lines === 1 ? 'it' : 'them'}.
+            </p>
           )}
           {recap.uncovered_goals.length > 0 && (
             <p className='rounded-[12px] bg-primary-red_accent/[0.08] px-3 py-2.5 text-[12px] leading-relaxed text-white/75'>

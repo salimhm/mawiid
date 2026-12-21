@@ -108,6 +108,8 @@ export async function anis_scribe_draft(
     }
     const usage: { tokens_in: number; tokens_out: number; latency_ms: number }[] = []
     let dropped = 0
+    // Whole lines left out because no phrase backs them: the host sees this count.
+    let dropped_lines = 0
 
     // The chunks run side by side, at most scribe_chunk_parallel at a time, all within one
     // deadline (the profile's timeout covers the whole draft: recap within 60 s of the end).
@@ -166,18 +168,23 @@ export async function anis_scribe_draft(
       // Fails closed: a line without a phrase of this chunk behind it is not kept (check 6).
       for (const line of result.data.summary) {
         const span_ids = cite(line.span_ids)
-        if (!span_ids.length) dropped++
-        else if (fresh('summary', line.text)) recap.summary.push({ text: line.text.trim(), span_ids })
+        if (!span_ids.length) {
+          dropped++
+          dropped_lines++
+        } else if (fresh('summary', line.text)) recap.summary.push({ text: line.text.trim(), span_ids })
       }
       for (const line of result.data.decisions) {
         const span_ids = cite(line.span_ids)
-        if (!span_ids.length) dropped++
-        else if (fresh('decision', line.text)) recap.decisions.push({ text: line.text.trim(), span_ids, status: 'proposed' })
+        if (!span_ids.length) {
+          dropped++
+          dropped_lines++
+        } else if (fresh('decision', line.text)) recap.decisions.push({ text: line.text.trim(), span_ids, status: 'proposed' })
       }
       for (const line of result.data.action_items) {
         const span_ids = cite(line.span_ids)
         if (!span_ids.length) {
           dropped++
+          dropped_lines++
           continue
         }
         if (!fresh('action', line.text)) continue
@@ -201,7 +208,7 @@ export async function anis_scribe_draft(
       .map((item) => ({ goal_id: item.room_agenda_item_key, title: item.room_agenda_item_title }))
     const speakers = [...new Set(spoken.map((row) => row.user_id))]
     const contributors = speakers.filter((user_id) => roster_ids.has(user_id)).map((user_id) => ({ speaker_label: `user_${user_id}`, roster_user_id: user_id }))
-    const body: type_anis_recap = { ...recap, uncovered_goals, contributors }
+    const body: type_anis_recap = { ...recap, uncovered_goals, contributors, dropped_lines }
 
     const model_id = options.model_id ?? ai_model_id()
     const draft = await vault.$transaction(async (transaction) => {

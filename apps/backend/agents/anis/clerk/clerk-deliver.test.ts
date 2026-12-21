@@ -25,7 +25,7 @@ function result(changed_items: number, alerts = 1): clerk_run_result {
     items,
     alerts: Array.from({ length: alerts }, () => ({
       anis_alert_id: 41,
-      kind: 'closing' as const,
+      kind: 'goal_open' as const,
       severity: 'alert' as const,
       title: '5 minutes left',
       text: 'Still open: “Roadmap”. Marked critical.',
@@ -35,6 +35,8 @@ function result(changed_items: number, alerts = 1): clerk_run_result {
       recipient_user_id: 7,
       created_at,
     })),
+    alert_user_ids: [7, 8],
+    private: [],
   }
 }
 
@@ -44,7 +46,7 @@ beforeEach(() => {
 })
 
 describe('clerk_deliver', () => {
-  test('sends each alert and the changed states to the host only, on mawiid.anis.v1', async () => {
+  test('sends each goal card to everyone in the meeting and the changed states to the host only, on mawiid.anis.v1', async () => {
     expect(await clerk_deliver.send(room_uid, result(2))).toBe(2)
 
     expect(broadcast).toHaveBeenNthCalledWith(
@@ -55,7 +57,7 @@ describe('clerk_deliver', () => {
         type: 'anis.alert',
         room_uid,
         anis_alert_id: 41,
-        kind: 'closing',
+        kind: 'goal_open',
         severity: 'alert',
         title: '5 minutes left',
         text: 'Still open: “Roadmap”. Marked critical.',
@@ -64,7 +66,7 @@ describe('clerk_deliver', () => {
         minutes_left: 5,
         created_at: created_at.toISOString(),
       },
-      ['user_7'],
+      ['user_7', 'user_8'],
     )
     expect(broadcast).toHaveBeenNthCalledWith(
       2,
