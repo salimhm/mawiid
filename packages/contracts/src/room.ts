@@ -255,6 +255,8 @@ export type type_room_event_adel_flag = {
   // Which detector hit, for the panel's icon: card, iban, secret, health_terms_fr...
   detector_id: string
   created_at: string
+  // About the recipient's own question to Anis or Azimuth: sent to them only.
+  private?: true
 } & type_adel_flag_shape
 
 export type type_room_event_adel = type_room_event_adel_flag

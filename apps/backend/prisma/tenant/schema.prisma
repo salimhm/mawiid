@@ -405,6 +405,9 @@ model AdelFlag {
   // model: written by the Explainer and kept by the clause check. rules: the model was busy,
   // down or off, so code wrote the default note.
   adel_flag_source       String
+  // Set for a flag on someone's question to Anis or Azimuth: only that person may see it. Null: a
+  // phrase of the meeting, for the host and moderators.
+  adel_flag_user_id      Int?
   created_at             DateTime @default(now())
   room                   Room     @relation(fields: [room_id], references: [room_id])
 

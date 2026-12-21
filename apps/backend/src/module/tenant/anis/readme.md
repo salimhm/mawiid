@@ -170,14 +170,25 @@ marks each person `in_room` from the LiveKit webhook (`participant_joined` / `pa
 guideline §8.2), kept in Redis at `room:{uid}:present` (one field per LiveKit participant, so
 two tabs count once) and cleared when the room closes.
 
-Push-to-talk (book §10): while the microphone button of the ask box is held, what you say is the
-question, with no name needed (`frontend/src/lib/pushToTalk.js`). It turns the microphone and captions
-on when they are off, and puts the microphone back after. The words come from your own captions, so
-everyone in the meeting hears the question. `POST /anis/ask` gets the phrases as
-`transcript_segment_ids`: they are kept with the question and left out of coverage, answers and the
-recap ("did we cover FX?" does not cover FX). A phrase counts only when it is the asker's own.
+Push-to-talk (book §10), in private: while the microphone button of the ask box is held, only the
+caption worker hears you (`frontend/src/services/privateQuestion.js`, `RoomPipeline.run_question`).
+The meeting's microphone is muted and comes back after. Your voice goes out on a second track,
+`mawiid.question`; the LiveKit server lets nobody but the worker receive it, and is told so before the
+track exists. The worker sends the words to you alone on `mawiid.question.v1`: no captions, no
+translation, nothing in the transcript, so a question never counts as coverage. From there it is a
+question like a typed one. It never falls back to the open microphone: without a worker that announces
+`mawiid.private_questions`, or when it does not pick the track up within 5 s, you are asked to type.
+
+"Hey Anis, …" is still heard by everyone. Its phrase goes with `POST /anis/ask` as
+`transcript_segment_ids` and is left out of coverage, answers and the recap ("did we cover FX?" does
+not cover FX). A phrase counts only when it is the asker's own.
 "Voice capture unavailable, type to Anis" shows when captions are on and no caption worker is in the
 room.
+
+Adel reads every question to Anis or Azimuth, typed or spoken (`adel_question_run`), with the same
+detectors and clauses as the meeting. A flag on a question goes to the person who asked and nobody
+else: it is marked `private`, left out of `GET /adel/flag`, and the audit, which the host can read,
+only says that there was one. A question said aloud is a phrase of the meeting, and is watched there.
 
 In the panel, a question goes to Voice; the page answers from what it heard when Voice is not
 running or has not answered in 10 s. Cited phrases this page heard show as quotes.

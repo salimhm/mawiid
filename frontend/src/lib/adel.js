@@ -109,6 +109,13 @@ export function isAdelFlag(value) {
 
 const byTime = (a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || (a.flag_id < b.flag_id ? -1 : 1)
 
+// A flag on this person's own question (private: true), in words. Nobody else gets it.
+export function questionWarning(flag) {
+  const { label } = detectorInfo(flag.detector_id)
+  const { ref } = clauseInfo(flag.pack_id, flag.clause_id)
+  return `Your question seems to contain: ${label.charAt(0).toLowerCase()}${label.slice(1)} (${packName(flag.pack_id)}${ref ? ` ${ref}` : ''}). Only you see this. The question is kept with the meeting, so avoid putting it in one.`
+}
+
 // Adds flags (from the API or the live topic) once each, oldest first.
 export function mergeFlags(current, incoming) {
   const known = new Map(current.map((flag) => [flag.flag_id, flag]))

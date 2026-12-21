@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../services/api'
 import { logger } from '../services/notifications'
+import { questionWarning } from '../lib/adel'
 import { azimuthWakeQuery } from '../lib/azimuth'
-import { TALK_MAX_MS, TALK_MIC_TAIL_MS, TALK_MIN_MS, talkOutcome } from '../lib/pushToTalk'
 import {
   EMPTY_BRIEF,
   analyze,
@@ -38,6 +38,14 @@ const BRIEF_SAVE_MS = 800
 const SERVER_ANSWER_MS = 10000
 // How long the caption worker may take to join before voice capture is called unavailable.
 const CAPTURE_WAIT_MS = 15000
+// A question held this long ends by itself.
+const TALK_MAX_MS = 30000
+// Never a fallback to the meeting's microphone: the person types instead.
+const TALK_ERROR = {
+  cancelled: 'Hold the button while you talk.',
+  microphone: "I can't use your microphone. Type your question.",
+  unavailable: 'Private voice questions are not available right now. Type your question.',
+}
 
 // Point states from GET /anis/brief (room_agenda_item_*) or an anis.items event (key, state, hits).
 const statesFromServer = (items) =>
@@ -59,9 +67,10 @@ const feedId = () => `f${Date.now().toString(36)}${(feedCounter++).toString(36)}
 //              Both are followed by the server Clerk; this page's analysis is an instant preview.
 //   subscribeAnis: room.subscribeAnis, the server Clerk's alerts and point states: the host's
 //              brief for the host, each person's private agenda for that person
-//   micOn, onMicToggle, onEnableListening: push-to-talk turns on what it needs
+//   voice: room.voiceQuestion, push-to-talk that only the caption worker hears
+//   onAzimuthQuestion: takes a question that turns out to be for Azimuth
 //   captureUp: the caption worker is in the room (null while not connected)
-export function useAnis({ roomCode, captions, timer, listening, initialBrief, isHost = false, subscribeAnis, micOn = false, onMicToggle, onEnableListening, captureUp = null }) {
+export function useAnis({ roomCode, captions, timer, listening, initialBrief, isHost = false, subscribeAnis, subscribeAdel, voice, onAzimuthQuestion, captureUp = null }) {
   const [brief, setBriefState] = useState(() => {
     const saved = roomCode ? loadBrief(roomCode) : null
     if (saved)
@@ -292,90 +301,65 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
       })
   }, [getElapsed, pushFeed, roomCode, answerLocally, showServerAnswer])
 
-  // Push-to-talk: 'off', 'hold' (the button is down) or 'wait' (the last words are on their way).
+  // Push-to-talk, in private: only the caption worker hears it (services/privateQuestion.js).
+  // 'off', 'opening' (not worth speaking yet), 'hold' (speak) or 'wait' (the words are on their way).
   const [talk, setTalk] = useState('off')
   const [talkError, setTalkError] = useState('')
   const talkRef = useRef(null)
-  const micRef = useRef(micOn)
-  micRef.current = micOn
-  // A microphone opened for the question closes again, even when it was still opening as the
-  // button was let go. Until this time only, so it never closes one opened by hand later.
-  const [closeMicUntil, setCloseMicUntil] = useState(0)
-  useEffect(() => {
-    if (!closeMicUntil || !micOn)
-      return
-    setCloseMicUntil(0)
-    if (Date.now() < closeMicUntil)
-      onMicToggle?.()
-  }, [closeMicUntil, micOn, onMicToggle])
-  const closeMic = useCallback((current) => {
-    if (!current?.openedMic)
-      return
-    current.openedMic = false
-    setCloseMicUntil(Date.now() + 5000)
-  }, [])
-  const endTalk = useCallback((error = '') => {
-    closeMic(talkRef.current)
-    talkRef.current = null
-    setTalk('off')
-    setTalkError(error)
-  }, [closeMic])
-  const startTalk = useCallback(() => {
-    if (talkRef.current)
-      return
-    // Pressed again before the microphone had closed: it is still ours to close.
-    const openedMic = !micRef.current || closeMicUntil > Date.now()
-    setCloseMicUntil(0)
-    talkRef.current = { startedAt: Date.now(), releasedAt: null, lastAt: 0, phrases: [], openedMic }
-    wakeUntilRef.current = 0
-    setTalkError('')
-    setTalk('hold')
-    if (!micRef.current)
-      onMicToggle?.()
-    if (!listening)
-      onEnableListening?.()
-  }, [closeMicUntil, listening, onMicToggle, onEnableListening])
-  const stopTalk = useCallback(() => {
+  const stopTalk = useCallback(async () => {
     const current = talkRef.current
-    if (!current || current.releasedAt !== null)
+    if (!current || current.released)
       return
-    if (Date.now() - current.startedAt < TALK_MIN_MS) {
-      endTalk('Hold the button while you talk.')
+    current.released = true
+    clearTimeout(current.limit)
+    if (!current.open) {
+      // Let go before anyone was listening: startTalk ends it.
+      await voice?.cancel()
       return
     }
-    current.releasedAt = Date.now()
     setTalk('wait')
-  }, [endTalk])
-  useEffect(() => {
-    if (talk === 'off')
+    let said = null
+    try {
+      said = await voice.stop()
+    } catch (error) {
+      logger.warn('Anis', `Private question lost: ${error?.message || error}`)
+    }
+    talkRef.current = null
+    setTalk('off')
+    if (!said) {
+      setTalkError(said === null ? 'That took too long to write down. Try again, or type your question.' : "I didn't hear anything. Try again, or type your question.")
       return
-    const check = setInterval(() => {
-      const current = talkRef.current
-      if (!current)
-        return
-      if (current.releasedAt === null) {
-        if (Date.now() - current.startedAt >= TALK_MAX_MS)
-          stopTalk()
-        return
-      }
-      // Not a moment longer than it takes to hear that the question ended.
-      if (Date.now() - current.releasedAt >= TALK_MIC_TAIL_MS)
-        closeMic(current)
-      const outcome = talkOutcome(current, Date.now())
-      if (outcome === 'wait')
-        return
-      if (outcome === 'failed') {
-        endTalk("I didn't hear anything. Try again, or type your question.")
-        return
-      }
-      const said = current.phrases.map((phrase) => phrase.text).join(' ')
-      endTalk()
-      // "Azimuth, …" said here is Azimuth's: his panel already took it from the same phrase.
-      if (azimuthWakeQuery(said) === null)
-        ask(wakeQuery(said) || said, 'voice', current.phrases.map((phrase) => phrase.id))
-    }, 200)
-    return () => clearInterval(check)
-  }, [talk, ask, closeMic, endTalk, stopTalk])
+    }
+    // "Azimuth, …": his question, asked in the same private way.
+    if (azimuthWakeQuery(said) !== null && onAzimuthQuestion)
+      onAzimuthQuestion(said)
+    else
+      ask(wakeQuery(said) || said, 'voice')
+  }, [ask, onAzimuthQuestion, voice])
+  const stopTalkRef = useRef(stopTalk)
+  stopTalkRef.current = stopTalk
+  const startTalk = useCallback(async () => {
+    if (talkRef.current || !voice)
+      return
+    const current = { open: false, released: false }
+    talkRef.current = current
+    setTalkError('')
+    setTalk('opening')
+    try {
+      await voice.start()
+      if (current.released)
+        throw new Error('cancelled')
+      current.open = true
+      setTalk('hold')
+      current.limit = setTimeout(() => stopTalkRef.current(), TALK_MAX_MS)
+    } catch (error) {
+      if (current.released)
+        await voice.cancel()
+      talkRef.current = null
+      setTalk('off')
+      setTalkError(TALK_ERROR[error?.message] || TALK_ERROR.unavailable)
+    }
+  }, [voice])
 
   // Captions are on but nothing is there to write them: say so, the text box still works.
   const [captureDown, setCaptureDown] = useState(false)
@@ -408,11 +392,7 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
         }
         const entry = { id: segment.id, speaker: segment.speaker || turn.speaker, speakerId: segment.speakerId || turn.speakerId, text, at: getElapsed() }
         // Only your own voice can call Anis: others saying its name do not.
-        if (entry.speaker === 'You' && talkRef.current) {
-          entry.wake = true
-          talkRef.current.phrases.push({ id: entry.id, text })
-          talkRef.current.lastAt = Date.now()
-        } else if (entry.speaker === 'You') {
+        if (entry.speaker === 'You') {
           const query = wakeQuery(text)
           if (query !== null) {
             entry.wake = true
@@ -493,6 +473,20 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
       showNudges([{ ...card, text: own ? card.text : `Meeting agenda: ${card.text}`, id: feedId(), kind: 'nudge', nudge: event.kind, at: getElapsed() }])
     })
   }, [isHost, subscribeAnis, getElapsed, showNudges, showServerAnswer])
+
+  // Adel read this person's own question, typed or by voice: the warning is for them alone.
+  useEffect(() => {
+    if (!subscribeAdel)
+      return
+    return subscribeAdel((flag) => {
+      // One warning for one thing found, even when several packs have a clause for it.
+      const key = `adel:${flag.evidence.span_ids[0]}:${flag.detector_id}`
+      if (!flag.private || firedRef.current[key])
+        return
+      firedRef.current = { ...firedRef.current, [key]: true }
+      showNudges([{ id: feedId(), kind: 'nudge', nudge: 'adel', from: 'Adel', tone: flag.severity === 'high' ? 'alert' : 'warn', title: 'Private warning', text: questionWarning(flag), items: [], at: getElapsed() }])
+    })
+  }, [subscribeAdel, getElapsed, showNudges])
 
   useEffect(() => {
     if (!nudge)

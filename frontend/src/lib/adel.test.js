@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { PACKS, clauseInfo, countBySeverity, detectorInfo, groupByClause, isAdelFlag, mergeFlags, packName } from './adel'
+import { PACKS, clauseInfo, countBySeverity, detectorInfo, groupByClause, isAdelFlag, mergeFlags, packName, questionWarning } from './adel'
 
 const packsDir = join(import.meta.dir, '../../../apps/backend/agents/adel/packs')
 
@@ -72,5 +72,13 @@ describe('adel', () => {
     expect(detectorInfo('new_detector').label).toBe('new detector')
     expect(packName('pack.custom.acme')).toBe('Company clauses')
     expect(clauseInfo('pack.custom.acme', 'acme.c1')).toEqual({ ref: null, title: 'acme.c1' })
+  })
+})
+
+describe('questionWarning', () => {
+  test('says what was found and that nobody else sees it, never the value', () => {
+    const text = questionWarning({ detector_id: 'secret', pack_id: 'pack.gdpr', clause_id: 'gdpr.art32.security' })
+    expect(text).toContain('password or access key (GDPR Art. 32)')
+    expect(text).toContain('Only you see this')
   })
 })

@@ -5,7 +5,7 @@ import MeetCaptions from './components/MeetCaptions'
 import MeetTimer from './components/MeetTimer'
 import { AnisNudge, AnisLeaveCheck } from './components/AnisNudge'
 import AdelAlert from './components/AdelAlert'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useRoom } from '../../hooks/useRoom'
 import { useAnis } from '../../hooks/useAnis'
@@ -50,6 +50,7 @@ export default function MeetRoomPage() {
         speakerDeviceId: initialMediaState?.selectedDevices?.speaker || '',
     })
 
+    const azimuthRef = useRef(null)
     const anis = useAnis({
         roomCode: urlRoomCode,
         captions: room.captions,
@@ -58,9 +59,12 @@ export default function MeetRoomPage() {
         initialBrief: location.state?.anisBrief,
         isHost: room.localUser.role === 'host',
         subscribeAnis: room.subscribeAnis,
-        micOn: room.localUser.isMicOn,
-        onMicToggle: room.toggleMic,
-        onEnableListening: room.toggleTranslation,
+        subscribeAdel: room.subscribeAdel,
+        voice: room.voiceQuestion,
+        onAzimuthQuestion: useCallback((text) => {
+            azimuthRef.current?.ask(text, { source: 'voice' })
+            azimuthRef.current?.requestOpen()
+        }, []),
         captureUp: room.status === 'connected' ? room.captionWorker : null,
     })
     // Adel's flags: host and moderators only (architecture §8.5).
@@ -79,6 +83,7 @@ export default function MeetRoomPage() {
         captions: room.captions,
         timer: room.timer,
     })
+    azimuthRef.current = azimuth.enabled ? azimuth : null
     const [leaveCheck, setLeaveCheck] = useState(false)
 
     const [fullScreen, setFullScreen] = useState(false)

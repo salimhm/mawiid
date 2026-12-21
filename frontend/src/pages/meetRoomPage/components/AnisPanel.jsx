@@ -151,7 +151,7 @@ function FeedEntry({ entry, itemsById, onEditBrief }) {
     return (
       <div className={`anis-in rounded-[16px] border px-3.5 py-3 ${entry.tone === 'alert' ? 'border-primary-red_accent/40 bg-primary-red_accent/[0.08]' : 'border-amber-400/30 bg-amber-400/[0.06]'}`}>
         <p className={`font-montserrat text-[12px] font-semibold ${entry.tone === 'alert' ? 'text-[#ff6b6e]' : 'text-amber-300'}`}>
-          {entry.title} <span className='font-inter font-normal text-white/35'>· {formatClock(entry.at)}</span>
+          {entry.from ? `${entry.from} · ` : ''}{entry.title} <span className='font-inter font-normal text-white/35'>· {formatClock(entry.at)}</span>
         </p>
         <p className='mt-0.5 font-inter text-[13px] leading-snug text-white/80'>{entry.text}</p>
       </div>
@@ -377,7 +377,7 @@ export default function AnisPanel({ anis, visible, inputRef, onEnableListening }
         )}
         {(anis.talk !== 'off' || anis.talkError) && (
           <p role='status' className='px-4 font-inter text-[12px] text-white/60'>
-            {anis.talk === 'hold' ? 'Listening to your question… Everyone in the meeting hears you.' : anis.talk === 'wait' ? 'Writing down your question…' : anis.talkError}
+            {anis.talk === 'opening' ? 'One moment…' : anis.talk === 'hold' ? 'Speak now. Only Anis hears you, the meeting does not.' : anis.talk === 'wait' ? 'Writing down your question…' : anis.talkError}
           </p>
         )}
         <div className='meet-scrollbar flex gap-1.5 overflow-x-auto px-3 pb-0.5 [scrollbar-width:none]'>
@@ -410,10 +410,10 @@ export default function AnisPanel({ anis, visible, inputRef, onEnableListening }
           />
           <button
             type='button'
-            disabled={anis.captureDown || anis.talk === 'wait'}
-            aria-label='Hold to ask Anis by voice'
+            disabled={anis.talk === 'wait'}
+            aria-label='Hold to ask Anis in private'
             aria-pressed={anis.talk === 'hold'}
-            title='Hold to talk'
+            title='Hold to ask in private: the meeting does not hear you'
             onPointerDown={(e) => {
               if (e.button !== 0)
                 return
@@ -436,7 +436,7 @@ export default function AnisPanel({ anis, visible, inputRef, onEnableListening }
                 anis.stopTalk()
             }}
             onBlur={anis.stopTalk}
-            className={`shrink-0 w-11 h-11 grid place-items-center rounded-full touch-none select-none transition-colors cursor-pointer disabled:text-white/30 disabled:cursor-default ${anis.talk === 'hold' ? 'bg-primary-red_accent text-white' : 'bg-white/[0.08] text-white/80 hover:bg-white/[0.14]'}`}
+            className={`shrink-0 w-11 h-11 grid place-items-center rounded-full touch-none select-none transition-colors cursor-pointer disabled:text-white/30 disabled:cursor-default ${anis.talk === 'hold' ? 'bg-primary-red_accent text-white' : anis.talk === 'opening' ? 'bg-white/[0.2] text-white' : 'bg-white/[0.08] text-white/80 hover:bg-white/[0.14]'}`}
           >
             <BiMicrophone className='w-5 h-5' aria-hidden='true' />
           </button>

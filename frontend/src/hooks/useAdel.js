@@ -66,6 +66,9 @@ export function useAdel({ roomCode, enabled, subscribeAdel, captions, timer }) {
     if (!enabled || !subscribeAdel)
       return
     return subscribeAdel((flag) => {
+      // About this person's own question: the Anis panel tells them, it is not a flag of the meeting.
+      if (flag.private)
+        return
       setFlags((prev) => {
         const next = mergeFlags(prev, [flag])
         if (next !== prev)
