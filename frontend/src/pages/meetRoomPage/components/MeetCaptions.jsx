@@ -18,9 +18,9 @@ function turnDirection(turn) {
 // text is shown, in full.
 // Text still in another language (no translation came back) is dimmed.
 // The box scrolls, following the newest text unless the reader has scrolled up.
-// It spans the width of the video area (same side margins as the tiles) and takes its
-// own room below them: while `open` it slides open and the tiles shrink with it, so it
-// never covers anyone. In full screen it floats over the video.
+// It spans the width of the video area (same side margins as the tiles) and floats over the
+// bottom of it, small or bigger, in full screen or not: the people behind it keep their size
+// and place when captions open, close or grow.
 // Shown while the AI worker reduces captions to keep up with the load (level from useRoom).
 const REDUCED_TEXT = {
     1: 'Captions reduced: the server is busy',
@@ -60,15 +60,13 @@ export default function MeetCaptions({ captions = [], open = false, fullScreen =
         setFollowing(true)
     }
 
-    // A fixed height (not one that grows per line) so the tiles move only when the box
-    // opens or closes, never with every caption. "Bigger" grows the box up over the tiles
-    // instead of taking room from them, so the people keep their size.
+    // A fixed height (not one that grows per line), so the box does not jump with every caption.
     const height = fullScreen
         ? (expanded ? 'max-h-[50vh]' : 'max-h-28 sm:max-h-36')
-        : (expanded ? 'h-[40vh]' : 'h-24 sm:h-32')
+        : (expanded ? 'h-[36vh]' : 'h-24 sm:h-32')
 
     const box = (
-            <div className='relative rounded-2xl bg-black/20 text-white backdrop-blur-[2px] [text-shadow:0_1px_3px_rgb(0_0_0/0.9)]'>
+            <div className='relative rounded-2xl bg-black/55 text-white backdrop-blur-md [text-shadow:0_1px_3px_rgb(0_0_0/0.9)]'>
                 {REDUCED_TEXT[level] && (
                     <div className='absolute left-2 top-1.5 z-10 rounded-full bg-amber-500/80 px-2 py-0.5 text-xs text-black [text-shadow:none]' role='status'>
                         {REDUCED_TEXT[level]}
@@ -139,20 +137,11 @@ export default function MeetCaptions({ captions = [], open = false, fullScreen =
             </div>
         )
 
-    // The row below the tiles always has the small box's height (animating 0fr to 1fr opens
-    // it smoothly). The box itself sits on the bottom of that row: small, it fills it exactly;
-    // bigger, it rises over the tiles without resizing them.
+    // No height of its own, so it takes no room from the tiles: the box hangs from this line,
+    // just above the controls.
     return (
-        <div
-            className={`relative grid shrink-0 transition-[grid-template-rows] duration-300 ease-out ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
-            inert={!open}
-        >
-            <div className='min-h-0 overflow-hidden'>
-                <div className='pt-2 sm:pt-3'>
-                    <div className='h-24 sm:h-32' />
-                </div>
-            </div>
-            <div className={`absolute inset-x-0 bottom-0 z-40 px-2 sm:px-6 md:px-12 lg:px-20 transition-opacity duration-300 ease-out ${open ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
+        <div className='relative z-40 h-0 shrink-0' inert={!open}>
+            <div className={`absolute inset-x-0 bottom-0 px-[clamp(8px,2vw,16px)] md:px-[clamp(12px,2.5vw,40px)] transition duration-300 ease-out motion-reduce:transition-none ${open ? 'opacity-100' : 'opacity-0 translate-y-3 pointer-events-none'}`}>
                 {box}
             </div>
         </div>

@@ -4,6 +4,7 @@ import { api, ApiError, errorMessage } from '../services/api'
 import { notify } from '../services/notifications'
 import { randomId, reachableUrl } from '../lib/utils'
 import { textDirection } from '../lib/textDirection'
+import { createRoomSounds } from '../lib/roomSounds'
 import { createEventSocket } from '../services/eventSocket'
 import { createRoomSignal } from '../services/roomSignal'
 import { createRoomCaptions } from '../services/roomCaption'
@@ -339,6 +340,7 @@ export function useRoom(roomUid, {
 
         let cancelled = false
         const audioElements = new Set()
+        const sounds = createRoomSounds({ speakerDeviceId })
         const room = new Room({
             adaptiveStream: true,
             dynacast: true,
@@ -462,6 +464,7 @@ export function useRoom(roomUid, {
             if (!participant.isAgent) {
                 const pName = nameOf(participant)
                 addRoomEvent(`${pName} joined`)
+                sounds.play('joined')
                 notify.info(`${pName} joined the meeting`, { dedupKey: `joined:${participant.identity}` })
             }
             refresh()
@@ -471,6 +474,7 @@ export function useRoom(roomUid, {
                 const pName = nameOf(participant)
                 const text = `${pName} ${leftText(reason)}`
                 addRoomEvent(text)
+                sounds.play('left')
                 notify.info(text, { dedupKey: `left:${participant.identity}` })
             }
             refresh()
@@ -499,6 +503,9 @@ export function useRoom(roomUid, {
             const role = changed[ATTRIBUTE.role]
             if (role && !participant.isAgent)
                 addRoomEvent(participant.isLocal ? `You are now ${role}` : `${nameOf(participant)} is now ${role}`)
+            // Heard by everyone, the person raising it included. Lowering it is silent.
+            if (changed[ATTRIBUTE.handRaised] === 'true' && !participant.isAgent && room.state === 'connected')
+                sounds.play('hand')
             refresh()
         }
 
@@ -588,6 +595,7 @@ export function useRoom(roomUid, {
             .on(RoomEvent.RoomMetadataChanged, onMetadata)
             .on(RoomEvent.ActiveSpeakersChanged, onActiveSpeakers)
             .on(RoomEvent.Reconnecting, () => {
+                sounds.pause()
                 setStatus('reconnecting')
                 addRoomEvent('Connection lost, reconnecting…')
                 notify.warning({
@@ -600,6 +608,7 @@ export function useRoom(roomUid, {
                 })
             })
             .on(RoomEvent.Reconnected, () => {
+                sounds.resume()
                 setStatus('connected')
                 addRoomEvent('Reconnected')
                 notify.update('room-connection-state', {
@@ -620,6 +629,8 @@ export function useRoom(roomUid, {
                 notify.dismiss('room-connection-state')
                 onDisconnected(reason)
             })
+            // Also after a full rejoin, which connects anew instead of reconnecting.
+            .on(RoomEvent.Connected, sounds.resume)
             .on(RoomEvent.Connected, rememberMedia)
             .on(RoomEvent.LocalTrackPublished, rememberMedia)
             .on(RoomEvent.TrackMuted, rememberMedia)
@@ -722,6 +733,7 @@ export function useRoom(roomUid, {
             captionFeed.close()
             questionRef.current?.close()
             questionRef.current = null
+            sounds.close()
             signalRef.current = null
             rejoinRef.current = null
             room.removeAllListeners()
