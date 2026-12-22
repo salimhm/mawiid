@@ -1,6 +1,14 @@
 @import "tailwindcss";
 @import "../styles/globals.css";
 
+/* Wide enough for one row of controls: a computer, or a phone on its side. */
+@custom-variant wide {
+  @media (min-width: 64rem) { @slot; }
+  @media (min-width: 40rem) and (max-height: 35rem) { @slot; }
+}
+/* A phone on its side. */
+@custom-variant short (@media (max-height: 35rem));
+
 @theme {
   /* Colors */
   --color-primary-black: #000000;
@@ -186,6 +194,34 @@
 
 .wave-settle {
   animation: waveSettle 1.2s ease-in-out backwards;
+}
+
+/* Before joining: the microphone comes on and Mawiid's blue spreads from behind the wave. */
+.lobby-flood {
+  clip-path: circle(0% at 50% 48%);
+  transition: clip-path 0.8s cubic-bezier(0.65, 0, 0.35, 1);
+}
+.lobby-flood.is-on { clip-path: circle(100% at 50% 48%); }
+
+/* Keeps the words readable over your camera. */
+.lobby-shade {
+  background: linear-gradient(to bottom, rgb(0 0 0 / 0.8), rgb(0 0 0 / 0.35) 22%, transparent 40%, transparent 52%, rgb(0 0 0 / 0.82));
+}
+
+.lobby-wave {
+  height: clamp(72px, min(32vh, 50vw), 320px);
+  transition: height 0.6s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s;
+}
+.lobby-wave.is-small { height: 38px; }
+@media (max-height: 35rem) {
+  .lobby-wave:not(.is-small) { height: clamp(56px, 22vh, 110px); }
+}
+
+.lobby-space { flex: 1 1 0; transition: flex-grow 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
+.lobby-space.is-closed { flex-grow: 0.0001; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lobby-flood, .lobby-wave, .lobby-space { transition: none; }
 }
 
 @keyframes waveRipple {

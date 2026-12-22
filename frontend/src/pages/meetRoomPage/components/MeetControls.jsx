@@ -25,7 +25,7 @@ const LANGUAGE_CODES = {
 const REACTIONS = ['👍', '👏', '😂', '❤️', '🎉', '😮']
 
 // A pill that groups related controls. Phones get 40px buttons, larger screens 44px.
-const GROUP = 'h-12 flex items-center gap-0.5 sm:gap-1.5 md:gap-2.5 px-1 sm:px-2 md:px-2.5 rounded-full bg-[#444446]/90 shrink-0'
+export const GROUP = 'h-12 flex items-center gap-0.5 sm:gap-1.5 md:gap-2.5 px-1 sm:px-2 md:px-2.5 rounded-full bg-[#444446]/90 shrink-0'
 
 const TONES = {
   normal: 'text-white hover:bg-white/10',
@@ -34,7 +34,7 @@ const TONES = {
   hand: 'text-yellow-300 bg-white/10 hover:bg-white/15',
 }
 
-function ControlButton({ label, onClick, tone = 'normal', pressed, expanded, controls, buttonRef, className = 'flex', children }) {
+export function ControlButton({ label, onClick, tone = 'normal', pressed, expanded, controls, buttonRef, className = 'flex', children }) {
   return (
     <button
       ref={buttonRef}
@@ -52,9 +52,9 @@ function ControlButton({ label, onClick, tone = 'normal', pressed, expanded, con
   )
 }
 
-// The arrow beside the mic, camera and sound buttons: which device to use. Phones have the
-// same choice in the More sheet.
-function DeviceArrow({ kind, open, onClick }) {
+// The arrow beside the mic, camera and sound buttons: which device to use. In the meeting,
+// phones have the same choice in the More sheet.
+export function DeviceArrow({ kind, open, onClick, className = 'hidden md:flex' }) {
   return (
     <button
       type='button'
@@ -64,7 +64,7 @@ function DeviceArrow({ kind, open, onClick }) {
       title={`Choose ${DEVICE_TEXT[kind].name.toLowerCase()}`}
       aria-expanded={open}
       aria-controls={open ? 'meet-device-menu' : undefined}
-      className={`hidden md:flex w-5 h-9 -ml-1 items-center justify-center rounded-full text-white/70 hover:text-white hover:bg-white/10 transition cursor-pointer ${open ? 'bg-white/10 text-white' : ''}`}
+      className={`${className} w-5 h-9 -ml-1 items-center justify-center rounded-full text-white/70 hover:text-white hover:bg-white/10 transition cursor-pointer ${open ? 'bg-white/10 text-white' : ''}`}
     >
       <BiChevronUp className='w-4 h-4' />
     </button>
