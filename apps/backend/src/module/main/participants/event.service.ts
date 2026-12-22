@@ -28,11 +28,15 @@ export const service_event = {
     return Number.isInteger(user_id) && user_id > 0 ? user_id : null
   },
 
+  envelope<data>(type: type_room_socket_type, data: data): type_room_socket_envelope<data> {
+    return { type, version: 1, data, sent_at: new Date().toISOString() }
+  },
+
   async publish(redis: RedisClient, user_ids: number[], type: type_room_socket_type, data: unknown) {
     if (user_ids.length === 0) return
     const message: event_message = {
       topics: [...new Set(user_ids)].map(event_user_topic),
-      event: { type, version: 1, data, sent_at: new Date().toISOString() },
+      event: service_event.envelope(type, data),
     }
     await redis.publish(event_channel, JSON.stringify(message))
   },

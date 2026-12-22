@@ -1,0 +1,128 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Mawiid · AI agents sprint · 8–11 December</title>
+<style>
+  @page { size: A4; margin: 13mm 14mm 14mm; }
+  :root { --ink:#172a38; --muted:#587080; --navy:#0d4658; --teal:#087d76; --green:#19734e; --amber:#a55e05; --red:#a42c2c; --pale:#f2f7f8; --line:#cfdee3; --d1:#1f5fa8;
+          --atlas:#1f5fa8; --sentinel:#a55e05; --nexus:#6a3d9a; --new:#e3f4f2; --lead:#9a6b00; --leadbg:#fbf1d9; }
+  * { box-sizing:border-box; } html { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  body { margin:0; color:var(--ink); font:9.3pt/1.42 "Segoe UI",Arial,sans-serif; }
+  h1,h2,h3,p { margin-top:0; }
+  h1 { font-size:21pt; letter-spacing:-.4px; line-height:1.1; margin-bottom:6px; }
+  h2 { color:var(--navy); font-size:13.5pt; border-bottom:2px solid var(--navy); padding-bottom:4px; margin:16px 0 9px; page-break-after:avoid; }
+  h3 { font-size:10.5pt; color:var(--navy); margin:10px 0 5px; page-break-after:avoid; }
+  p { margin-bottom:6px; } ul,ol { margin:0 0 8px; padding-left:18px; } li { margin-bottom:2px; }
+  code { font:8pt Consolas,"Courier New",monospace; color:#123f4a; background:#eaf2f4; padding:0 3px; border-radius:2px; }
+  pre { margin:4px 0 8px; padding:6px 10px; color:#183946; background:#f3f7f8; border-left:4px solid var(--navy); font:7.8pt/1.4 Consolas,"Courier New",monospace; white-space:pre-wrap; page-break-inside:avoid; }
+  pre .c { color:#5d7a85; }
+  .eyebrow { color:var(--d1); font-size:8pt; font-weight:700; letter-spacing:1.6px; text-transform:uppercase; margin-bottom:8px; }
+  .lead { color:var(--muted); font-size:10.4pt; line-height:1.45; margin-bottom:6px; }
+  .meta { color:var(--muted); font-size:8pt; margin-bottom:12px; }
+  .callout { margin:8px 0 10px; padding:7px 11px; background:var(--pale); border-left:4px solid var(--navy); page-break-inside:avoid; }
+  .callout.warn { background:#fff8ed; border-left-color:var(--amber); }
+  .callout.lead-box { background:var(--leadbg); border-left-color:var(--lead); }
+  .callout p:last-child, .callout ul:last-child, .callout ol:last-child { margin-bottom:0; }
+  table { width:100%; border-collapse:collapse; margin:6px 0 10px; font-size:8.2pt; }
+  table.keep { page-break-inside:avoid; }
+  th { padding:4px 6px; color:#fff; background:var(--navy); text-align:left; vertical-align:top; font-weight:600; }
+  td { padding:4px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  td ul { margin-bottom:0; }
+  tr { page-break-inside:avoid; }
+  tr:nth-child(even) td { background:#f8fafb; }
+  td.k { width:104px; font-weight:700; color:var(--navy); }
+  .small { color:var(--muted); font-size:8pt; }
+  .tri { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:6px 0 10px; }
+  .tri .a { border-top:4px solid; background:var(--pale); padding:7px 9px; }
+  .tri .a b { display:block; font-size:10.5pt; letter-spacing:.6px; margin-bottom:2px; }
+  .tri .a span { display:block; color:var(--muted); font-size:7.8pt; font-weight:700; text-transform:uppercase; letter-spacing:.6px; margin-bottom:4px; }
+  .c-atlas { border-color:var(--atlas)!important; } .c-atlas b { color:var(--atlas); }
+  .c-sentinel { border-color:var(--sentinel)!important; } .c-sentinel b { color:var(--sentinel); }
+  .c-nexus { border-color:var(--nexus)!important; } .c-nexus b { color:var(--nexus); }
+  .choices li { margin-bottom:4px; }
+  figure { margin:4px 0 6px; page-break-inside:avoid; }
+  figcaption { font-size:8pt; color:var(--muted); margin-top:3px; }
+  .legend { display:grid; grid-template-columns:1fr 1fr; grid-template-rows:repeat(4,auto); grid-auto-flow:column; gap:2px 16px; font-size:8.2pt; margin:4px 0 10px; page-break-inside:avoid; }
+  .legend div { padding-left:22px; text-indent:-22px; }
+  .n { display:inline-block; width:15px; height:15px; border-radius:50%; background:var(--navy); color:#fff; font-size:7.6pt; font-weight:700; text-align:center; line-height:15px; text-indent:0; margin-right:6px; }
+  .phase { font-size:7.6pt; font-weight:700; letter-spacing:1.2px; text-transform:uppercase; color:var(--d1); margin:10px 0 3px; page-break-after:avoid; }
+  .step { display:grid; grid-template-columns:28px 1fr; gap:0 8px; padding:5px 0; border-bottom:1px solid var(--line); page-break-inside:avoid; }
+  .num { width:22px; height:22px; border-radius:50%; background:var(--d1); color:#fff; font-weight:700; font-size:9pt; display:flex; align-items:center; justify-content:center; }
+  .agent { margin:10px 0 12px; page-break-inside:avoid; }
+  .agent h3 { margin:0; padding:5px 8px; color:#fff; font-size:10.5pt; letter-spacing:.8px; }
+  .agent h3 span { font-weight:400; letter-spacing:0; opacity:.9; margin-left:6px; }
+  .agent table { margin:0; }
+  .bg-atlas { background:var(--atlas); } .bg-sentinel { background:var(--sentinel); } .bg-nexus { background:var(--nexus); }
+  .split { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:6px 0 10px; page-break-inside:avoid; }
+  .split div { padding:7px 10px; border-top:4px solid; }
+  .split .who { display:block; font-size:7.8pt; font-weight:700; letter-spacing:.8px; text-transform:uppercase; margin-bottom:3px; }
+  .split .tl { background:var(--leadbg); border-color:var(--lead); } .split .tl .who { color:var(--lead); }
+  .split .mw { background:var(--new); border-color:var(--teal); } .split .mw .who { color:var(--teal); }
+  .split ul { margin:0; }
+  .gantt { display:grid; grid-template-columns:128px repeat(6,1fr); gap:3px 2px; font-size:8pt; margin:6px 0 10px; page-break-inside:avoid; }
+  .gantt .h { text-align:center; color:var(--muted); font-weight:700; }
+  .gantt .l { font-weight:600; color:var(--navy); }
+  .gantt .bar { border-radius:3px; color:#fff; font-size:7.4pt; font-weight:700; padding:2px 6px; white-space:nowrap; }
+  .b0 { background:var(--navy); } .b1 { background:var(--atlas); } .b2 { background:var(--sentinel); } .b3 { background:var(--nexus); } .b4 { background:var(--green); }
+  .gate { color:var(--green); font-weight:700; }
+  .day { white-space:nowrap; font-weight:700; color:var(--navy); }
+</style>
+</head><body>
+<div class="eyebrow">Mawiid · AI agents · sprint plan</div>
+<h1>AI agents sprint: Tuesday 8 to Friday 11 December</h1>
+<p class="lead">Who builds what to deliver Anis, Adel and Azimuth on the server by Friday 11 December. Based on the code on <code>main</code> at <code>1f76c13</code> and the locked AI plane contract.</p>
+<p class="meta">8 December 2026 · for the AI team: Omar, Saad, Abdlah, Salim</p>
+
+<h2>1. Starting point</h2>
+<ul>
+<li><b>Qwen3 is running.</b> Salim has installed Qwen3-30B-A3B and given the URL. The backend reads it from <code>LOCAL_LLM_BASE_URL</code> and <code>LOCAL_LLM_MODEL</code> (<code>ai/registry.ai.ts</code>).</li>
+<li><b>Already on <code>main</code>:</b> the room stream, <code>room_finished</code>, the AI registry, VoltAgent, the tool broker, the audit chain and tenant ids.</li>
+<li><b>Not started:</b> Anis, Adel and Azimuth, the router, and the Adel and Azimuth screens. The Anis panel exists in the frontend, without backend.</li>
+</ul>
+
+<h2>2. Tasks per person</h2>
+<table>
+<tr><th style="width:15%">Who</th><th>Tasks</th><th style="width:26%">Done when</th></tr>
+<tr><td><b>Omar</b><br><span class="small">orchestration</span></td><td><ul>
+<li>Connect the backend to Salim's Qwen3 URL (env on staging and server) and check a call end to end, with an <code>ai_usage</code> row.</li>
+<li>The workflow agent: the router as a plain function (name addressed → agenda or goals → Anis; named view or catalog term → Azimuth; else Anis), not a fourth agent.</li>
+<li>The orchestration with VoltAgent: the agents service reads the room stream and dispatches each event to the right agent.</li>
+<li>Placeholders for Anis, Adel and Azimuth and their tools (files, schemas, empty tools in the broker allowlist), so Saad and Abdlah build into them.</li>
+</ul></td><td>By Tue evening: a question reaches the right agent placeholder and Qwen3 answers through the backend.</td></tr>
+<tr><td><b>Saad</b><br><span class="small">Anis</span></td><td><ul>
+<li>Build Anis in Omar's placeholder: Clerk (goal coverage open, touched, covered; "X min left, goal open" alert to the host; works when the model is down), Voice (live questions with the <code>meeting_*</code> tools: agenda, goals, briefing, transcript search, roster, clock) and Scribe (recap draft after the room ends, confirmed by the host).</li>
+<li>API <code>POST /anis/ask</code> and the <code>mawiid.anis.v1</code> topic: alerts to the host, answers to the asker. Connect the existing panel to it.</li>
+<li>Output shapes from the contract: live answer with covered and uncovered goals and span ids; recap with summary, decisions and action items (status proposed).</li>
+<li>Test the Clerk alerts, live questions and the recap on test meetings in French and Darija.</li>
+<li>Check the red lines: tenant id on every record, no prompt text in logs, decisions without span ids rejected, the host confirms before export.</li>
+</ul></td><td>Anis answers within 8 s, flags every open goal before the end, and the recap is ready within 60 s.</td></tr>
+<tr><td><b>Abdlah</b><br><span class="small">Adel</span></td><td><ul>
+<li>Build Adel: pack loader (gdpr, dora, nis2; hipaa and hds hooks only), detectors, and the citation-locked explainer, with its tools.</li>
+<li>Flag shape from the contract: flag_id, pack_id, pack_version, clause_id, severity (info, watch, high), evidence span ids, certification false. A flag without a clause_id is dropped and audited.</li>
+<li>Alerts to the host and moderators; agents never swap packs.</li>
+</ul></td><td>20 labelled phrases per pack: clear cases at least 95%, context rules at least 80%; no flag without a clause.</td></tr>
+<tr><td><b>Omar and Salim</b><br><span class="small">Azimuth</span></td><td><ul>
+<li>Build Azimuth: catalog of allowed views, planner, speaker, and its tools. One read-only demo view, no client data.</li>
+<li>Answer shape from the contract: answer, view_id, grant_id, query_id, row_count, masked_columns, refusal.</li>
+<li>The Purpose Gate: it alone holds the database credential; read-only account, row cap, timeout, masking, grant check.</li>
+<li>Prove no critical database risk: no write, no view outside the grant, no injection through the question or the data, no tenant mixing.</li>
+<li>Salim: keep Qwen3 healthy under load and check it does not slow the captions.</li>
+</ul></td><td>20 test questions: at least 75% correct; guard tests pass with zero writes and zero out-of-grant queries.</td></tr>
+</table>
+
+<h2>3. Missing from the task list</h2>
+<div class="callout warn"><ul>
+<li><b>Omar is on two tracks</b> (orchestration Tue, Azimuth after): placeholders must be done Tuesday so others are not blocked.</li>
+<li><b>Frontend:</b> Adel alerts panel, Azimuth panel and the consent notice. The Anis panel exists.</li>
+<li><b>Tests and deploy:</b> staging on Thursday, server deploy and sign-off on Friday morning.</li>
+<li><b>Sagin's sign-off</b> on Qwen3 weights and the prompts (contract §13).</li>
+<li><b>Darija check</b> of Qwen3 on real transcripts.</li>
+</ul></div>
+
+<h2>4. Days</h2>
+<table class="keep">
+<tr><th style="width:12%">Day</th><th>Work</th><th style="width:28%">Gate</th></tr>
+<tr><td class="day">Tue 8</td><td>Omar: Qwen3 link, router, placeholders. Saad: Anis Clerk and tools. Abdlah: Adel packs and detectors. Omar and Salim: Azimuth catalog. Salim: Qwen3 load check.</td><td><span class="gate">G1:</span> question → router → agent → Qwen3 → answer.</td></tr>
+<tr><td class="day">Wed 9</td><td>Saad: Anis Voice and Scribe, panel connected. Abdlah: Adel explainer and alerts. Omar and Salim: Azimuth planner and Purpose Gate.</td><td><span class="gate">G2:</span> Anis complete; Adel flags; Azimuth answers through the Gate.</td></tr>
+<tr><td class="day">Thu 10</td><td>Everyone: test sets, security tests, staging deploy.</td><td><span class="gate">G3:</span> targets met on staging.</td></tr>
+<tr><td class="day">Fri 11</td><td>Server deploy in the morning, demo, sign-off.</td><td><span class="gate">G4:</span> sign-off.</td></tr>
+</table>
+<p><b>If late:</b> keep the date and cut scope: Azimuth first, then Adel. Anis ships in any case.</p>
+</body></html>

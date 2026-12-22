@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mawiid · AI agents plan: Atlas, Sentinel, Nexus · MVP1 by 11 December</title>
+<style>
+  @page { size: A4; margin: 13mm 14mm 14mm; }
+  :root { --ink:#172a38; --muted:#587080; --navy:#0d4658; --teal:#087d76; --green:#19734e; --amber:#a55e05; --red:#a42c2c; --pale:#f2f7f8; --line:#cfdee3; --d1:#1f5fa8;
+          --atlas:#1f5fa8; --sentinel:#a55e05; --nexus:#6a3d9a; --new:#e3f4f2; --lead:#9a6b00; --leadbg:#fbf1d9; }
+  * { box-sizing:border-box; } html { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  body { margin:0; color:var(--ink); font:9.3pt/1.42 "Segoe UI",Arial,sans-serif; }
+  h1,h2,h3,p { margin-top:0; }
+  h1 { font-size:21pt; letter-spacing:-.4px; line-height:1.1; margin-bottom:6px; }
+  h2 { color:var(--navy); font-size:13.5pt; border-bottom:2px solid var(--navy); padding-bottom:4px; margin:16px 0 9px; page-break-after:avoid; }
+  h3 { font-size:10.5pt; color:var(--navy); margin:10px 0 5px; page-break-after:avoid; }
+  p { margin-bottom:6px; } ul,ol { margin:0 0 8px; padding-left:18px; } li { margin-bottom:2px; }
+  code { font:8pt Consolas,"Courier New",monospace; color:#123f4a; background:#eaf2f4; padding:0 3px; border-radius:2px; }
+  pre { margin:4px 0 8px; padding:6px 10px; color:#183946; background:#f3f7f8; border-left:4px solid var(--navy); font:7.8pt/1.4 Consolas,"Courier New",monospace; white-space:pre-wrap; page-break-inside:avoid; }
+  pre .c { color:#5d7a85; }
+  .eyebrow { color:var(--d1); font-size:8pt; font-weight:700; letter-spacing:1.6px; text-transform:uppercase; margin-bottom:8px; }
+  .lead { color:var(--muted); font-size:10.4pt; line-height:1.45; margin-bottom:6px; }
+  .meta { color:var(--muted); font-size:8pt; margin-bottom:12px; }
+  .callout { margin:8px 0 10px; padding:7px 11px; background:var(--pale); border-left:4px solid var(--navy); page-break-inside:avoid; }
+  .callout.warn { background:#fff8ed; border-left-color:var(--amber); }
+  .callout.lead-box { background:var(--leadbg); border-left-color:var(--lead); }
+  .callout p:last-child, .callout ul:last-child, .callout ol:last-child { margin-bottom:0; }
+  table { width:100%; border-collapse:collapse; margin:6px 0 10px; font-size:8.2pt; }
+  table.keep { page-break-inside:avoid; }
+  th { padding:4px 6px; color:#fff; background:var(--navy); text-align:left; vertical-align:top; font-weight:600; }
+  td { padding:4px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  td ul { margin-bottom:0; }
+  tr { page-break-inside:avoid; }
+  tr:nth-child(even) td { background:#f8fafb; }
+  td.k { width:104px; font-weight:700; color:var(--navy); }
+  .small { color:var(--muted); font-size:8pt; }
+  .tri { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:6px 0 10px; }
+  .tri .a { border-top:4px solid; background:var(--pale); padding:7px 9px; }
+  .tri .a b { display:block; font-size:10.5pt; letter-spacing:.6px; margin-bottom:2px; }
+  .tri .a span { display:block; color:var(--muted); font-size:7.8pt; font-weight:700; text-transform:uppercase; letter-spacing:.6px; margin-bottom:4px; }
+  .c-atlas { border-color:var(--atlas)!important; } .c-atlas b { color:var(--atlas); }
+  .c-sentinel { border-color:var(--sentinel)!important; } .c-sentinel b { color:var(--sentinel); }
+  .c-nexus { border-color:var(--nexus)!important; } .c-nexus b { color:var(--nexus); }
+  .choices li { margin-bottom:4px; }
+  figure { margin:4px 0 6px; page-break-inside:avoid; }
+  figcaption { font-size:8pt; color:var(--muted); margin-top:3px; }
+  .legend { display:grid; grid-template-columns:1fr 1fr; grid-template-rows:repeat(4,auto); grid-auto-flow:column; gap:2px 16px; font-size:8.2pt; margin:4px 0 10px; page-break-inside:avoid; }
+  .legend div { padding-left:22px; text-indent:-22px; }
+  .n { display:inline-block; width:15px; height:15px; border-radius:50%; background:var(--navy); color:#fff; font-size:7.6pt; font-weight:700; text-align:center; line-height:15px; text-indent:0; margin-right:6px; }
+  .phase { font-size:7.6pt; font-weight:700; letter-spacing:1.2px; text-transform:uppercase; color:var(--d1); margin:10px 0 3px; page-break-after:avoid; }
+  .step { display:grid; grid-template-columns:28px 1fr; gap:0 8px; padding:5px 0; border-bottom:1px solid var(--line); page-break-inside:avoid; }
+  .num { width:22px; height:22px; border-radius:50%; background:var(--d1); color:#fff; font-weight:700; font-size:9pt; display:flex; align-items:center; justify-content:center; }
+  .agent { margin:10px 0 12px; page-break-inside:avoid; }
+  .agent h3 { margin:0; padding:5px 8px; color:#fff; font-size:10.5pt; letter-spacing:.8px; }
+  .agent h3 span { font-weight:400; letter-spacing:0; opacity:.9; margin-left:6px; }
+  .agent table { margin:0; }
+  .bg-atlas { background:var(--atlas); } .bg-sentinel { background:var(--sentinel); } .bg-nexus { background:var(--nexus); }
+  .split { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:6px 0 10px; page-break-inside:avoid; }
+  .split div { padding:7px 10px; border-top:4px solid; }
+  .split .who { display:block; font-size:7.8pt; font-weight:700; letter-spacing:.8px; text-transform:uppercase; margin-bottom:3px; }
+  .split .tl { background:var(--leadbg); border-color:var(--lead); } .split .tl .who { color:var(--lead); }
+  .split .mw { background:var(--new); border-color:var(--teal); } .split .mw .who { color:var(--teal); }
+  .split ul { margin:0; }
+  .gantt { display:grid; grid-template-columns:128px repeat(6,1fr); gap:3px 2px; font-size:8pt; margin:6px 0 10px; page-break-inside:avoid; }
+  .gantt .h { text-align:center; color:var(--muted); font-weight:700; }
+  .gantt .l { font-weight:600; color:var(--navy); }
+  .gantt .bar { border-radius:3px; color:#fff; font-size:7.4pt; font-weight:700; padding:2px 6px; white-space:nowrap; }
+  .b0 { background:var(--navy); } .b1 { background:var(--atlas); } .b2 { background:var(--sentinel); } .b3 { background:var(--nexus); } .b4 { background:var(--green); }
+  .gate { color:var(--green); font-weight:700; }
+  .day { white-space:nowrap; font-weight:700; color:var(--navy); }
+</style>
+</head>
+<body>
+
+<div class="eyebrow">Mawiid · AI agents · integration plan · MVP1</div>
+<h1>Atlas, Sentinel and Nexus on the current Mawiid platform</h1>
+<p class="lead">Three AI agents work alongside every meeting. The tech lead delivers them already trained for their tasks. This plan covers how the Mawiid platform hosts them (LiveKit, the caption worker, the backend and the vault databases), what each agent needs from the platform, what has to change in the current code, and the day-by-day plan to deliver by <b>Friday 11 December 2026</b>.</p>
+<p class="meta">3 December 2026 · based on <code>main</code> at <code>0e08714</code> · for the Mawiid team and the AI lead</p>
+
+<h2>1. Summary</h2>
+<div class="tri">
+  <div class="a c-atlas"><b>ATLAS</b><span>Live meeting secretary</span>Tracks the agenda during the call and warns the host before the end if a key topic is missing. It answers "did I forget anything?" and writes the recap.</div>
+  <div class="a c-sentinel"><b>SENTINEL</b><span>Compliance guard</span>Watches speech and chat for personal, health, card and other regulated data, under the rule packs each company turns on, and alerts the host.</div>
+  <div class="a c-nexus"><b>NEXUS</b><span>Data explorer</span>Answers questions about the company's own database in plain language, read-only, without leaving the meeting.</div>
+</div>
+<ol class="choices">
+  <li><b>The agents come trained; Mawiid hosts them.</b> The tech lead delivers the three agents ready for their tasks. The Mawiid team builds the platform around them and does not write prompts or train models.</li>
+  <li><b>Audio once, text many.</b> The caption worker stays the only part that listens. The agents read the text it already produces, so they add no audio load and no extra participant in the room.</li>
+  <li><b>The agents decide; the platform acts.</b> An agent host on the VM passes each room event to the agents and carries out what they return: sending, saving, running queries. An agent never sends, writes or queries by itself.</li>
+  <li><b>The trained models run on the DGX</b>, reached through the SSH tunnel. If the tunnel is not ready in time, a temporary endpoint stands in for the demo, on test data only.</li>
+</ol>
+<div class="callout"><p><b>Deadline: Friday 11 December 2026</b>, six working days from Friday 4 December, with five developers working in parallel. Because the agents come trained, the six days go to integration: events in, actions out, delivery to the right people, and tests in the real platform. MVP1 runs on test data. Everything else follows after 11 December (section 6).</p></div>
+
+<h2>2. Architecture: how the agents fit the current system</h2>
+<div class="split">
+  <div class="tl"><span class="who">Tech lead delivers</span>
+    <ul>
+      <li>The three trained agents: what they understand and decide.</li>
+      <li>Their model, rule packs and prompts.</li>
+      <li>Their quality on meetings in French, English, Arabic and Darija.</li>
+    </ul></div>
+  <div class="mw"><span class="who">Mawiid team builds</span>
+    <ul>
+      <li>The agent host: room events in, actions out.</li>
+      <li>Delivery to the right people, storage, audit and the SQL guard.</li>
+      <li>Model serving on the DGX, the screens, and tests in the real platform.</li>
+    </ul></div>
+</div>
+<figure>
+<svg viewBox="0 0 730 218" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3d5868"/></marker>
+  </defs>
+  <g stroke="#3d5868" stroke-width="1.3" fill="none">
+    <line x1="102" y1="38" x2="131" y2="38" marker-end="url(#ar)"/>
+    <line x1="132" y1="62" x2="103" y2="62" marker-end="url(#ar)"/>
+    <line x1="224" y1="48" x2="253" y2="48" marker-end="url(#ar)"/>
+    <line x1="346" y1="48" x2="375" y2="48" marker-end="url(#ar)"/>
+    <line x1="468" y1="48" x2="497" y2="48" marker-end="url(#ar)"/>
+    <line x1="590" y1="48" x2="619" y2="48" marker-end="url(#ar)"/>
+    <line x1="690" y1="78" x2="690" y2="119" marker-start="url(#ar)" marker-end="url(#ar)"/>
+    <polyline points="640,76 640,98 422,98"/>
+    <line x1="544" y1="98" x2="544" y2="119" marker-end="url(#ar)"/>
+    <line x1="422" y1="98" x2="422" y2="119" marker-end="url(#ar)"/>
+    <polyline points="712,40 722,40 722,198 178,198 178,77" marker-end="url(#ar)"/>
+  </g>
+  <g font-size="8.6" fill="#172a38" text-anchor="middle">
+    <rect x="10" y="20" width="92" height="56" rx="5" fill="#f2f7f8" stroke="#8fb0bc"/>
+    <text x="56" y="44" font-weight="700" font-size="9.6">Web app</text><text x="56" y="57">(desktop later)</text>
+    <rect x="132" y="20" width="92" height="56" rx="5" fill="#f2f7f8" stroke="#8fb0bc"/>
+    <text x="178" y="44" font-weight="700" font-size="9.6">LiveKit</text><text x="178" y="57">VM</text>
+    <rect x="254" y="20" width="92" height="56" rx="5" fill="#f2f7f8" stroke="#8fb0bc"/>
+    <text x="300" y="40" font-weight="700" font-size="9.6">Caption worker</text><text x="300" y="53">DGX</text><text x="300" y="65">agents mode (new)</text>
+    <rect x="376" y="20" width="92" height="56" rx="5" fill="#f2f7f8" stroke="#8fb0bc"/>
+    <text x="422" y="40" font-weight="700" font-size="9.6">Backend API</text><text x="422" y="53">VM · saves to vault,</text><text x="422" y="65">appends events</text>
+    <rect x="498" y="20" width="92" height="56" rx="5" fill="#e3f4f2" stroke="#087d76" stroke-width="1.4"/>
+    <text x="544" y="44" font-weight="700" font-size="9.6">Redis Stream</text><text x="544" y="57">room:{uid}:events</text>
+    <rect x="620" y="20" width="92" height="58" rx="5" fill="#e3f4f2" stroke="#087d76" stroke-width="1.4"/>
+    <text x="666" y="37" font-weight="700" font-size="9.6">Agent host (VM)</text><text x="666" y="50">events in, actions out;</text><text x="666" y="62">checks, sends, saves,</text><text x="666" y="73">runs queries</text>
+  </g>
+  <g font-size="8.6" fill="#172a38" text-anchor="middle">
+    <rect x="376" y="120" width="92" height="50" rx="5" fill="#fff" stroke="#6a3d9a" stroke-dasharray="4 3" stroke-width="1.3"/>
+    <text x="422" y="141" font-weight="700" font-size="9.6">Demo database</text><text x="422" y="154">Nexus · read-only</text>
+    <rect x="498" y="120" width="92" height="50" rx="5" fill="#f2f7f8" stroke="#8fb0bc"/>
+    <text x="544" y="138" font-weight="700" font-size="9.6">Vault databases</text><text x="544" y="150">agenda, alerts,</text><text x="544" y="161">recaps, audit</text>
+    <rect x="620" y="120" width="92" height="50" rx="5" fill="#fbf1d9" stroke="#9a6b00" stroke-width="1.5"/>
+    <text x="666" y="135" font-weight="700" font-size="9.6">Trained agents</text><text x="666" y="147">Atlas · Sentinel · Nexus</text><text x="666" y="159">model on DGX GPU 1</text>
+  </g>
+  <g font-size="8.4" font-weight="700" text-anchor="middle" fill="#fff">
+    <circle cx="117" cy="25" r="7.5" fill="#0d4658"/><text x="117" y="28">1</text>
+    <circle cx="239" cy="33" r="7.5" fill="#0d4658"/><text x="239" y="36">2</text>
+    <circle cx="361" cy="33" r="7.5" fill="#0d4658"/><text x="361" y="36">3</text>
+    <circle cx="483" cy="33" r="7.5" fill="#0d4658"/><text x="483" y="36">4</text>
+    <circle cx="605" cy="33" r="7.5" fill="#0d4658"/><text x="605" y="36">5</text>
+    <circle cx="676" cy="100" r="7.5" fill="#0d4658"/><text x="676" y="103">6</text>
+    <circle cx="600" cy="98" r="7.5" fill="#0d4658"/><text x="600" y="101">7</text>
+    <circle cx="450" cy="198" r="7.5" fill="#0d4658"/><text x="450" y="201">8</text>
+  </g>
+  <rect x="18" y="96" width="14" height="10" rx="2" fill="#e3f4f2" stroke="#087d76"/>
+  <text x="37" y="104" font-size="8.4" fill="#587080">new, built by Mawiid</text>
+  <rect x="18" y="113" width="14" height="10" rx="2" fill="#fbf1d9" stroke="#9a6b00"/>
+  <text x="37" y="121" font-size="8.4" fill="#587080">delivered by the tech lead</text>
+</svg>
+<figcaption>Numbers follow one phrase through the system. Grey parts already run today.</figcaption>
+</figure>
+<div class="legend">
+  <div><span class="n">1</span>A participant speaks; captions and agent messages come back on the same LiveKit connection.</div>
+  <div><span class="n">2</span>LiveKit sends the audio to the caption worker.</div>
+  <div><span class="n">3</span>Finished phrases go to the backend through the SSH tunnel, every 5 s.</div>
+  <div><span class="n">4</span>The backend saves them in the vault and appends them to the room's stream.</div>
+  <div><span class="n">5</span>The agent host reads the stream, one consumer group per agent.</div>
+  <div><span class="n">6</span>The agent host passes the events to the trained agents (tunnel port 8001) and gets back actions.</div>
+  <div><span class="n">7</span>The agent host checks the actions, saves results in the vault and runs Nexus queries through the SQL guard.</div>
+  <div><span class="n">8</span>The server sends alerts and answers through LiveKit, only to the people concerned.</div>
+</div>
+
+<h3>Agent contract: the boundary with the tech lead</h3>
+<table class="keep">
+  <tr><td class="k">Platform → agent</td><td>The trigger (new events, timer, question, end of the room); the room context (agenda, planned end, current time, participants and their roles); new phrases and messages with their ids, speaker and language; the agent's saved state; the company settings (Sentinel packs switched on, Nexus allowed views).</td></tr>
+  <tr><td class="k">Agent → platform</td><td>A list of actions, checked against a shared schema: <b>notify</b> (who and what), <b>save</b> (agenda status, alert or recap), <b>query</b> (Nexus SQL only); plus its new state.</td></tr>
+  <tr><td class="k">Platform enforces</td><td>Who may receive each message, masked evidence, the SQL guard and read-only account, timeouts, audit and <code>ai_usage</code>. Anything outside the schema is dropped and logged.</td></tr>
+  <tr><td class="k">Needed from the tech lead by Fri 4</td><td>How each agent is packaged (a container with an HTTP API, or prompts and a model that the platform serves); the model and its GPU memory; input and output examples; the languages tested, with Darija results; a delivery date for each agent.</td></tr>
+</table>
+
+<h3>What changes in the current implementation</h3>
+<table>
+  <tr><th style="width:17%">Part</th><th style="width:38%">Today on <code style="background:none;color:#fff">main</code></th><th>Change for MVP1</th></tr>
+  <tr><td><b>AI agents</b></td><td>Not in the code.</td><td>Delivered trained by the tech lead. They plug into the agent host through the contract above.</td></tr>
+  <tr><td><b>Agent host</b> (new)</td><td>None.</td><td>A new <code>agents</code> service on the VM, built from the backend code. It reads the room streams, calls the agents, and carries out their actions.</td></tr>
+  <tr><td><b>Caption worker</b></td><td>Transcribes only while someone has captions on. Saves the finished phrases of signed-in speakers to the backend every 5 s.</td><td><b>Agents mode:</b> when the room has an agent on, it transcribes and saves even if nobody reads captions. The backend dispatches it when the room starts.</td></tr>
+  <tr><td><b>Backend:</b> transcript, chat</td><td>Saves phrases (<code>POST /transcript/internal</code>) and chat messages in the room's vault.</td><td>After each save, appends the event to the room's Redis Stream. It does the same for joins, leaves and the end of the room.</td></tr>
+  <tr><td><b>Backend:</b> end of a room</td><td>Documented (<code>room_finished</code> webhook, <code>finish()</code>) but not in the code. Only <code>participant_joined</code> is handled.</td><td>Implement the webhook. The Atlas recap and stream cleanup start from it.</td></tr>
+  <tr><td><b>Model serving</b></td><td>LLM layer planned in <code>live-chat-plan.md</code> §10. No code yet.</td><td>Serve the trained models on the DGX and record each call in <code>ai_usage</code>.</td></tr>
+  <tr><td><b>DGX GPUs</b></td><td>0–1 Whisper, 2 MADLAD, 3 Voxtral.</td><td>The trained models go on GPU 1 if Whisper fits on GPU 0 in the load test and the models fit in 40 GB.</td></tr>
+  <tr><td><b>SSH tunnel</b></td><td>Backend (<code>-L 13000</code>) and metrics (<code>-R 9464</code>).</td><td>One more reverse port for the models (<code>-R 8001</code>), allowed in the VM's <code>permitlisten</code>.</td></tr>
+  <tr><td><b>LiveKit data</b></td><td>The app shows message and moderation packets only when the server sent them.</td><td>Three new topics sent by the server: <code>mawiid.atlas.v1</code>, <code>mawiid.sentinel.v1</code>, <code>mawiid.nexus.v1</code>.</td></tr>
+  <tr><td><b>Company settings</b></td><td>One vault per user.</td><td>Sentinel packs and the Nexus data source belong to a company. MVP1 keeps them in a settings table in the main database, keyed by organization.</td></tr>
+  <tr><td><b>Web app</b></td><td>Meeting page with a captions panel.</td><td>Adds an agent side panel, an "AI active" badge and a consent notice. The desktop app reuses this page when it ships.</td></tr>
+</table>
+
+<h2>3. Expected workflow: one meeting</h2>
+<div class="phase">Before the meeting</div>
+<div class="step"><div class="num">1</div><div><b>Once per company</b>, an admin turns on the Sentinel rule packs and registers the Nexus data source, with the roles allowed to query it. In MVP1 this is done through the API.</div></div>
+<div class="step"><div class="num">2</div><div><b>The host creates the meeting</b> with an agenda (each item marked <i>must</i> or <i>should</i>), a planned end time, and the agents to switch on.</div></div>
+<div class="phase">During the meeting</div>
+<div class="step"><div class="num">3</div><div><b>The room starts.</b> The backend dispatches the caption worker in agents mode and marks the room's metadata. Everyone sees "AI active" and a one-line consent notice naming the active agents. Agent rooms require sign-in.</div></div>
+<div class="step"><div class="num">4</div><div><b>Each finished phrase</b> is transcribed, saved in the vault and appended to the room's stream. The agents see it <b>2–7 s</b> after it was said: the phrase end, the speech-to-text and the 5 s upload batch.</div></div>
+<div class="step"><div class="num">5</div><div><b>Atlas</b> is called about every 60 s, at 80% of the planned time and 5 minutes before the end. The agent host delivers its warnings about uncovered <i>must</i> items privately to the meeting host. Anyone can ask Atlas a question from the agent panel.</div></div>
+<div class="step"><div class="num">6</div><div><b>Sentinel</b> is called on every new batch of phrases and messages. The agent host checks that each alert's evidence is masked, sends it to the meeting host and moderators, and writes an audit entry.</div></div>
+<div class="step"><div class="num">7</div><div><b>Nexus</b> gets questions typed in its panel and returns a SQL query. The agent host runs it through the guard on a read-only account and passes the rows back. Nexus writes the answer, which goes privately to the person who asked. "Share" posts it to the meeting chat.</div></div>
+<div class="phase">After the meeting</div>
+<div class="step"><div class="num">8</div><div><b>The room ends.</b> Atlas is called once more for the recap: summary, decisions, action items with owners, and agenda coverage. The agent host saves it, then deletes the room's stream.</div></div>
+
+<div style="page-break-inside:avoid">
+<h2>4. The three agents in Mawiid</h2>
+<p>What each trained agent does, what the platform gives it, and what the platform does with its output. The "accepted when" targets are checked inside Mawiid, on real test rooms.</p>
+
+<div class="agent">
+  <h3 class="bg-atlas">ATLAS <span>Executive secretary: live copilot and active memory</span></h3>
+  <table>
+    <tr><td class="k">Does</td><td>Compares the conversation with the agenda, warns before the end, answers questions about the meeting, and writes the recap.</td></tr>
+    <tr><td class="k">Gets</td><td>The agenda and planned end, new phrases and messages, its saved state, and the question when someone asks. It's called about every 60 s or every 20 phrases, at 80% of the planned time, 5 minutes before the end, on a question, and at the end of the room.</td></tr>
+    <tr><td class="k">Returns</td><td>Agenda item statuses, warnings for the host, answers, the recap, and its new state.</td></tr>
+    <tr><td class="k">Platform then</td><td>Sends warnings to the host and answers to the person who asked (<code>mawiid.atlas.v1</code>). Saves each item's status, with the phrases that covered it, and the recap in <code>summary</code>.</td></tr>
+    <tr><td class="k">API</td><td><code>PUT /room/agenda</code> (host) · <code>GET /room/agenda</code> (members) · <code>POST /atlas/ask</code> (members) · <code>GET /summary?room_uid=</code> (members)</td></tr>
+    <tr><td class="k">Accepted when</td><td>On 2 recorded meetings, one in French and one in Darija and Arabic:
+      <ul>
+        <li>agenda status matches a human reviewer on at least 80% of items;</li>
+        <li>every uncovered <i>must</i> item is flagged before the end;</li>
+        <li>an answer arrives within 8 s;</li>
+        <li>the recap is ready within 60 s of the end.</li>
+      </ul></td></tr>
+  </table>
+</div>
+</div>
+
+<div class="agent">
+  <h3 class="bg-sentinel">SENTINEL <span>Compliance guardian: any sector, configured per company</span></h3>
+  <table>
+    <tr><td class="k">Does</td><td>Spots regulated or sensitive information in speech and chat, under the rule packs the company turns on: GDPR, Morocco law 09-08 (CNDP), PCI DSS, HIPAA and HDS, and the company's own rules.</td></tr>
+    <tr><td class="k">Gets</td><td>New phrases and messages, and the packs and custom rules switched on for the company. A settings change reaches it within 5 minutes, without a redeploy.</td></tr>
+    <tr><td class="k">Returns</td><td>Alerts with the rule, severity, masked evidence (card **** 4821) and phrase ids.</td></tr>
+    <tr><td class="k">Platform then</td><td>Rejects any alert whose evidence is not masked. Sends alerts to the host and moderators (<code>mawiid.sentinel.v1</code>). Saves them in <code>compliance_alert</code>, with an audit entry.</td></tr>
+    <tr><td class="k">API</td><td><code>GET/PUT /compliance/policy</code> (company admin) · <code>GET /compliance/alert?room_uid=</code> (host, moderators)</td></tr>
+    <tr><td class="k">Accepted when</td><td>On 20 labelled phrases per pack, in French, English, Arabic and Darija:
+      <ul>
+        <li>clear-cut cases (card numbers, IBAN, IDs) are found at least 95% of the time, and context rules at least 80%;</li>
+        <li>an alert arrives within 10 s of the phrase;</li>
+        <li>a policy change through the API applies to the next meeting without a redeploy.</li>
+      </ul></td></tr>
+    <tr><td class="k">Limit</td><td>Sentinel flags risks; it does not certify compliance. The client's compliance owner approves the rule content.</td></tr>
+  </table>
+</div>
+
+<div class="agent">
+  <h3 class="bg-nexus">NEXUS <span>Dataset explorer: questions in plain language</span></h3>
+  <table>
+    <tr><td class="k">Does</td><td>Answers questions about the company's data during or after the meeting, without leaving the app.</td></tr>
+    <tr><td class="k">Gets</td><td>The question typed in its panel, the views the admin allowed with their column descriptions, and the role of the person asking. Then the rows of its query, passed as data, never as instructions.</td></tr>
+    <tr><td class="k">Returns</td><td>First one SQL query, then the answer, with a small table.</td></tr>
+    <tr><td class="k">Platform then</td><td>
+      <ol>
+        <li>Checks the query: a single SELECT, allowed views and columns only, at most 200 rows.</li>
+        <li>Runs it on a read-only account, with a 10 s timeout, and passes the rows back.</li>
+        <li>Sends the answer only to the person who asked (<code>mawiid.nexus.v1</code>). "Share" posts it to the meeting chat.</li>
+        <li>Saves every query in <code>nexus_query</code> (who, question, SQL, rows, time).</li>
+      </ol></td></tr>
+    <tr><td class="k">Source</td><td>One PostgreSQL demo database with 3 to 5 views, reachable from the VM. No client data. Credentials are encrypted. A source that accepts writes is refused when it's registered.</td></tr>
+    <tr><td class="k">API</td><td><code>POST/GET/DELETE /datasource</code> (company admin) · <code>POST /nexus/ask</code> (allowed roles)</td></tr>
+    <tr><td class="k">Accepted when</td><td>
+      <ul>
+        <li>On 20 test questions in French, English and Arabic, at least 75% of answers are correct.</li>
+        <li>The guard tests let no query outside the allowed views and no write through.</li>
+        <li>An answer arrives within 10 s.</li>
+        <li>A security check for prompt injection and writes has passed.</li>
+      </ul></td></tr>
+  </table>
+</div>
+
+<h2>5. Platform rules around the agents</h2>
+<ul>
+  <li><b>Agents never join LiveKit</b>, and never send, write or query by themselves. They return actions, and the host carries them out, only for the people concerned.</li>
+  <li><b>Every input and output is checked against the shared contract schema</b> (zod), following the team's <code>example-agent</code> and <code>example-tool</code> patterns.</li>
+  <li><b>Every model call is recorded</b> in <code>ai_usage</code>. The company's model choice and the no-cloud rule plug in there later.</li>
+  <li><b>Each event is processed once.</b>
+    <ul>
+      <li>Each agent has its own consumer group and acknowledges an event only after success.</li>
+      <li>A failed event is retried 3 times, then logged and skipped.</li>
+      <li>Phrase and message ids make a repeat harmless.</li>
+    </ul></li>
+  <li><b>Each room's agent state lives in Redis</b>, so a restarted host picks up where it stopped.</li>
+  <li><b>Agents are off in encrypted rooms.</b> An agent failure never affects the call or the captions.</li>
+</ul>
+<pre>apps/backend/src/
+  agents.ts                              <span class="c"># agent host: reads the room streams, calls the agents, runs their actions</span>
+  ai/registry.ai.ts                      <span class="c"># model endpoints and ai_usage (plan §10.4)</span>
+  ai/agent/contract.schema.agent.ts      <span class="c"># zod: agent input and actions, agreed with the tech lead</span>
+  ai/agent/{atlas,sentinel,nexus}.agent.ts   <span class="c"># one adapter per delivered agent (mock until delivery)</span>
+  ai/tool/{agenda,compliance,datasource}/    <span class="c"># host actions; datasource = SQL guard + read-only runner</span>
+  module/tenant/{agenda,compliance,datasource}/  <span class="c"># controller, service, dto</span>
+infra/compose/docker-compose.yml         <span class="c"># new service "agents" (backend image)</span></pre>
+
+<div style="page-break-inside:avoid">
+<h3>New data</h3>
+<p>All tables sit in the room's vault, except <code>compliance_policy</code> and <code>data_source</code>, which sit in the main database, keyed by organization, until organization vaults exist.</p>
+<table class="keep">
+  <tr><th style="width:22%">Table</th><th>Holds</th><th style="width:20%">Used by</th></tr>
+  <tr><td><code>room</code> (+2 columns)</td><td><code>room_ai_agents</code> (the agents switched on), <code>room_planned_end_at</code></td><td>All</td></tr>
+  <tr><td><code>room_agenda_item</code></td><td>Title, goal, <i>must</i> or <i>should</i>, position, status, covered_at, the phrases that covered it</td><td>Atlas</td></tr>
+  <tr><td><code>summary</code></td><td>Recap, decisions, action items with owners, model used</td><td>Atlas (already in plan §12)</td></tr>
+  <tr><td><code>ai_usage</code></td><td>Tokens, latency and cost of each model call</td><td>All (already in plan §12)</td></tr>
+  <tr><td><code>compliance_policy</code></td><td>Active packs, custom rules, thresholds, who receives alerts</td><td>Sentinel</td></tr>
+  <tr><td><code>compliance_alert</code></td><td>Rule, severity, masked evidence, phrase ids</td><td>Sentinel</td></tr>
+  <tr><td><code>data_source</code></td><td>Type, encrypted connection, allowed views, column notes, allowed roles</td><td>Nexus</td></tr>
+  <tr><td><code>nexus_query</code></td><td>User, question, SQL, rows returned, duration</td><td>Nexus</td></tr>
+</table>
+</div>
+
+<h2>6. Delivery plan: MVP1 by Friday 11 December</h2>
+<p>There are five developers: backend, AI integration, frontend, caption worker and DGX, and QA and security. They all start on Friday 4 December and build against mock agents until the trained agents arrive. Each gate is checked at the end of its day. The scope is frozen on day one.</p>
+
+<h3>Scope</h3>
+<table class="keep">
+  <tr><th style="width:13%">Part</th><th style="width:47%">In MVP1 (11 December)</th><th>After 11 December</th></tr>
+  <tr><td><b>Atlas</b></td><td>Agenda and planned end; calls every 60 s, at 80%, 5 minutes before the end, on a question and at the end; warnings, answers and the recap delivered and saved.</td><td>"Hey Atlas" by voice; streamed answers; notifying members after the recap.</td></tr>
+  <tr><td><b>Sentinel</b></td><td>Company pack settings through the API; masking check; alerts delivered to the host and moderators and saved.</td><td>Policy admin screen; acknowledging and dismissing alerts; nudging the speaker; the meeting report.</td></tr>
+  <tr><td><b>Nexus</b></td><td>One PostgreSQL demo database; SQL guard, read-only runner and audit; question box; "Share".</td><td>MySQL; questions by voice; row filters per role; admin screen; a full security review before any client data.</td></tr>
+  <tr><td><b>Platform</b></td><td>Agent contract and mock agents; agent host; model serving and <code>ai_usage</code>; room stream; room-end webhook; worker agents mode; company settings table; agent panel, AI badge and consent; sign-in required in agent rooms.</td><td>Organization vaults; model choice per company and the no-cloud rule; recovery for missed webhooks; guest speakers; desktop app; a pilot with a client.</td></tr>
+</table>
+
+<div class="gantt">
+  <div></div><div class="h">Fri 4</div><div class="h">Mon 7</div><div class="h">Tue 8</div><div class="h">Wed 9</div><div class="h">Thu 10</div><div class="h">Fri 11</div>
+  <div class="l">0 · Foundations</div><div class="bar b0" style="grid-column:2 / span 2">Contract, host, stream, room end</div><div style="grid-column:4 / span 4"></div>
+  <div class="l">1 · Atlas</div><div style="grid-column:2 / span 1"></div><div class="bar b1" style="grid-column:3 / span 3">Plug in Atlas</div><div style="grid-column:6 / span 2"></div>
+  <div class="l">2 · Sentinel</div><div style="grid-column:2 / span 2"></div><div class="bar b2" style="grid-column:4 / span 2">Plug in Sentinel</div><div style="grid-column:6 / span 2"></div>
+  <div class="l">3 · Nexus</div><div style="grid-column:2 / span 2"></div><div class="bar b3" style="grid-column:4 / span 2">Plug in Nexus</div><div style="grid-column:6 / span 2"></div>
+  <div class="l">4 · Test, sign-off</div><div style="grid-column:2 / span 4"></div><div class="bar b4" style="grid-column:6 / span 2">Test, deploy, sign-off</div>
+</div>
+
+<table style="page-break-before:always">
+  <tr><th style="width:9%">Day</th><th>Work</th><th style="width:25%">Gate</th></tr>
+  <tr><td class="day">Fri 4</td><td>
+    <ul>
+      <li><b>With the tech lead:</b> agree the agent contract, the packaging, the model and its GPU needs, and the delivery date of each agent.</li>
+      <li><b>Decisions:</b> where the models run, company settings, scope freeze.</li>
+      <li><b>Backend:</b> room stream on every save, join and leave; agent host (consumer groups, state in Redis); <code>agents</code> service in Compose; <code>room_finished</code> webhook.</li>
+      <li><b>AI integration:</b> contract schemas; mock agents that return fixed actions; model registry and <code>ai_usage</code>.</li>
+      <li><b>Frontend:</b> topics in <code>packages/contracts</code>; agent panel shell; AI badge and consent; agenda and planned end on the create-meeting screen.</li>
+      <li><b>Worker and DGX:</b> agents mode; tunnel port 8001; model server on GPU 1.</li>
+      <li><b>QA:</b> two test meetings, Sentinel test phrases, the Nexus demo database and its questions.</li>
+    </ul></td><td></td></tr>
+  <tr><td class="day">Mon 7</td><td>
+    <ul>
+      <li><b>Backend:</b> agenda, compliance and company settings tables and APIs; the notify and save actions.</li>
+      <li><b>AI integration:</b> plug in the trained Atlas; its timers (60 s, 80%, 5 minutes, end of the room).</li>
+      <li><b>Frontend:</b> Atlas panel (agenda status, question box).</li>
+      <li><b>Worker and DGX:</b> serve the trained model; health check; agent metrics (delay, errors, tokens).</li>
+      <li><b>QA:</b> Nexus guard test cases.</li>
+    </ul></td><td><span class="gate">G1:</span> a phrase spoken in a test room reaches Atlas within 8 s, Atlas answers through the tunnel, and its warning reaches the host's panel.</td></tr>
+  <tr><td class="day">Tue 8</td><td>
+    <ul>
+      <li><b>Backend:</b> data source registry (encrypted, read-only check); the query action: SQL guard and read-only runner; <code>nexus_query</code>.</li>
+      <li><b>AI integration:</b> plug in the trained Sentinel and Nexus; the masking check on alerts.</li>
+      <li><b>Frontend:</b> Sentinel alerts panel; Nexus panel and "Share".</li>
+      <li><b>Worker and DGX:</b> worker and agent host running on staging.</li>
+      <li><b>QA:</b> tests Atlas in the platform.</li>
+    </ul></td><td></td></tr>
+  <tr><td class="day">Wed 9</td><td>
+    <ul>
+      <li><b>AI integration:</b> fixes with the tech lead from the test results.</li>
+      <li><b>Backend:</b> 5-minute policy cache; wiring and fixes.</li>
+      <li><b>Frontend:</b> error states and polish.</li>
+      <li><b>QA:</b> tests Sentinel and Nexus in the platform.</li>
+    </ul></td><td><span class="gate">G2:</span> feature freeze. All three trained agents work end to end in a test room on staging.</td></tr>
+  <tr><td class="day">Thu 10</td><td>
+    <ul>
+      <li><b>Everyone:</b> run the test sets against the "accepted when" targets in section 4, and fix with the tech lead.</li>
+      <li><b>QA:</b> security check: Nexus prompt injection and writes, Sentinel masking.</li>
+      <li><b>Worker and DGX:</b> close review items S4, H3, S1 and S2; prepare the server deploy.</li>
+    </ul></td><td><span class="gate">G3:</span> MVP1 targets met.</td></tr>
+  <tr><td class="day">Fri 11</td><td>Deploy on the server in the morning, smoke test, demo, sign-off.</td><td><span class="gate">G4:</span> sign-off on the server.</td></tr>
+</table>
+
+<div class="callout warn">
+  <p><b>If a gate slips, cut scope in this order and keep the date</b></p>
+  <ol>
+    <li>G1 late on Monday because the DGX is not reachable: a temporary model endpoint, the tech lead's or a cloud one, for the demo, on test data only.</li>
+    <li>G2 late on Wednesday: any agent not delivered or not plugged in by then moves after 11 December; the others ship.</li>
+    <li>G3 late on Thursday: only the agents that meet their targets are switched on for the demo.</li>
+  </ol>
+</div>
+
+<div class="callout lead-box">
+  <p><b>Dependencies</b></p>
+  <ul>
+    <li><b>Tech lead:</b> the contract and packaging agreed on Fri 4; trained Atlas by Mon 7; trained Sentinel and Nexus by Tue 8. Until then, the team builds against mock agents.</li>
+    <li><b>DGX:</b> the VM–DGX tunnel (runbook Phase 10 and the heartbeat branch) live by Mon 7. Otherwise, cut 1 applies.</li>
+    <li><b>Data:</b> MVP1 runs on test data only. Client data needs the "after" items first: organization vaults, the no-cloud rule, the Nexus security review and a pilot.</li>
+  </ul>
+</div>
+
+<h2>7. Decisions needed and risks</h2>
+<table class="keep">
+  <tr><th style="width:24%">Decision</th><th>Recommendation</th><th style="width:12%">Needed by</th></tr>
+  <tr><td>Agent contract and packaging (with the tech lead)</td><td>The contract in section 2: agents return actions, the platform carries them out. Preferred packaging: prompts and a model that the platform serves on the DGX. Otherwise one container per agent with an HTTP API.</td><td>Fri 4 Dec</td></tr>
+  <tr><td>Delivery dates of the trained agents</td><td>Atlas by Mon 7; Sentinel and Nexus by Tue 8.</td><td>Fri 4 Dec</td></tr>
+  <tr><td>Where the models run</td><td>On the DGX, on GPU 1, if the tunnel is live, Whisper fits on GPU 0 and the models fit in 40 GB. Otherwise a temporary endpoint for the demo, on test data only.</td><td>Fri 4 Dec</td></tr>
+  <tr><td>Company settings</td><td>A settings table in the main database, keyed by organization. Organization vaults come later (plan §19, decision 1).</td><td>Fri 4 Dec</td></tr>
+  <tr><td>Scope freeze</td><td>The MVP1 scope in section 6. New requests go after 11 December.</td><td>Fri 4 Dec</td></tr>
+  <tr><td>Sentinel and Nexus screens</td><td>From design by Monday. Otherwise frontend builds simple panels.</td><td>Mon 7 Dec</td></tr>
+  <tr><td>Consent text in meetings</td><td>One line naming the active agents, with a link to details.</td><td>Mon 7 Dec</td></tr>
+  <tr><td>Sign-off</td><td>Who signs off on Friday, and the demo script.</td><td>Thu 10 Dec</td></tr>
+</table>
+<h3>Risks</h3>
+<table class="keep">
+  <tr><th style="width:30%">Risk</th><th>Mitigation</th></tr>
+  <tr><td>Six working days leave no slack</td><td>Scope frozen on day one, a gate every one or two days, and the cut order in section 6.</td></tr>
+  <tr><td>Trained agents arrive late or don't match the contract</td><td>Contract agreed on Fri 4, mock agents until delivery, and cut 2.</td></tr>
+  <tr><td>The trained models don't fit GPU 1, or slow captions</td><td>Get the GPU memory needs on Fri 4 and load-test captions and agents together. Otherwise a temporary endpoint for the demo.</td></tr>
+  <tr><td>Weak understanding of Darija</td><td>Ask the tech lead for Darija results; check by hand in a test meeting.</td></tr>
+  <tr><td>Too many Sentinel alerts</td><td>Thresholds per company, alerts to the host and moderators only, and false alerts sent back to the tech lead.</td></tr>
+  <tr><td>Nexus exposes data it shouldn't</td><td>Demo database only in MVP1. Whatever SQL the agent writes, the platform's guard, the read-only account and audit apply. A full security review before any client data.</td></tr>
+  <tr><td>Phrases reach agents 2–7 s late</td><td>Acceptable: Atlas works in minutes and Sentinel within 10 s.</td></tr>
+  <tr><td>Guests are not seen by the agents</td><td>The worker saves phrases only for signed-in speakers today, so agent rooms require sign-in in MVP1.</td></tr>
+  <tr><td>Privacy</td><td>Consent notice, agents off in encrypted rooms, masked evidence, and test data only until the "after" items are done.</td></tr>
+</table>
+
+</body>
+</html>

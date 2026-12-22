@@ -6,13 +6,17 @@ import { logger } from './notifications/logger'
 export const ROOM_SOCKET_EVENT = {
     knock: 'room.knock',
     admitted: 'room.admitted',
+    timer: 'room.timer',
 }
 
 const PING_MS = 20000
 const MAX_DELAY_MS = 30000
 
-export function createEventSocket({ onKnock, onAdmitted } = {}) {
+const isElapsed = (value) => value === null || (typeof value === 'number' && value >= 0)
+
+export function createEventSocket({ onKnock, onAdmitted, onTimer } = {}) {
     const admittedWaiters = new Map()
+    const watchedTimers = new Set()
     let socket = null
     let closed = false
     let attempt = 0
@@ -33,6 +37,14 @@ export function createEventSocket({ onKnock, onAdmitted } = {}) {
             admittedWaiters.delete(data.room_uid)
             waiters?.forEach((resolve) => resolve())
         }
+
+        if (envelope.type === ROOM_SOCKET_EVENT.timer && watchedTimers.has(data.room_uid) && isElapsed(data.room_elapsed_ms))
+            onTimer?.(data)
+    }
+
+    const requestTimer = (room_uid) => {
+        if (socket?.readyState === WebSocket.OPEN)
+            socket.send(JSON.stringify({ type: ROOM_SOCKET_EVENT.timer, data: { room_uid } }))
     }
 
     const schedule = () => {
@@ -58,6 +70,7 @@ export function createEventSocket({ onKnock, onAdmitted } = {}) {
                 attempt = 0
                 logger.debug('EventSocket', 'Realtime socket connected')
                 ping = setInterval(() => current.send('ping'), PING_MS)
+                watchedTimers.forEach(requestTimer)
             }
             current.onmessage = (message) => {
                 if (typeof message.data !== 'string' || message.data === 'pong')
@@ -83,15 +96,23 @@ export function createEventSocket({ onKnock, onAdmitted } = {}) {
         admittedWaiters.set(room_uid, waiters)
     })
 
+    // Asks the backend for the room's timer now and after every reconnect.
+    const watchTimer = (room_uid) => {
+        watchedTimers.add(room_uid)
+        requestTimer(room_uid)
+        return () => watchedTimers.delete(room_uid)
+    }
+
     const close = () => {
         closed = true
         clearInterval(ping)
         clearTimeout(retry)
+        watchedTimers.clear()
         socket?.close()
         socket = null
     }
 
     connect()
 
-    return { waitAdmitted, close }
+    return { waitAdmitted, watchTimer, close }
 }

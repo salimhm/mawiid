@@ -6,10 +6,12 @@
         "paths": {
             "@db/*": ["./src/db/*"],
             "@lib/*": ["./src/lib/*"],
+            "@agents/*": ["./agents/*"],
             "@module/*": ["./src/module/*"],
             "@storage/*": ["./src/storage/*"],
+            "@ai/*": ["./src/ai/*"],
             "@contracts/*": ["../../packages/contracts/src/*"],
         }
     },
-    "include": ["src/**/*.ts", "rule/**/*.ts"]
+    "include": ["src/**/*.ts", "rule/**/*.ts", "agents/**/*.ts"]
 }

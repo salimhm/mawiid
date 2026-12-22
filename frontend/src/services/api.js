@@ -235,6 +235,8 @@ export const api = {
     apiFetch('/room', { method: 'POST', body: { room_title } }),
   joinRoom: (room_uid) =>
     apiFetch('/room/join', { method: 'POST', body: { room_uid } }),
+  createFeedback: (feedback) =>
+    apiFetch('/feedback', { method: 'POST', body: feedback }),
   eventTicket: () =>
     apiFetch('/event/ticket', { method: 'POST' }).then((data) => data.ticket),
   updateParticipant: (room_uid, changes) =>
@@ -285,6 +287,45 @@ export const api = {
     if (after_message_id) query.set('after_message_id', after_message_id);
     return apiFetch(`/message?${query}`);
   },
+  // Anis: the host's brief for a meeting (null when there is none yet).
+  getAnisBrief: (room_uid) =>
+    apiFetch(`/anis/brief?${new URLSearchParams({ room_uid })}`),
+  saveAnisBrief: (body) => apiFetch('/anis/brief', { method: 'PUT', body }),
+  // Anis: your own private agenda (members other than the host). Same shape as the brief; only
+  // you can read it, and the server Clerk alerts only you about it.
+  getAnisPrivateBrief: (room_uid) =>
+    apiFetch(`/anis/brief/private?${new URLSearchParams({ room_uid })}`),
+  saveAnisPrivateBrief: (body) => apiFetch('/anis/brief/private', { method: 'PUT', body }),
+  // Anis Voice: the answer comes on mawiid.anis.v1 (anis.answer), or from getAnisAnswer.
+  // Cue words Anis proposes for an agenda point: { cues }. room_uid only once in the meeting.
+  suggestAnisCues: (body) =>
+    apiFetch('/anis/cues', { method: 'POST', body }),
+  // segmentIds: your phrases a spoken question was said in, so they do not count as coverage.
+  askAnis: (room_uid, question, segmentIds = []) =>
+    apiFetch('/anis/ask', { method: 'POST', body: { room_uid, question, ...(segmentIds.length ? { transcript_segment_ids: segmentIds.slice(-20) } : {}) } }),
+  // My meetings: the meetings I joined, newest first, with their recap status (no content).
+  getMyMeetings: (page = 1, take = 20) =>
+    apiFetch(`/anis/meetings?${new URLSearchParams({ page: String(page), take: String(take) })}`),
+  // Scribe's recap: the host reviews the draft, then confirms or discards it.
+  getAnisRecap: (room_uid) =>
+    apiFetch(`/anis/recap?${new URLSearchParams({ room_uid })}`),
+  confirmAnisRecap: (body) =>
+    apiFetch('/anis/recap/confirm', { method: 'POST', body }),
+  // The confirmed recap as Markdown ({ file_name, markdown }); refused before the host confirms.
+  exportAnisRecap: (room_uid) =>
+    apiFetch(`/anis/recap/export?${new URLSearchParams({ room_uid })}`),
+  getAnisAnswer: (room_uid, anis_question_uid) =>
+    apiFetch(`/anis/ask?${new URLSearchParams({ room_uid, anis_question_uid })}`),
+  // Adel: every flag of a meeting, oldest first (host and moderators only).
+  getAdelFlags: (room_uid) =>
+    apiFetch(`/adel/flag?${new URLSearchParams({ room_uid })}`),
+  // Azimuth: a question about company figures. The answer comes to the asker on
+  // mawiid.azimuth.v1 (azimuth.answer), or from getAzimuthAnswer. transcript_segment_id: the
+  // phrase a spoken question was said in (your own).
+  askAzimuth: (room_uid, question, transcript_segment_id) =>
+    apiFetch('/azimuth/ask', { method: 'POST', body: { room_uid, question, ...(transcript_segment_id ? { transcript_segment_id } : {}) } }),
+  getAzimuthAnswer: (room_uid, azimuth_query_uid) =>
+    apiFetch(`/azimuth/ask?${new URLSearchParams({ room_uid, azimuth_query_uid })}`),
   sendMessage: (room_uid, message_client_id, message_text) =>
     apiFetch('/message', {
       method: 'POST',
@@ -319,6 +360,9 @@ const ERROR_MESSAGES = {
   'vault-unavailable':
     'Your workspace could not be set up right now. Try again in a moment.',
   'room-closed': 'This room has been closed.',
+  'recap-changed': 'The recap changed since you opened it. Review it again.',
+  'recap-not-confirmed': 'The host has not confirmed the recap yet.',
+  'recap-unbacked-line': 'Each line of the recap must cite something said in the meeting.',
   'room-locked': 'This room is locked by the host.',
   'room-not-open': 'This room is not open, so messages cannot be sent.',
   'room-waiting': 'Waiting for the host to let you in…',

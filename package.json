@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "dev:backend": "bun --cwd apps/backend run dev",
+    "dev:agents": "bun --cwd apps/backend run dev:agents",
     "typecheck:backend": "bun --cwd apps/backend run typecheck",
     "test:backend": "bun --cwd apps/backend run test"
   },
@@ -12,7 +13,14 @@
     "packages/*"
   ],
   "dependencies": {
+    "@ai-sdk/openai-compatible": "^2",
+    "@voltagent/core": "^2.11.1",
+    "ai": "^6",
     "livekit-client": "^2.23.0",
-    "react-icons": "^5.7.0"
+    "react-icons": "^5.7.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11"
   }
 }

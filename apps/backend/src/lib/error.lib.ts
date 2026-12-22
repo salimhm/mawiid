@@ -7,6 +7,7 @@ export const lib_error = {
   code_expired: { status: 401, code: 'code-expired' },
   unauthorized: { status: 401, code: 'unauthorized' },
   forbidden: { status: 403, code: 'forbidden' },
+  tool_denied: { status: 403, code: 'tool-denied' },
   room_waiting: { status: 403, code: 'room-waiting' },
   not_found: { status: 404, code: 'not-found' },
   user_not_found: { status: 404, code: 'user-not-found' },
@@ -21,6 +22,9 @@ export const lib_error = {
   room_not_open: { status: 409, code: 'room-not-open' },
   room_not_deletable: { status: 409, code: 'room-not-deletable' },
   room_closed: { status: 410, code: 'room-closed' },
+  recap_changed: { status: 409, code: 'recap-changed' },
+  recap_not_confirmed: { status: 409, code: 'recap-not-confirmed' },
+  recap_unbacked_line: { status: 422, code: 'recap-unbacked-line', message: 'Each summary line, decision and action item must cite at least one phrase of this meeting.' },
   validation_error: { status: 422, code: 'validation-error' },
   room_locked: { status: 423, code: 'room-locked' },
   too_many_requests: { status: 429, code: 'too-many-requests' },
@@ -29,6 +33,14 @@ export const lib_error = {
   email_unavailable: { status: 503, code: 'email-unavailable' },
   livekit_unavailable: { status: 503, code: 'livekit-unavailable' },
   vault_unavailable: { status: 503, code: 'vault-unavailable' },
+  llm_not_configured: { status: 503, code: 'llm-not-configured' },
+  agents_unavailable: { status: 503, code: 'agents-unavailable' },
+  tenant_missing: { status: 500, code: 'tenant-missing' },
+  adel_pack_unknown: { status: 422, code: 'adel-pack-unknown' },
+  adel_pack_not_available: { status: 422, code: 'adel-pack-not-available', message: 'This pack is a hook only in MVP1: its content does not exist yet.' },
+  adel_pack_missing: { status: 500, code: 'adel-pack-missing' },
+  adel_pack_invalid: { status: 500, code: 'adel-pack-invalid' },
+  adel_pack_signature_invalid: { status: 500, code: 'adel-pack-signature-invalid' },
 }
 
 export type lib_error_value = (typeof lib_error)[keyof typeof lib_error]

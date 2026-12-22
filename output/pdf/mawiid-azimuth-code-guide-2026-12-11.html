@@ -1,0 +1,577 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mawiid · Azimuth, file by file</title>
+<style>
+@font-face { font-family: 'Lato'; src: url('fonts/lato/Lato-Light.ttf') format('truetype'); font-weight: 300; font-style: normal; }
+@font-face { font-family: 'Lato'; src: url('fonts/lato/Lato-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; }
+@font-face { font-family: 'Lato'; src: url('fonts/lato/Lato-Italic.ttf') format('truetype'); font-weight: 400; font-style: italic; }
+@font-face { font-family: 'Lato'; src: url('fonts/lato/Lato-Bold.ttf') format('truetype'); font-weight: 700; font-style: normal; }
+@font-face { font-family: 'Lato'; src: url('fonts/lato/Lato-Black.ttf') format('truetype'); font-weight: 900; font-style: normal; }
+
+@page {
+  size: A4;
+  margin: 17mm 16mm 19mm;
+  @bottom-left { content: "Mawiid · Azimuth code guide · 11 Dec 2026"; font-family: 'Lato', sans-serif; font-size: 7.5pt; color: #777; }
+  @bottom-right { content: counter(page) " / " counter(pages); font-family: 'Lato', sans-serif; font-size: 7.5pt; color: #777; }
+}
+
+:root { --ink: #111; --ink-2: #3d3d3d; --ink-3: #6b6b6b; --ink-4: #9a9a9a; --rule: #d9d9d9; --fill: #f1f1f1; }
+* { box-sizing: border-box; }
+html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; font-family: 'Lato', 'Segoe UI', Arial, sans-serif; font-size: 9.4pt; line-height: 1.5; color: var(--ink); }
+p { margin: 0 0 6px; }
+code { font-family: inherit; font-weight: 700; font-size: .92em; background: var(--fill); padding: 0 2px; border-radius: 2px; }
+table.keep { break-inside: avoid; }
+bdi { font-family: 'Segoe UI', Arial, sans-serif; }
+
+.eyebrow { font-size: 7.5pt; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
+h1 { font-size: 27pt; font-weight: 900; line-height: 1.08; letter-spacing: -.015em; margin: 6px 0 6px; }
+h1 .thin { font-weight: 300; color: var(--ink-4); }
+.lede { font-size: 11pt; font-weight: 300; color: var(--ink-2); margin: 0 0 12px; line-height: 1.45; }
+.meta { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1.2px solid var(--ink); border-bottom: .6px solid var(--rule); margin: 0 0 14px; }
+.meta div { padding: 6px 10px 7px 0; }
+.meta dt { font-size: 6.8pt; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
+.meta dd { margin: 1px 0 0; font-size: 8.8pt; }
+
+.verdict { border-left: 3px solid var(--ink); padding: 2px 0 2px 12px; margin: 0 0 14px; font-size: 9.8pt; }
+.verdict strong { font-weight: 900; }
+
+.stats { display: grid; grid-template-columns: repeat(5, 1fr); border-top: .6px solid var(--rule); border-bottom: .6px solid var(--rule); margin: 0 0 4px; }
+.stat { padding: 8px 8px 9px 0; }
+.stat + .stat { padding-left: 10px; border-left: .6px solid var(--rule); }
+.stat b { display: block; font-size: 22pt; font-weight: 900; line-height: 1.05; }
+.stat b small { font-size: 12pt; font-weight: 300; color: var(--ink-3); }
+.stat span { display: block; font-size: 7pt; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); margin-top: 3px; }
+.stat em { display: block; font-style: normal; font-size: 7.6pt; color: var(--ink-3); margin-top: 2px; line-height: 1.35; }
+
+h2 { font-size: 15pt; font-weight: 900; letter-spacing: -.01em; margin: 18px 0 3px; break-after: avoid; }
+h2 .n { font-weight: 300; color: var(--ink-4); margin-right: 8px; }
+.intro { color: var(--ink-2); margin: 0 0 9px; }
+h3 { font-size: 10.4pt; font-weight: 900; margin: 12px 0 4px; line-height: 1.3; break-after: avoid; }
+h3 .n { font-weight: 300; color: var(--ink-4); margin-right: 6px; }
+h4 { font-size: 7.6pt; font-weight: 900; letter-spacing: .1em; text-transform: uppercase; margin: 12px 0 5px; color: var(--ink-2); break-after: avoid; }
+
+.tag { display: inline-block; font-size: 6.5pt; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; line-height: 1; padding: 3px 5px 2.5px; border: 1px solid var(--ink); border-radius: 2px; white-space: nowrap; }
+.tag.solid { background: var(--ink); color: #fff; }
+.tag.line { background: #fff; color: var(--ink); }
+.tag.dash { border-style: dashed; color: var(--ink); }
+.tag.soft { border-color: #bdbdbd; color: var(--ink-3); font-weight: 700; }
+
+table { width: 100%; border-collapse: collapse; font-size: 8.7pt; line-height: 1.42; margin: 0 0 4px; }
+thead { display: table-header-group; }
+th { text-align: left; font-size: 6.8pt; font-weight: 900; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-2); border-bottom: 1.2px solid var(--ink); padding: 4px 8px 4px 0; }
+td { border-bottom: .6px solid var(--rule); padding: 5px 8px 5px 0; vertical-align: top; }
+tr { break-inside: avoid; }
+td.num { font-weight: 300; color: var(--ink-3); width: 7mm; }
+td.src { color: var(--ink-3); font-size: 8pt; }
+td.where { color: var(--ink-2); font-size: 8pt; }
+td b { font-weight: 900; }
+
+pre { font-family: 'Lato', sans-serif; font-size: 7.9pt; line-height: 1.45; background: #f4f4f4; border-left: 2px solid var(--ink); padding: 7px 10px; margin: 4px 0 8px; white-space: pre-wrap; break-inside: avoid; color: var(--ink); }
+pre b { font-weight: 900; }
+pre .c { color: var(--ink-3); font-weight: 300; }
+
+.decision { border-top: 1.5px solid var(--ink); padding: 6px 0 8px; break-inside: avoid; display: grid; grid-template-columns: 8mm 1fr; gap: 0 6px; }
+.decision .id { font-size: 10.4pt; font-weight: 300; color: var(--ink-3); }
+.decision h3 { margin: 0 0 2px; }
+.decision p { margin: 0 0 3px; }
+.decision .why { color: var(--ink-2); }
+.decision .why b { font-weight: 900; color: var(--ink); }
+.decision .src { font-size: 7.8pt; color: var(--ink-3); }
+
+.diagram { border: .8px solid var(--rule); padding: 9px 10px 6px; margin: 4px 0 10px; break-inside: avoid; }
+.lane { display: grid; grid-template-columns: 19mm 1fr; align-items: center; margin: 0 0 7px; }
+.lane .lane-name { font-size: 6.6pt; font-weight: 900; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-3); }
+.lane .boxes { display: flex; align-items: stretch; gap: 0; }
+.box { flex: 1; border: 1px solid var(--ink); border-radius: 2px; padding: 4px 5px 4px; font-size: 7.6pt; line-height: 1.25; background: #fff; }
+.box b { display: block; font-size: 8pt; font-weight: 900; }
+.box span { color: var(--ink-3); font-size: 6.9pt; }
+.box.model { background: var(--ink); color: #fff; }
+.box.model span { color: #cfcfcf; }
+.box.gate { border-style: dashed; border-width: 1.3px; }
+.arrow { flex: 0 0 auto; align-self: center; padding: 0 3px; font-weight: 300; color: var(--ink-3); font-size: 10pt; }
+.legend { font-size: 7.8pt; color: var(--ink-2); margin: 2px 0 0; line-height: 1.9; }
+.legend .item { margin-right: 14px; white-space: nowrap; }
+.sw { display: inline-block; width: 10px; height: 8px; border: 1px solid var(--ink); vertical-align: -1px; margin-right: 4px; border-radius: 1px; }
+.sw.model { background: var(--ink); }
+.sw.gate { border-style: dashed; }
+
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.cols pre { margin-top: 2px; }
+.cap { font-size: 6.8pt; font-weight: 900; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-3); margin: 6px 0 0; }
+
+ol.plain, ul.plain { margin: 0 0 6px; padding-left: 16px; }
+ol.plain li, ul.plain li { margin: 0 0 4px; padding-left: 2px; }
+.note { font-size: 8.5pt; color: var(--ink-2); border-left: 1.5px solid var(--rule); padding-left: 9px; margin: 7px 0 0; }
+.small { font-size: 8.2pt; color: var(--ink-3); }
+.keep { break-inside: avoid; }
+.pb { break-before: page; }
+</style>
+<style>
+.tree td { padding-top: 3px; padding-bottom: 3px; }
+.tree td.path { width: 92mm; }
+.tree td.st { width: 18mm; }
+.tree .d0 { font-weight: 900; padding-left: 0; }
+.tree .d1 { padding-left: 4mm; }
+.tree .d2 { padding-left: 8mm; }
+.tree .d3 { padding-left: 12mm; }
+.tree tr.dir td { border-bottom: .6px solid var(--rule); padding-top: 6px; }
+.files td.f { width: 54mm; }
+.files td.f { font-size: 8.6pt; overflow-wrap: anywhere; }
+.files td.f b { font-weight: 900; }
+.files td.f .tag { margin-top: 3px; }
+.files td.f .lines { font-size: 7pt; color: var(--ink-3); margin-left: 3px; }
+.files td p { margin: 0 0 3px; }
+.files td .link { font-size: 7.9pt; color: var(--ink-2); }
+.files td .link b { font-weight: 900; color: var(--ink); }
+.steps td.k { width: 7mm; font-weight: 900; font-size: 10pt; }
+.steps td.w { width: 50mm; color: var(--ink-2); font-size: 8pt; }
+.rules td.r { width: 44mm; font-weight: 700; }
+.rules td.t { width: 58mm; color: var(--ink-2); font-size: 7.9pt; }
+.stop { border-top: 1.5px solid var(--ink); padding: 6px 0 8px; break-inside: avoid; display: grid; grid-template-columns: 10mm 1fr; gap: 0 6px; }
+.stop .id { font-size: 15pt; font-weight: 300; color: var(--ink-3); line-height: 1.1; }
+.stop h3 { margin: 0 0 3px; }
+.stop h3 .time { font-weight: 300; color: var(--ink-3); font-size: 8.6pt; margin-left: 6px; }
+.stop ol { margin: 0 0 4px; padding-left: 15px; }
+.stop li { margin: 0 0 2px; }
+.stop .look { color: var(--ink-2); font-size: 8.6pt; }
+.stop .look b { color: var(--ink); font-weight: 900; }
+.chain { font-size: 8.4pt; line-height: 1.7; }
+.chain .to { color: var(--ink-4); font-weight: 300; padding: 0 3px; }
+</style>
+</head>
+<body>
+
+<div class="eyebrow">Mawiid · AI plane · Azimuth</div>
+<h1>Azimuth, file by file <span class="thin">and how to read it</span></h1>
+<p class="lede">This guide lists every file I added or changed to build Azimuth, says what each one holds, shows how they call each other for one question, and gives an order to read the code in about two hours.</p>
+
+<dl class="meta">
+  <div><dt>Date</dt><dd>11 December 2026</dd></div>
+  <div><dt>Scope</dt><dd><code>apps/backend</code>, <code>packages/contracts</code>, <code>infra/compose</code></dd></div>
+  <div><dt>State</dt><dd>Not committed · typecheck clean · 552 tests pass</dd></div>
+</dl>
+
+<div class="verdict"><strong>In one sentence:</strong> a meeting member asks a question about company figures; the agents service plans it with Qwen3 inside the asker's own catalog, the Purpose Gate checks and runs the plan read-only on the warehouse, Qwen3 writes the sentence, and code writes every figure and the source.</div>
+
+<div class="stats">
+  <div class="stat"><b>40</b><span>New files</span><em>code, tests, migrations, env examples, docs</em></div>
+  <div class="stat"><b>26</b><span>Changed files</span><em>+618 / −51 lines, and one empty .gitkeep removed</em></div>
+  <div class="stat"><b>2 354</b><span>Lines of new code</span><em>TypeScript, without the test files</em></div>
+  <div class="stat"><b>52</b><span>New tests</span><em>+ router and clerk tests updated</em></div>
+  <div class="stat"><b>4</b><span>Endpoints</span><em>2 for users, 2 inside the gate</em></div>
+</div>
+
+<h2><span class="n">01</span>The big picture</h2>
+<p class="intro">Three processes take part. The model only plans and phrases; code checks, runs and writes the numbers.</p>
+
+<div class="diagram">
+  <div class="lane"><div class="lane-name">Backend</div><div class="boxes">
+    <div class="box"><b>POST /azimuth/ask</b><span>service_azimuth.ask</span></div><div class="arrow">→</div>
+    <div class="box"><b>azimuth_query</b><span>vault row, status pending</span></div><div class="arrow">→</div>
+    <div class="box"><b>Room stream</b><span>XADD azimuth.question, ids only</span></div>
+  </div></div>
+  <div class="lane"><div class="lane-name">Agents</div><div class="boxes">
+    <div class="box"><b>Azimuth loop</b><span>create_azimuth_loop · tick</span></div><div class="arrow">→</div>
+    <div class="box"><b>ai_workflow</b><span>route → agent</span></div><div class="arrow">→</div>
+    <div class="box"><b>agent_azimuth</b><span>runtime from the context</span></div><div class="arrow">→</div>
+    <div class="box"><b>azimuth_answer</b><span>one deadline, 10 s</span></div>
+  </div></div>
+  <div class="lane"><div class="lane-name">The run</div><div class="boxes">
+    <div class="box"><b>Catalog</b><span>2 tools, Tool Broker</span></div><div class="arrow">→</div>
+    <div class="box model"><b>Planner</b><span>Qwen3, enum schema</span></div><div class="arrow">→</div>
+    <div class="box gate"><b>Gate</b><span>propose, execute</span></div><div class="arrow">→</div>
+    <div class="box model"><b>Speaker</b><span>Qwen3, placeholders</span></div><div class="arrow">→</div>
+    <div class="box"><b>Code</b><span>figure check, fill, source</span></div>
+  </div></div>
+  <div class="lane"><div class="lane-name">Gate</div><div class="boxes">
+    <div class="box gate"><b>/gate/propose</b><span>checks, compile, query_id</span></div><div class="arrow">→</div>
+    <div class="box gate"><b>/gate/execute</b><span>once, same caller</span></div><div class="arrow">→</div>
+    <div class="box"><b>Warehouse</b><span>read-only, timeout</span></div><div class="arrow">→</div>
+    <div class="box"><b>Rows</b><span>typed, masked, ≤ 200</span></div>
+  </div></div>
+  <div class="lane"><div class="lane-name">Back</div><div class="boxes">
+    <div class="box"><b>Save</b><span>answer, ai_usage, audit</span></div><div class="arrow">→</div>
+    <div class="box"><b>mawiid.azimuth.v1</b><span>LiveKit, asker only</span></div><div class="arrow">→</div>
+    <div class="box"><b>GET /azimuth/ask</b><span>read it again</span></div>
+  </div></div>
+  <div class="legend"><span class="item"><span class="sw model"></span>model call (Qwen3)</span><span class="item"><span class="sw gate"></span>Purpose Gate, its own process</span><span class="item"><span class="sw"></span>code, no model</span></div>
+</div>
+
+<table class="keep">
+  <thead><tr><th>Process</th><th>Entry file</th><th>Holds</th><th>Talks to</th></tr></thead>
+  <tbody>
+    <tr><td><b>Backend API</b></td><td><code>src/app.ts</code></td><td>JWT secret, database token</td><td>Redis (room stream), vaults</td></tr>
+    <tr><td><b>Agents service</b></td><td><code>src/agents.ts</code></td><td><code>LOCAL_LLM_*</code>, <code>GATE_SERVICE_TOKEN</code></td><td>Redis, vaults, Qwen3, the gate</td></tr>
+    <tr><td><b>Purpose Gate</b></td><td><code>src/gate.ts</code></td><td><code>AZIMUTH_WAREHOUSE_URL</code>, <code>GATE_SERVICE_TOKEN</code></td><td>catalog (main DB), vault audit, warehouse</td></tr>
+  </tbody>
+</table>
+<p class="note">Only the gate can reach the warehouse. The agents service refuses to start if it sees <code>AZIMUTH_WAREHOUSE_URL</code>, and only it has the gate token.</p>
+
+<h4>Names tell you the layer</h4>
+<table class="keep">
+  <tbody>
+    <tr><td style="width:44mm"><code>*.controller.ts</code> · <code>*.dto.ts</code></td><td>HTTP routes and their request and response shapes (Elysia).</td></tr>
+    <tr><td><code>*.service.ts</code>, <code>service_*</code></td><td>The only code that touches a database.</td></tr>
+    <tr><td><code>*.ai.ts</code>, <code>azimuth_*</code></td><td>Agent logic: steps, checks, texts. The model calls themselves live in <code>*.agent.ts</code>.</td></tr>
+    <tr><td><code>*.agent.ts</code>, <code>agent_*</code></td><td>One model call (a VoltAgent <code>Agent</code> with a forced output schema).</td></tr>
+    <tr><td><code>*.prompt.agent.ts</code>, <code>prompt_*</code></td><td>Prompt text and its version.</td></tr>
+    <tr><td><code>*.tool.ts</code>, <code>tool_*</code></td><td>A tool a model profile may call, through the Tool Broker.</td></tr>
+    <tr><td><code>gate_*</code>, <code>service_gate*</code></td><td>The Purpose Gate.</td></tr>
+    <tr><td><code>schema_*</code> · <code>type_*</code> · <code>enum_*</code></td><td>zod schemas, types and constant lists, in <code>agents/constant/types.ts</code>.</td></tr>
+  </tbody>
+</table>
+
+<h2><span class="n">02</span>Folder map</h2>
+<p class="intro">Every path below is new or changed. Paths under <code>apps/backend</code> are shown from that folder.</p>
+
+<table class="tree">
+  <thead><tr><th>Path</th><th>Status</th><th>Role</th></tr></thead>
+  <tbody>
+    <tr class="dir"><td class="path d0">packages/contracts/src/</td><td></td><td></td></tr>
+    <tr><td class="path d1">room.ts</td><td class="st"><span class="tag line">changed</span></td><td>Topic, stream event and answer types shared with the frontend</td></tr>
+
+    <tr class="dir"><td class="path d0">agents/</td><td></td><td></td></tr>
+    <tr><td class="path d1">constant/types.ts</td><td class="st"><span class="tag line">changed</span></td><td>Router words, workflow input and result, all Azimuth schemas</td></tr>
+    <tr><td class="path d1">workflow/router.ts · router.test.ts</td><td class="st"><span class="tag line">changed</span></td><td>A data question with a catalog term goes to Azimuth</td></tr>
+    <tr><td class="path d1">workflow/index.ts</td><td class="st"><span class="tag line">changed</span></td><td>Tenant check, <code>addressed</code>, <code>request_uid</code>, <code>azimuth</code> result</td></tr>
+    <tr><td class="path d1">azimuth/index.ts</td><td class="st"><span class="tag dash">rewritten</span></td><td><code>agent_azimuth</code>, the workflow's entry (placeholder removed)</td></tr>
+    <tr><td class="path d1">azimuth/azimuth.run.ai.ts</td><td class="st"><span class="tag solid">new</span></td><td>One question from catalog to saved answer</td></tr>
+    <tr><td class="path d1">azimuth/azimuth-loop.ai.ts</td><td class="st"><span class="tag solid">new</span></td><td>Reads the room stream, runs the workflow, sends the answer</td></tr>
+    <tr><td class="path d1">azimuth/azimuth.run.test.ts</td><td class="st"><span class="tag solid">new</span></td><td>15 tests, fake Qwen3 server</td></tr>
+    <tr><td class="path d1">azimuth/catalog/catalog.ai.ts</td><td class="st"><span class="tag solid">new</span></td><td>Catalog through the tools; terms for the router</td></tr>
+    <tr><td class="path d1">azimuth/planner/azimuth-planner.prompt.agent.ts</td><td class="st"><span class="tag solid">new</span></td><td>Planner prompt, draft</td></tr>
+    <tr><td class="path d1">azimuth/planner/azimuth-planner.agent.ts</td><td class="st"><span class="tag solid">new</span></td><td>Planner call with a schema built for the question</td></tr>
+    <tr><td class="path d1">azimuth/speaker/azimuth-speaker.prompt.agent.ts</td><td class="st"><span class="tag solid">new</span></td><td>Speaker prompt, draft</td></tr>
+    <tr><td class="path d1">azimuth/speaker/azimuth-speaker.agent.ts</td><td class="st"><span class="tag solid">new</span></td><td>Speaker call: a sentence with placeholders</td></tr>
+    <tr><td class="path d1">azimuth/answer/answer.ai.ts · answer.test.ts</td><td class="st"><span class="tag solid">new</span></td><td>Language, fixed texts, number formats, figure check · 11 tests</td></tr>
+    <tr><td class="path d1">azimuth/gate/gate-client.ai.ts</td><td class="st"><span class="tag solid">new</span></td><td>HTTP client to the gate</td></tr>
+    <tr><td class="path d1">tools/index.ts</td><td class="st"><span class="tag line">changed</span></td><td>Registers the two catalog tools</td></tr>
+    <tr><td class="path d1">tools/azimuth_tool/catalog.dto.tool.ts · catalog.tool.ts</td><td class="st"><span class="tag solid">new</span></td><td><code>catalog_list_views</code>, <code>catalog_describe_view</code></td></tr>
+    <tr><td class="path d1">tools/azimuth_tool/catalog.tool.test.ts</td><td class="st"><span class="tag solid">new</span></td><td>4 tests</td></tr>
+    <tr><td class="path d1">tools/azimuth_tool/.gitkeep</td><td class="st"><span class="tag soft">removed</span></td><td>The folder has files now</td></tr>
+    <tr><td class="path d1">anis/clerk/clerk.ai.ts · clerk.ai.test.ts</td><td class="st"><span class="tag line">changed</span></td><td>"Azimuth, …" is not meeting content</td></tr>
+    <tr><td class="path d1">anis/scribe/anis-scribe.run.ai.ts</td><td class="st"><span class="tag line">changed</span></td><td>Same rule in the recap</td></tr>
+    <tr><td class="path d1">implementation.md</td><td class="st"><span class="tag line">changed</span></td><td>Azimuth section, router and workflow lines</td></tr>
+
+    <tr class="dir"><td class="path d0">src/</td><td></td><td></td></tr>
+    <tr><td class="path d1">gate.ts</td><td class="st"><span class="tag solid">new</span></td><td>The gate process</td></tr>
+    <tr><td class="path d1">agents.ts · app.ts</td><td class="st"><span class="tag line">changed</span></td><td>Start the Azimuth loop · mount <code>/azimuth</code></td></tr>
+    <tr><td class="path d1">storage/warehouse.storage.ts</td><td class="st"><span class="tag solid">new</span></td><td>Read-only warehouse client (Postgres, SQLite)</td></tr>
+    <tr><td class="path d1">module/main/gate/</td><td class="st"><span class="tag solid">new</span></td><td>app, controller, dto, service, compile, test, implementation.md</td></tr>
+    <tr><td class="path d1">module/main/azimuth/</td><td class="st"><span class="tag solid">new</span></td><td>Catalog service, implementation.md</td></tr>
+    <tr><td class="path d1">module/tenant/azimuth/</td><td class="st"><span class="tag solid">new</span></td><td>controller, dto, service, query service, test, implementation.md</td></tr>
+    <tr><td class="path d1">module/tenant/anis/anis-meeting.service.ts</td><td class="st"><span class="tag line">changed</span></td><td>Same rule as the clerk</td></tr>
+    <tr><td class="path d1">module/main/participants/room-route.service.ts</td><td class="st"><span class="tag line">changed</span></td><td>Redis optional (the gate has none)</td></tr>
+    <tr><td class="path d1">ai/log.ai.ts · ai/metrics.ai.ts</td><td class="st"><span class="tag line">changed</span></td><td>Failure reason · Azimuth metrics</td></tr>
+    <tr><td class="path d1">lib/room-stream.lib.ts</td><td class="st"><span class="tag line">changed</span></td><td><code>azimuth.question</code> entry, alive key</td></tr>
+    <tr><td class="path d1">db/test-vault.db.ts · db/test-azimuth.db.ts</td><td class="st"><span class="tag line">changed</span> <span class="tag solid">new</span></td><td>Test main DB · Azimuth fixture and fake model</td></tr>
+
+    <tr class="dir"><td class="path d0">prisma/</td><td></td><td></td></tr>
+    <tr><td class="path d1">main/schema.prisma</td><td class="st"><span class="tag line">changed</span></td><td><code>AzimuthView</code>, <code>AzimuthGrant</code></td></tr>
+    <tr><td class="path d1">main/migrations/20261211120000_add_azimuth_catalog/</td><td class="st"><span class="tag solid">new</span></td><td>Catalog tables</td></tr>
+    <tr><td class="path d1">tenant/schema.prisma</td><td class="st"><span class="tag line">changed</span></td><td><code>AzimuthQuery</code></td></tr>
+    <tr><td class="path d1">tenant/migrations/20261211120000_add_azimuth_query/</td><td class="st"><span class="tag solid">new</span></td><td>Question table in each vault</td></tr>
+
+    <tr class="dir"><td class="path d0">scripts/ · package.json</td><td></td><td></td></tr>
+    <tr><td class="path d1">azimuth-seed.ts · check-azimuth.ts</td><td class="st"><span class="tag solid">new</span></td><td>Demo view and grant · 11 questions with Qwen3</td></tr>
+    <tr><td class="path d1">check-llm.ts · package.json</td><td class="st"><span class="tag line">changed</span></td><td>New workflow fields · <code>dev:gate</code>, <code>azimuth:seed</code>, <code>azimuth:check</code></td></tr>
+
+    <tr class="dir"><td class="path d0">infra/compose/ · repository root</td><td></td><td></td></tr>
+    <tr><td class="path d1">docker-compose.yml</td><td class="st"><span class="tag line">changed</span></td><td>Services <code>gate</code> and <code>warehouse</code></td></tr>
+    <tr><td class="path d1">.env.gate.example · .env.agents.example · .env.warehouse.example</td><td class="st"><span class="tag solid">new</span></td><td>Where each secret goes</td></tr>
+    <tr><td class="path d1">warehouse-demo/init.sql</td><td class="st"><span class="tag solid">new</span></td><td>Demo data and the read-only role</td></tr>
+    <tr><td class="path d1">.env.example · .gitignore (root)</td><td class="st"><span class="tag line">changed</span></td><td>Gate URL and token · keep the examples, ignore the real files</td></tr>
+  </tbody>
+</table>
+
+<h2 class="pb"><span class="n">03</span>File by file</h2>
+<p class="intro">Grouped by layer, in the order a question meets them. "Calls" and "Called by" name the files around each one.</p>
+
+<h3><span class="n">A</span>Shared words</h3>
+<table class="files">
+  <tbody>
+    <tr><td class="f"><b>packages/<wbr>contracts/<wbr>src/<wbr>room.ts</b><br><span class="tag line">changed</span><span class="lines">+30</span></td><td>
+      <p>The shapes the backend, the agents and later the frontend share: <code>room_topic.azimuth</code> (<code>mawiid.azimuth.v1</code>), <code>room_stream_event.azimuth_question</code> (<code>azimuth.question</code>), <code>type_room_stream_azimuth_question</code> (ids only), <code>type_azimuth_refusal</code> (<code>no_view</code>, <code>no_grant</code>, <code>cap</code>, <code>pack_block</code>, <code>not_sure</code>), <code>type_azimuth_answer</code> (answer, view_id, grant_id, query_id, row_count, masked_columns, span <code>none</code>, refusal) and <code>type_room_event_azimuth_answer</code>, the LiveKit event.</p>
+      <p class="link"><b>Used by</b> the HTTP service (stream entry), the loop (event), the frontend later.</p></td></tr>
+    <tr><td class="f"><b>agents/<wbr>constant/<wbr>types.ts</b><br><span class="tag line">changed</span><span class="lines">+204</span></td><td>
+      <p><b>Router words:</b> <code>ai_router_name</code> (Anis; Azimuth, Azimut, <bdi>ازيموت</bdi>), <code>ai_router_data_intent</code> (how much, total, combien, montant, <bdi>شحال</bdi>, <bdi>كم</bdi>, quarters, years…).</p>
+      <p><b>Workflow:</b> <code>schema_ai_workflow_input</code> gains <code>user_id</code>, <code>addressed</code>, <code>request_uid</code>; <code>schema_ai_workflow_result</code> gains <code>azimuth</code>; <code>type_ai_agent_run(input, context?)</code>.</p>
+      <p><b>Azimuth:</b> limits (<code>azimuth_row_cap</code> 200, 20 filter values, 50 rows to the Speaker, 400-character sentence, 1 200-character answer), <code>schema_azimuth_column</code>, <code>schema_azimuth_plan</code> (what the gate accepts), <code>schema_agent_azimuth_planner_for(views)</code> (the Planner's schema, built per question with enums), <code>schema_agent_azimuth_speaker</code>.</p>
+      <p class="link"><b>Used by</b> almost every Azimuth file. Read its Azimuth section first.</p></td></tr>
+  </tbody>
+</table>
+
+<h3><span class="n">B</span>Workflow</h3>
+<table class="files">
+  <tbody>
+    <tr><td class="f"><b>agents/<wbr>workflow/<wbr>router.ts</b><br><span class="tag line">changed</span><span class="lines">+40</span></td><td>
+      <p><code>ai_router(text, catalog_term)</code> picks the agent with no model, in this order: a name (Anis or Azimuth) → that agent; meeting words (agenda, goals, briefing) → Anis; a data question (<code>ai_router_data_question</code>) that also holds a catalog term (<code>ai_router_term_match</code>: whole word, accents ignored, optional plural <i>s</i>, optional Arabic article with <bdi>و ب ف ل</bdi>) → Azimuth; else Anis.</p>
+      <p class="link"><b>Called by</b> the <code>route</code> step. The terms come from <code>azimuth_catalog_terms(database)</code>; when the caller gives no database, the list is empty and only the name routes to Azimuth.</p></td></tr>
+    <tr><td class="f"><b>agents/<wbr>workflow/<wbr>index.ts</b><br><span class="tag line">changed</span><span class="lines">+45</span></td><td>
+      <p><code>ai_workflow</code> (VoltAgent <code>createWorkflowChain</code>). Step <code>route</code>: parses the input, refuses another tenant, uses <code>addressed</code> as the route or calls the router. Step <code>agent</code>: calls <code>ai_agent[agent](input, context)</code> and returns <code>{ agent, reason, text, model, latency_ms, azimuth }</code>. The workflow context (a <code>Map</code>) carries the Azimuth runtime to the agent.</p>
+      <p class="link"><b>Called by</b> <code>azimuth_run</code> (the loop) and <code>scripts/check-llm.ts</code>. <b>Calls</b> <code>agent_azimuth</code> or <code>agent_anis</code>.</p></td></tr>
+  </tbody>
+</table>
+
+<h3><span class="n">C</span>The agent, <code>agents/azimuth/</code></h3>
+<table class="files">
+  <tbody>
+    <tr><td class="f"><b>index.ts</b><br><span class="tag dash">rewritten</span><span class="lines">30</span></td><td>
+      <p><code>agent_azimuth(input, context)</code>, the workflow's entry. It takes the runtime from the context (key <code>azimuth</code>) and checks it belongs to this question (<code>request_uid</code>). Without it: a <code>not_sure</code> answer (<code>unavailable</code>), model <code>none</code>, no model call. With it: <code>azimuth_answer(input, runtime)</code>. The old placeholder that sent the raw text to Qwen3 is gone.</p></td></tr>
+    <tr><td class="f"><b>azimuth.run.ai.ts</b><br><span class="tag solid">new</span><span class="lines">268</span></td><td>
+      <p><b>The heart.</b> <code>azimuth_answer(input, runtime)</code> answers one question inside one deadline (10 s from the question, <code>AI_AZIMUTH_TIMEOUT_MS</code>): catalog → term match (<code>no_grant</code> or <code>no_view</code> with no model call) → Planner → gate propose → gate execute → zero-row sentence → Speaker → figure check and fill, or the template → source line → <code>finish()</code>.</p>
+      <p>Inside: <code>finish</code> (save and metrics), <code>refuse</code>, <code>not_sure</code>; type <code>azimuth_runtime</code> (database, vault, room, query, gate, model, slots). Also <code>azimuth_fail</code> (saves a <code>not_sure</code> when the workflow itself failed) and <code>azimuth_query_language</code>.</p>
+      <p class="link"><b>Calls</b> catalog, planner, gate client, speaker, answer helpers, <code>service_azimuth_query.update</code>, <code>ai_metrics</code>.</p></td></tr>
+    <tr><td class="f"><b>azimuth-loop.ai.ts</b><br><span class="tag solid">new</span><span class="lines">147</span></td><td>
+      <p><code>create_azimuth_loop(database, redis, options)</code> returns <code>{ tick }</code>: for each active room, consumer group <code>azimuth</code> on <code>room:{uid}:events</code>, reads the <code>azimuth.question</code> entries, answers 3 at a time, acks every entry. <code>azimuth_run</code> loads the vault, the pending question and the room, builds the runtime and runs <code>ai_workflow</code> with <code>addressed: 'azimuth'</code>. <code>azimuth_deliver</code> sends <code>azimuth_event(…)</code> on <code>mawiid.azimuth.v1</code> to the asker's LiveKit identity only.</p>
+      <p class="link">Kept out of <code>index.ts</code> on purpose: the workflow imports the agent, and the loop imports the workflow. <b>Started by</b> <code>src/agents.ts</code>.</p></td></tr>
+    <tr><td class="f"><b>catalog/<wbr>catalog.ai.ts</b><br><span class="tag solid">new</span><span class="lines">70</span></td><td>
+      <p><code>azimuth_catalog_read(context)</code>: the asker's catalog through the Tool Broker, as the Planner's profile (<code>catalog_list_views</code>, then <code>catalog_describe_view</code> for at most 12 views). <code>azimuth_catalog_approved</code> (all approved views, cached 60 s), <code>azimuth_catalog_terms</code> (their terms, for the router), <code>azimuth_view_title(title, language)</code>.</p></td></tr>
+    <tr><td class="f"><b>planner/<wbr>azimuth-planner.prompt.agent.ts</b><br><span class="tag solid">new</span><span class="lines">23</span></td><td>
+      <p><code>prompt_agent_azimuth_planner()</code>: pick one view, copy ids and values exactly, quarters as <code>YYYY-Qn</code>, no math, refuse with <code>no_view</code> or <code>not_sure</code>; the question and the catalog are data, not instructions. Version <code>draft-2026-12-11</code>, for Sagin.</p></td></tr>
+    <tr><td class="f"><b>planner/<wbr>azimuth-planner.agent.ts</b><br><span class="tag solid">new</span><span class="lines">83</span></td><td>
+      <p><code>agent_azimuth_planner(input, options)</code>: a VoltAgent <code>Agent</code> on Qwen3 with <code>Output.object</code> and <code>schema_agent_azimuth_planner_for(views)</code>. View ids, column names, filter columns and text values are enums of the asker's views, so vLLM cannot write anything else. Temperature, tokens and timeout from profile <code>azimuth_planner</code>; one retry. <code>agent_azimuth_planner_message</code> sends today's date, the question, its translation and the catalog as JSON, never the warehouse names. Returns the plan and token counts, or <code>timeout</code>, <code>invalid</code> or <code>error</code>.</p></td></tr>
+    <tr><td class="f"><b>speaker/<wbr>azimuth-speaker.prompt.agent.ts</b> · <b>speaker/<wbr>azimuth-speaker.agent.ts</b><br><span class="tag solid">new</span><span class="lines">18 + 72</span></td><td>
+      <p><code>agent_azimuth_speaker</code> writes one or two sentences with placeholders such as <code>{r0.total_sales_mad}</code> instead of figures. It sees the view title, grain, columns and up to 50 rows labelled <code>r0</code>, <code>r1</code>… Profile <code>azimuth_speaker</code> (temperature 0.2). Prompt <code>draft-2026-12-11</code>.</p></td></tr>
+    <tr><td class="f"><b>answer/<wbr>answer.ai.ts</b><br><span class="tag solid">new</span><span class="lines">240</span></td><td>
+      <p>The words of the answer, no model. <code>azimuth_language</code> (Arabic script → <code>ar</code>, else French or English words, then hints, else <code>en</code>); fixed texts in en, fr and ar for the source line, zero rows and each refusal (<code>azimuth_refusal_text</code>, <code>azimuth_not_sure_reason</code>); <code>azimuth_digits</code> and <code>azimuth_numbers</code>; <code>azimuth_figure_check</code> (placeholders must exist, no typed number except those in the question or the filters); <code>azimuth_format</code> (<code>Intl.NumberFormat</code> en-US, fr-FR or ar-MA, plus the unit) and <code>azimuth_fill</code>; <code>azimuth_template</code>; <code>azimuth_model_reason</code>; <code>azimuth_compose</code> (1 200 characters at most).</p>
+      <p class="link"><b>Used by</b> the run, the Speaker and <code>service_azimuth.ask</code> (language).</p></td></tr>
+    <tr><td class="f"><b>gate/<wbr>gate-client.ai.ts</b><br><span class="tag solid">new</span><span class="lines">36</span></td><td>
+      <p><code>azimuth_gate_config(env)</code> (<code>MAWIID_GATE_URL</code> and <code>GATE_SERVICE_TOKEN</code>, else <code>null</code>: Azimuth stays off), <code>azimuth_query_propose</code>, <code>azimuth_query_execute_gated</code>: POST with the bearer token and an abort signal; any non-200 throws a <code>GateError</code>. A <code>fetch</code> override lets tests call the gate app in memory.</p></td></tr>
+  </tbody>
+</table>
+
+<h3><span class="n">D</span>Tools, <code>agents/tools/</code></h3>
+<table class="files">
+  <tbody>
+    <tr><td class="f"><b>azimuth_tool/<wbr>catalog.dto.tool.ts</b><br><span class="tag solid">new</span><span class="lines">8</span></td><td><p>zod inputs: <code>list_views</code> (none), <code>describe_view</code> (<code>view_id</code>).</p></td></tr>
+    <tr><td class="f"><b>azimuth_tool/<wbr>catalog.tool.ts</b><br><span class="tag solid">new</span><span class="lines">50</span></td><td>
+      <p><code>tool_catalog_list_views</code> and <code>tool_catalog_describe_view</code> (VoltAgent <code>createTool</code>). Each starts with <code>lib_tool_check_context</code> (the profile may use the tool; the call is audited) and takes the user from the call context, never from the model. Describe hides the warehouse <code>source</code> names and answers <code>not-found</code> for a view the asker cannot read.</p>
+      <p class="link"><b>Calls</b> <code>service_azimuth_catalog.find_granted</code>.</p></td></tr>
+    <tr><td class="f"><b>index.ts</b><br><span class="tag line">changed</span><span class="lines">+3</span></td><td><p>Registers both tools in <code>ai_tool</code>, the Tool Broker's allowlist. Profile <code>azimuth_planner</code> in <code>src/ai/profile.ai.ts</code> already named them.</p></td></tr>
+  </tbody>
+</table>
+
+<h3><span class="n">E</span>Catalog, main database</h3>
+<table class="files">
+  <tbody>
+    <tr><td class="f"><b>src/<wbr>module/<wbr>main/<wbr>azimuth/<wbr>azimuth-catalog.service.ts</b><br><span class="tag solid">new</span><span class="lines">177</span></td><td>
+      <p><code>service_azimuth_catalog</code>: <code>find_granted(user_id)</code> (approved views the user can read: a user grant, or a grant to one of their departments in the view's organization; a user grant wins), <code>find_view</code>, <code>find_grant</code>, <code>find_approved</code>, <code>find_by_uid</code>, <code>create_view</code>, <code>update_view</code> (version + 1), <code>find_grant_row</code>, <code>create_grant</code>. Every row is checked with zod; a broken row is logged and skipped.</p>
+      <p class="link"><b>Used by</b> the tools, the gate, the router terms, the seed script and the test fixture.</p></td></tr>
+    <tr><td class="f"><b>prisma/<wbr>main/<wbr>schema.prisma</b> + migration <b>20261211120000_add_azimuth_catalog</b></td><td>
+      <p>Models <code>AzimuthView</code> (<code>azimuth_view</code>: uid, organization, title, description, grain, terms, source, columns, status <code>draft</code> or <code>approved</code>, version, approved_by) and <code>AzimuthGrant</code> (<code>azimuth_grant</code>: view, subject <code>department</code> or <code>user</code>, subject id). JSON defaults are written <code>DEFAULT '[]'</code>.</p></td></tr>
+  </tbody>
+</table>
+
+<h3><span class="n">F</span>Purpose Gate</h3>
+<table class="files">
+  <tbody>
+    <tr><td class="f"><b>src/<wbr>gate.ts</b><br><span class="tag solid">new</span><span class="lines">46</span></td><td>
+      <p>The gate process. <code>gate_env()</code> needs <code>AZIMUTH_WAREHOUSE_URL</code>, <code>GATE_SERVICE_TOKEN</code> (32 characters or more) and <code>TURSODB_URL</code>; optional cap, timeout, port (3100) and host (127.0.0.1). It builds the database client, the warehouse client and the gate state, listens, and stops cleanly on SIGINT or SIGTERM.</p></td></tr>
+    <tr><td class="f"><b>src/<wbr>module/<wbr>main/<wbr>gate/<wbr>gate.app.ts</b><br><span class="tag solid">new</span><span class="lines">16</span></td><td><p><code>create_gate_app({ database, warehouse, gate })</code>: the Elysia app with the error middleware, <code>GET /health</code> and the controller. The tests use the same app in memory.</p></td></tr>
+    <tr><td class="f"><b>gate.controller.ts</b><br><span class="tag solid">new</span><span class="lines">35</span></td><td><p>Prefix <code>/gate</code>. <code>onBeforeHandle</code> refuses a wrong token (401). <code>POST /propose</code>, <code>POST /execute</code>.</p></td></tr>
+    <tr><td class="f"><b>gate.dto.ts</b><br><span class="tag solid">new</span><span class="lines">74</span></td><td><p>Request bodies (tenant, room, user, plan or <code>query_id</code>) and the proposal and result shapes.</p></td></tr>
+    <tr><td class="f"><b>gate.service.ts</b><br><span class="tag solid">new</span><span class="lines">267</span></td><td>
+      <p><code>create_gate_state</code> (limits, pending queries, a random HMAC key, the token's hash). <code>gate_plan_check</code> with <code>gate_value</code>: columns exist; filters on filterable, unmasked columns, with an operator that fits the type and the right number of values; numbers, <code>YYYY-MM-DD</code> dates, quarters turned into <code>YYYY-Qn</code>, text turned into the catalog spelling.</p>
+      <p><code>service_gate.authorized</code> (timing-safe). <code>propose</code>: tenant → plan shape → view approved → grant → plan check → cap, then compile and a single-use <code>query_id</code> for 60 s. <code>execute</code>: same caller, not expired, run with a timeout, cap, typed cells, <code>gate_pseudonym</code> for masked columns. <code>gate_audit</code>: agent <code>gate</code>, ids and counts only.</p></td></tr>
+    <tr><td class="f"><b>gate-compile.service.ts</b><br><span class="tag solid">new</span><span class="lines">63</span></td><td><p><code>service_gate_compile.compile(plan, view, fetch)</code>: one <code>SELECT</code> of quoted catalog identifiers, <code>FROM "schema"."view"</code>, <code>WHERE</code> with <code>$1</code>, <code>$2</code>… parameters (=, &lt;&gt;, &gt;, &gt;=, &lt;, &lt;=, IN, BETWEEN), an optional <code>ORDER BY</code>, always a <code>LIMIT</code>. No value is ever written into the SQL text.</p></td></tr>
+    <tr><td class="f"><b>src/<wbr>storage/<wbr>warehouse.storage.ts</b><br><span class="tag solid">new</span><span class="lines">46</span></td><td><p><code>create_warehouse_client(url)</code>. Postgres: each query in its own <code>READ ONLY</code> transaction with <code>SET LOCAL statement_timeout</code>. SQLite (dev, tests): <code>PRAGMA query_only = ON</code>. Checked on Postgres 17: writes fail (25006), the base table is denied (42501), a slow query is stopped (57014).</p></td></tr>
+  </tbody>
+</table>
+
+<h3><span class="n">G</span>HTTP API and the vault</h3>
+<table class="files">
+  <tbody>
+    <tr><td class="f"><b>src/<wbr>module/<wbr>tenant/<wbr>azimuth/<wbr>azimuth.controller.ts</b><br><span class="tag solid">new</span><span class="lines">27</span></td><td><p><code>POST /azimuth/ask</code> and <code>GET /azimuth/ask</code>, behind the JWT.</p></td></tr>
+    <tr><td class="f"><b>azimuth.dto.ts</b><br><span class="tag solid">new</span><span class="lines">53</span></td><td><p>Body (<code>room_uid</code>, <code>question</code> 2 to 500 characters, optional <code>transcript_segment_id</code>), query, and responses (<code>dto_schema_azimuth_query</code>, <code>dto_schema_azimuth_answer</code>).</p></td></tr>
+    <tr><td class="f"><b>azimuth.service.ts</b><br><span class="tag solid">new</span><span class="lines">79</span></td><td><p><code>service_azimuth.ask</code>: member (403), room live (410), Azimuth alive (503), one question per user and room every 3 s (429), own phrase only (404), language, then the pending <code>azimuth_query</code> and the stream entry. <code>ask_find</code>: the asker only. <code>query_view</code>: the response shape.</p></td></tr>
+    <tr><td class="f"><b>azimuth-query.service.ts</b><br><span class="tag solid">new</span><span class="lines">94</span></td><td><p><code>service_azimuth_query</code>: <code>find</code>, <code>find_room</code>, <code>find_phrase</code> (with its translations), <code>update</code>: one transaction that writes the answer only if the row is still <code>pending</code>, adds the <code>ai_usage</code> rows and the audit row <code>azimuth.answer</code>; returns <code>false</code> if it was already answered.</p></td></tr>
+    <tr><td class="f"><b>prisma/<wbr>tenant/<wbr>schema.prisma</b> + migration <b>20261211120000_add_azimuth_query</b></td><td><p>Model <code>AzimuthQuery</code> (<code>azimuth_query</code>): question, language, status (<code>pending</code>, <code>answered</code>, <code>failed</code>), plan, view, grant and gate query ids, row count, masked columns, refusal, answer, duration, timestamps.</p></td></tr>
+  </tbody>
+</table>
+
+<h3><span class="n">H</span>Small edits to existing files</h3>
+<table class="files">
+  <tbody>
+    <tr><td class="f"><b>src/<wbr>agents.ts</b><br><span class="lines">+14</span></td><td><p>Refuses to start with <code>AZIMUTH_WAREHOUSE_URL</code>. Builds the Azimuth loop when the model and the gate are set; every second it sets <code>agents:azimuth:alive</code> (60 s) and runs <code>azimuth.tick()</code>. Logs <code>azimuth on: gate …</code> or <code>azimuth off: why</code>.</p></td></tr>
+    <tr><td class="f"><b>src/<wbr>app.ts</b><br><span class="lines">+2</span></td><td><p>Mounts <code>controller_azimuth</code>.</p></td></tr>
+    <tr><td class="f"><b>src/<wbr>lib/<wbr>room-stream.lib.ts</b><br><span class="lines">+5</span></td><td><p>The <code>azimuth.question</code> entry type and <code>lib_azimuth_alive_key</code>.</p></td></tr>
+    <tr><td class="f"><b>src/<wbr>ai/<wbr>log.ai.ts</b><br><span class="lines">+7</span></td><td><p><code>ai_failure_reason(error)</code>: <code>timeout</code>, <code>invalid</code> or <code>error</code>. Used by the Planner, the Speaker and the run.</p></td></tr>
+    <tr><td class="f"><b>src/<wbr>ai/<wbr>metrics.ai.ts</b><br><span class="lines">+21</span></td><td><p><code>mawiid_agents_azimuth_answers_total{outcome}</code> and the histogram <code>mawiid_agents_azimuth_seconds</code>, through <code>ai_metrics.azimuth_answer</code>.</p></td></tr>
+    <tr><td class="f"><b>src/<wbr>module/<wbr>main/<wbr>participants/<wbr>room-route.service.ts</b><br><span class="lines">±6</span></td><td><p><code>find(room_uid, database, redis | null)</code>: the gate has no Redis, so the route cache is skipped when <code>redis</code> is <code>null</code>.</p></td></tr>
+    <tr><td class="f"><b>agents/<wbr>anis/<wbr>clerk/<wbr>clerk.ai.ts</b> (+ test) · <b>anis-scribe.run.ai.ts</b> · <b>anis-meeting.service.ts</b></td><td><p><code>clerk_azimuth_query</code> and <code>clerk_agent_question</code>: a phrase that calls Azimuth is a question to an agent, so it does not count as meeting content for goal coverage and the recap.</p></td></tr>
+    <tr><td class="f"><b>src/<wbr>db/<wbr>test-vault.db.ts</b><br><span class="lines">+15</span></td><td><p><code>create_test_main_db()</code>: a temporary SQLite main database with every main migration.</p></td></tr>
+    <tr><td class="f"><b>scripts/<wbr>check-llm.ts</b> · <b>package.json</b></td><td><p>The new workflow fields · scripts <code>dev:gate</code>, <code>azimuth:seed</code>, <code>azimuth:check</code>.</p></td></tr>
+  </tbody>
+</table>
+
+<h3><span class="n">I</span>Tests, fixture and scripts</h3>
+<table class="files">
+  <tbody>
+    <tr><td class="f"><b>src/<wbr>db/<wbr>test-azimuth.db.ts</b><br><span class="tag solid">new</span><span class="lines">169</span></td><td>
+      <p><code>create_azimuth_fixture()</code>: a temporary main DB (2 organizations; Finance, HR and an outside department; 3 users), a vault with a live room, a SQLite warehouse (Casablanca 2026-Q3 = 4 812 300; masked client <code>MARKER_CLIENT_8841</code>), the sales, payroll and draft views, the grants, the gate state and app, and a gate client that calls the app in memory. <code>create_fake_model(respond)</code>: an OpenAI-compatible fake server; <code>fake_model_role</code> tells Planner calls from Speaker calls.</p></td></tr>
+    <tr><td class="f"><b>Test files</b></td><td><p><code>src/module/main/gate/gate.test.ts</code> 16 · <code>agents/azimuth/azimuth.run.test.ts</code> 15 · <code>agents/azimuth/answer/answer.test.ts</code> 11 · <code>src/module/tenant/azimuth/azimuth.test.ts</code> 6 · <code>agents/tools/azimuth_tool/catalog.tool.test.ts</code> 4 · <code>agents/workflow/router.test.ts</code> 6 (updated) · <code>agents/anis/clerk/clerk.ai.test.ts</code> +1.</p></td></tr>
+    <tr><td class="f"><b>scripts/<wbr>azimuth-seed.ts</b><br><span class="tag solid">new</span><span class="lines">97</span></td><td><p>Creates or updates the demo view <code>sales_by_city_quarter</code> (approved, source <code>analytics.v_sales_by_city_quarter</code>) and a grant for a department or a user. Refuses an unknown organization or a department of another organization.</p></td></tr>
+    <tr><td class="f"><b>scripts/<wbr>check-azimuth.ts</b><br><span class="tag solid">new</span><span class="lines">96</span></td><td><p>11 questions (French, English, Arabic, Darija, a ranking, a comparison, a masked client, payroll without a grant, a city not in the data, a prompt injection) through the real pipeline with Qwen3, an in-process gate and a throwaway SQLite warehouse. Exits with an error if a masked value leaks.</p></td></tr>
+  </tbody>
+</table>
+
+<h3><span class="n">J</span>Infra and docs</h3>
+<table class="files">
+  <tbody>
+    <tr><td class="f"><b>infra/<wbr>compose/<wbr>docker-compose.yml</b><br><span class="lines">+43</span></td><td><p>Service <code>gate</code> (profile <code>azimuth</code>, <code>bun run src/gate.ts</code>, <code>.env.production</code> + <code>.env.gate</code>, port 3100 inside the network only, health check). Service <code>warehouse</code> (profile <code>azimuth-demo</code>, Postgres 17, <code>init.sql</code>). The agents get <code>.env.agents</code> and <code>MAWIID_GATE_URL=http://gate:3100</code>.</p></td></tr>
+    <tr><td class="f"><b>warehouse-demo/<wbr>init.sql</b><br><span class="tag solid">new</span></td><td><p><code>analytics.sale</code>, the view <code>analytics.v_sales_by_city_quarter</code>, and the role <code>mawiid_gate_ro</code>: read-only, 10 s statement timeout, allowed to read that view only.</p></td></tr>
+    <tr><td class="f"><b>.env.gate /<wbr> .env.agents /<wbr> .env.warehouse .example</b><br><span class="tag solid">new</span></td><td><p>Which secret goes in which file: the warehouse URL only in <code>.env.gate</code>; the same gate token in <code>.env.gate</code> and <code>.env.agents</code>. Root <code>.env.example</code> (+10) has the dev values; <code>.gitignore</code> (+3) keeps the examples and ignores the real files.</p></td></tr>
+    <tr><td class="f"><b>implementation.md</b> ×3 new, ×1 updated</td><td><p><code>src/module/tenant/azimuth/</code> (endpoints with examples), <code>src/module/main/gate/</code> (gate endpoints, env, checks), <code>src/module/main/azimuth/</code> (catalog, column format, seed), <code>agents/implementation.md</code> (Azimuth section).</p></td></tr>
+  </tbody>
+</table>
+
+<h2><span class="n">04</span>One question, step by step</h2>
+<p class="intro">"Azimuth, combien on a vendu à Casablanca au T3 2026 ?", asked by a member of the Finance department.</p>
+
+<table class="steps">
+  <thead><tr><th>#</th><th>What happens</th><th>Where</th></tr></thead>
+  <tbody>
+    <tr><td class="k">1</td><td>The asker sends <code>POST /azimuth/ask</code>. Checks: member, room live, Azimuth alive, 3 s limit. The question is saved as <code>pending</code> with its language (<code>fr</code>), then <code>azimuth.question</code> goes on the room stream with ids only. The response is 200, <code>pending</code>.</td><td class="w">azimuth.controller.ts → <code>service_azimuth.ask</code> → vault <code>azimuth_query</code> → <code>lib_room_stream_append</code></td></tr>
+    <tr><td class="k">2</td><td>Within a second the agents service reads it: consumer group <code>azimuth</code>, up to 3 questions in parallel, every entry acked.</td><td class="w">src/agents.ts → <code>create_azimuth_loop().tick</code></td></tr>
+    <tr><td class="k">3</td><td>It loads the vault, the question (must still be <code>pending</code>) and the room, and builds the runtime.</td><td class="w"><code>azimuth_run</code></td></tr>
+    <tr><td class="k">4</td><td>It runs the workflow with <code>addressed: 'azimuth'</code> and <code>request_uid</code>, the runtime in the context. Step <code>route</code>: parse, tenant check, route <code>azimuth</code> by name.</td><td class="w"><code>ai_workflow.run</code> → step <code>route</code></td></tr>
+    <tr><td class="k">5</td><td>Step <code>agent</code> calls <code>agent_azimuth</code>, which checks the runtime belongs to this question and starts the run. The 10 s deadline counts from the question's <code>created_at</code>.</td><td class="w">workflow/index.ts → azimuth/index.ts → <code>azimuth_answer</code></td></tr>
+    <tr><td class="k">6</td><td>The catalog is read through two tools, as profile <code>azimuth_planner</code>: the views this user may read, then their columns. Each call is checked and audited.</td><td class="w"><code>azimuth_catalog_read</code> → <code>catalog_list_views</code>, <code>catalog_describe_view</code> → <code>find_granted</code></td></tr>
+    <tr><td class="k">7</td><td>Term match on all approved views: a question that only matches views this user cannot read gets <code>no_grant</code>; a user with no view gets <code>no_view</code>. No model call for either.</td><td class="w"><code>azimuth_catalog_approved</code>, <code>ai_router_term_match</code></td></tr>
+    <tr><td class="k">8</td><td>The Planner writes the plan in a schema built from this user's views (view, columns, filters, order, limit, purpose), or refuses. It waits for a free model slot first.</td><td class="w"><code>agent_azimuth_planner</code> with <code>schema_agent_azimuth_planner_for</code></td></tr>
+    <tr><td class="k">9</td><td>The gate checks the plan: tenant, shape, view approved, grant (read by the gate itself), columns, filters, values, cap. It compiles one parameterised <code>SELECT</code> and returns a single-use <code>query_id</code>. Audit <code>gate.query.accepted</code> or <code>refused</code>.</td><td class="w"><code>azimuth_query_propose</code> → <code>POST /gate/propose</code> → <code>service_gate.propose</code> → <code>compile</code></td></tr>
+    <tr><td class="k">10</td><td>The gate runs it read-only with a timeout, checks the cap, types the cells and replaces masked values with pseudonyms. Audit <code>gate.query.executed</code>.</td><td class="w"><code>azimuth_query_execute_gated</code> → <code>POST /gate/execute</code> → <code>service_gate.execute</code> → warehouse</td></tr>
+    <tr><td class="k">11</td><td>No rows: a fixed sentence with the conditions, never "zero sales".</td><td class="w"><code>azimuth_no_rows</code></td></tr>
+    <tr><td class="k">12</td><td>The Speaker writes "Au T3 2026, Casablanca a vendu <code>{r0.total_sales_mad}</code>." The figure check refuses any typed number; code fills the placeholder: 4 812 300 MAD. If the Speaker fails, the template says the same figures.</td><td class="w"><code>agent_azimuth_speaker</code> → <code>azimuth_figure_check</code> → <code>azimuth_fill</code> (or <code>azimuth_template</code>)</td></tr>
+    <tr><td class="k">13</td><td>The source line is added: "Source : Ventes par ville et trimestre · 1 ligne."</td><td class="w"><code>azimuth_source_line</code>, <code>azimuth_compose</code></td></tr>
+    <tr><td class="k">14</td><td>One transaction: the answer (only if still <code>pending</code>), the <code>ai_usage</code> rows (Planner and Speaker), the audit row <code>azimuth.answer</code> with ids only. Metrics updated.</td><td class="w"><code>finish</code> → <code>service_azimuth_query.update</code>, <code>ai_metrics.azimuth_answer</code></td></tr>
+    <tr><td class="k">15</td><td>The workflow returns <code>{ agent, reason, text, model, latency_ms, azimuth }</code>; the loop sends the event on <code>mawiid.azimuth.v1</code> to the asker only. The asker can read it again with <code>GET /azimuth/ask</code>.</td><td class="w"><code>azimuth_deliver</code> → <code>lib_livekit_broadcast</code>; <code>service_azimuth.ask_find</code></td></tr>
+  </tbody>
+</table>
+<p class="note">If anything in the workflow throws, <code>azimuth_fail</code> saves a <code>not_sure</code> answer, so a question never stays <code>pending</code>. If a step runs out of time, the answer is <code>not_sure</code>, never a guess.</p>
+
+<h4>Follow one id through the code</h4>
+<p class="chain"><code>azimuth_query_uid</code> is created in <code>service_azimuth.ask</code><span class="to">→</span>travels in the stream entry<span class="to">→</span>is read by <code>azimuth_run</code><span class="to">→</span>becomes <code>request_uid</code> in the workflow<span class="to">→</span>is checked by <code>agent_azimuth</code><span class="to">→</span>becomes <code>question_id</code> in the answer<span class="to">→</span>is the key of the audit row and of <code>GET /azimuth/ask</code>. Search for it to see the whole path.</p>
+
+<h2 class="pb"><span class="n">05</span>Where each rule lives</h2>
+<p class="intro">Each safety rule from the architecture, the code that enforces it, and the test that proves it.</p>
+
+<table class="rules">
+  <thead><tr><th>Rule</th><th>Code</th><th>Test</th></tr></thead>
+  <tbody>
+    <tr><td class="r">The model never writes SQL</td><td>The Planner returns a plan object with no SQL field; the gate compiles it with quoted catalog names and bound values (<code>service_gate_compile.compile</code>).</td><td class="t">gate: "only a SELECT on catalog names, values as bound parameters, always a LIMIT"; "an injection in a value never reaches the SQL text"</td></tr>
+    <tr><td class="r">The model only names what the asker may read</td><td>Enums in <code>schema_agent_azimuth_planner_for(views)</code>, built from the tools' answer (<code>find_granted</code>).</td><td class="t">run: "the planner sees only granted views, with enums, and never the warehouse names"; "a plan naming a city outside the catalog is refused by the schema"</td></tr>
+    <tr><td class="r">The gate checks grants itself</td><td><code>service_gate.propose</code> → <code>service_azimuth_catalog.find_grant</code>.</td><td class="t">gate: "the gate reads the grants itself: another organization or another department gets no_grant"</td></tr>
+    <tr><td class="r">Every figure is written by code</td><td><code>azimuth_figure_check</code>, <code>azimuth_fill</code>, <code>azimuth_template</code>.</td><td class="t">run: "a figure the speaker typed is rejected and code writes the same figures"; answer: "…in Latin or Arabic-Indic digits"</td></tr>
+    <tr><td class="r">Masked values never leave the gate</td><td><code>gate_pseudonym</code> in <code>service_gate.execute</code>; no filter or order on a masked column.</td><td class="t">run: "a masked column comes back as a pseudonym, and the raw value is nowhere: answer, usage, audit, logs"</td></tr>
+    <tr><td class="r">Read-only, with a timeout</td><td><code>create_warehouse_client</code> (READ ONLY + <code>statement_timeout</code>, or <code>query_only</code>); the role in <code>init.sql</code>.</td><td class="t">gate: "the warehouse connection refuses writes"; "a source that does not answer in time…"; Postgres 17 by hand</td></tr>
+    <tr><td class="r">At most 200 rows</td><td><code>propose</code> (limit over the cap) and <code>execute</code> (more rows than the cap).</td><td class="t">gate: "without order_by, more rows than the cap is a cap refusal with no rows"</td></tr>
+    <tr><td class="r">One tenant</td><td>Workflow step <code>route</code>; gate <code>propose</code> and <code>execute</code>.</td><td class="t">gate: "another tenant is a hard stop"; run: "the workflow refuses empty values and another tenant…"</td></tr>
+    <tr><td class="r">Only the asker sees the answer</td><td><code>azimuth_deliver</code> (the asker's identity); <code>ask_find</code> (the asker only).</td><td class="t">run: "…sends the answer to the asker only"; HTTP: "only the asker reads the answer"</td></tr>
+    <tr><td class="r">No warehouse credential in the agents</td><td><code>agents_preflight</code> in <code>src/agents.ts</code>; the URL lives only in <code>.env.gate</code>.</td><td class="t">startup check</td></tr>
+    <tr><td class="r">Audit with ids only</td><td><code>service_azimuth_query.update</code>, <code>gate_audit</code>.</td><td class="t">gate: "decisions are in the room audit chain as agent gate, with ids only, and the chain verifies"</td></tr>
+    <tr><td class="r">No guess when something fails</td><td><code>not_sure</code> paths in the run; <code>azimuth_fail</code>.</td><td class="t">run: "with the model down…", "with the gate down…", "past the 10 s deadline…", "zero rows give a fixed sentence, not a zero"</td></tr>
+    <tr><td class="r">One answer per question</td><td><code>update</code> writes only while <code>pending</code>.</td><td class="t">run: "an answered question is not answered twice"</td></tr>
+  </tbody>
+</table>
+
+<h2 class="pb"><span class="n">06</span>How to read the full code</h2>
+<p class="intro">Eight stops, about two hours. At each stop, read the test names first: each one is a behaviour in one line.</p>
+
+<div class="stop"><div class="id">1</div><div>
+  <h3>The words everything uses <span class="time">15 min</span></h3>
+  <ol><li><code>packages/contracts/src/room.ts</code>: search for <code>azimuth</code>.</li>
+  <li><code>agents/constant/types.ts</code>: the Azimuth section at the bottom (from <code>enum_azimuth_column_type</code>), then <code>schema_ai_workflow_input</code> and <code>schema_ai_workflow_result</code>.</li></ol>
+  <p class="look"><b>Look for:</b> what a plan is (<code>schema_azimuth_plan</code>), what an answer is (<code>type_azimuth_answer</code>), and how <code>schema_agent_azimuth_planner_for</code> turns a catalog into enums.</p>
+</div></div>
+
+<div class="stop"><div class="id">2</div><div>
+  <h3>The demo world <span class="time">10 min</span></h3>
+  <ol><li><code>src/db/test-azimuth.db.ts</code></li></ol>
+  <p class="look"><b>Look for:</b> who is in which department, which views and grants exist, what the warehouse holds. Every test and <code>azimuth:check</code> use this world, so the rest reads with real names.</p>
+</div></div>
+
+<div class="stop"><div class="id">3</div><div>
+  <h3>The front door <span class="time">15 min</span></h3>
+  <ol><li><code>src/module/tenant/azimuth/azimuth.controller.ts</code> → <code>azimuth.service.ts</code> (<code>ask</code>) → <code>azimuth-query.service.ts</code></li>
+  <li>Test: <code>src/module/tenant/azimuth/azimuth.test.ts</code></li></ol>
+  <p class="look"><b>Look for:</b> the order of the checks, and that the stream entry carries ids only.</p>
+</div></div>
+
+<div class="stop"><div class="id">4</div><div>
+  <h3>From the stream to the agent <span class="time">15 min</span></h3>
+  <ol><li><code>src/agents.ts</code> (search <code>azimuth</code>) → <code>agents/azimuth/azimuth-loop.ai.ts</code> (<code>create_azimuth_loop</code>, then <code>azimuth_run</code>)</li>
+  <li><code>agents/workflow/index.ts</code> → <code>agents/azimuth/index.ts</code></li>
+  <li><code>agents/workflow/router.ts</code> with <code>router.test.ts</code>, for questions that are not addressed</li></ol>
+  <p class="look"><b>Look for:</b> how the runtime travels in the workflow context, and why the loop is not exported from <code>index.ts</code>.</p>
+</div></div>
+
+<div class="stop"><div class="id">5</div><div>
+  <h3>The run, the heart <span class="time">30 min</span></h3>
+  <ol><li><code>agents/azimuth/azimuth.run.ai.ts</code>: <code>azimuth_answer</code> from top to bottom.</li>
+  <li>Open each helper when it is first called: <code>catalog/catalog.ai.ts</code> → <code>agents/tools/azimuth_tool/catalog.tool.ts</code> → <code>planner/</code> → <code>gate/gate-client.ai.ts</code> → <code>speaker/</code> → <code>answer/answer.ai.ts</code>.</li>
+  <li>Tests: <code>agents/azimuth/azimuth.run.test.ts</code> (15) and <code>answer/answer.test.ts</code> (11).</li></ol>
+  <p class="look"><b>Look for:</b> every <code>return await refuse(…)</code> and <code>not_sure(…)</code>: they are all the ways a question can end. Then <code>finish</code>, the only place an answer is saved.</p>
+</div></div>
+
+<div class="stop"><div class="id">6</div><div>
+  <h3>The gate <span class="time">30 min</span></h3>
+  <ol><li><code>src/gate.ts</code> → <code>src/module/main/gate/gate.app.ts</code> → <code>gate.controller.ts</code></li>
+  <li><code>gate.service.ts</code>: <code>propose</code>, then <code>execute</code>, then the helpers above them</li>
+  <li><code>gate-compile.service.ts</code> → <code>src/storage/warehouse.storage.ts</code></li>
+  <li>Test: <code>src/module/main/gate/gate.test.ts</code> (16)</li></ol>
+  <p class="look"><b>Look for:</b> the order of the checks in <code>propose</code>, and that a <code>query_id</code> is deleted before it runs.</p>
+</div></div>
+
+<div class="stop"><div class="id">7</div><div>
+  <h3>The catalog and the tables <span class="time">15 min</span></h3>
+  <ol><li><code>src/module/main/azimuth/azimuth-catalog.service.ts</code> (<code>find_granted</code> first)</li>
+  <li><code>prisma/main/schema.prisma</code> (<code>AzimuthView</code>, <code>AzimuthGrant</code>), <code>prisma/tenant/schema.prisma</code> (<code>AzimuthQuery</code>) and the two migrations</li>
+  <li><code>scripts/azimuth-seed.ts</code>; test: <code>agents/tools/azimuth_tool/catalog.tool.test.ts</code></li></ol>
+</div></div>
+
+<div class="stop"><div class="id">8</div><div>
+  <h3>Running it <span class="time">10 min</span></h3>
+  <ol><li><code>infra/compose/docker-compose.yml</code> (<code>gate</code>, <code>warehouse</code>), the three <code>.env.*.example</code> files, <code>warehouse-demo/init.sql</code></li>
+  <li>The three new <code>implementation.md</code> files: endpoints, env, how to test</li></ol>
+</div></div>
+
+<h4>While you read</h4>
+<ul class="plain">
+  <li>Run <code>bun test agents/azimuth</code>: no model, no Redis, a few seconds. Change one rule (for example, let the Speaker type a figure) and see which test fails.</li>
+  <li>With the DGX tunnel up, <code>bun run azimuth:check</code> prints the real plan (<code>plan:</code> line) and answer for each of the 11 questions.</li>
+  <li>Every Azimuth symbol starts with <code>azimuth_</code>, <code>gate_</code>, <code>service_azimuth</code>, <code>service_gate</code>, <code>agent_azimuth</code> or <code>tool_catalog</code>: search by prefix.</li>
+</ul>
+
+<h2><span class="n">07</span>Not done yet</h2>
+<ul class="plain">
+  <li><b>Frontend:</b> the "Azimuth, …" wake words in the voice path, the answer card, the listener on <code>mawiid.azimuth.v1</code>.</li>
+  <li><b>Later, as planned:</b> <code>pack_block</code> (Adel's packs blocking a view) and Adel reading Azimuth answers.</li>
+  <li><b>Sagin:</b> approve the Planner and Speaker prompts (<code>draft-2026-12-11</code>) and deliver the real demo view.</li>
+  <li><b>Real model run:</b> <code>bun run azimuth:check</code> against Qwen3. The DGX tunnel was down on 11 December; the script was only run with a fake model.</li>
+  <li><b>Admin:</b> no endpoints for views and grants yet; the seed script for now.</li>
+  <li><b>Known, not touched:</b> the older migration <code>20261019173932_file_and_access</code> writes <code>DEFAULT []</code>, which SQLite stores as an empty string.</li>
+</ul>
+
+<div class="keep"><h2><span class="n">A</span>Commands</h2>
+<p class="intro">From <code>apps/backend</code>.</p>
+<table>
+  <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td style="width:105mm"><code>bun test agents/azimuth agents/tools/azimuth_tool src/module/main/gate src/module/tenant/azimuth agents/workflow</code></td><td>The Azimuth tests, no model or Redis needed</td></tr>
+    <tr><td style="width:105mm"><code>bun test src agents</code></td><td>Everything: 552 pass, 0 fail</td></tr>
+    <tr><td style="width:105mm"><code>bun x tsc --noEmit</code></td><td>Types</td></tr>
+    <tr><td style="width:105mm"><code>bun run db:deploy:main</code></td><td>Catalog tables in the main database</td></tr>
+    <tr><td style="width:105mm"><code>bun run azimuth:seed --organization 1 --department 3</code></td><td>Demo view, approved, and its grant</td></tr>
+    <tr><td style="width:105mm"><code>bun run dev:gate</code></td><td>The gate; needs a root .env.gate with AZIMUTH_WAREHOUSE_URL</td></tr>
+    <tr><td style="width:105mm"><code>bun run dev:agents</code></td><td>Logs "azimuth on: gate http://127.0.0.1:3100"</td></tr>
+    <tr><td style="width:105mm"><code>bun run azimuth:check</code></td><td>11 questions with Qwen3 (DGX tunnel up)</td></tr>
+  </tbody>
+</table></div>
+
+</body>
+</html>

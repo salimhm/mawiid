@@ -25,6 +25,18 @@ class Transcript:
     start: float  # seconds since the stream started
     end: float
     engine: str  # which engine produced it, useful for monitoring fallbacks
+    confidence: float | None = None  # 0 to 1, how sure the engine was; None when it does not say
+
+
+class ScoredText(str):
+    """An engine's text with how sure it was, from 0 to 1."""
+
+    confidence: float | None
+
+    def __new__(cls, text: str, confidence: float | None = None) -> ScoredText:
+        scored = super().__new__(cls, text)
+        scored.confidence = confidence
+        return scored
 
 
 class SttError(Exception):
