@@ -82,7 +82,7 @@ function MeetingRow({ meeting, open, onToggle }) {
 
 // The meetings you joined, newest first, with their recap (GET /anis/meetings). Open one to read
 // its recap, confirm it if you hosted it, or export it once the host confirmed it; participants
-// also see their own private agenda there. Used by My meetings and the profile page.
+// also see their own private agenda there. Used by My meetings.
 // reloadKey: change it to load the list again from the first page. onLoading(busy) follows it.
 export default function MeetingHistory({ reloadKey = 0, onLoading }) {
   const [meetings, setMeetings] = useState([])

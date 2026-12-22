@@ -16,6 +16,4 @@ read or change another person's account here.
 - The password changes through the emailed reset link (`POST /auth/password/forgot`).
 - The password hash and session version are never returned.
 
-The meeting history on the profile page is `GET /anis/meetings`. It holds facts only (date, title,
-role, recap status, your own agenda count): no speaking time, engagement score or sentiment
-(MAWIID-AI-BOOK §3 red line 10, §13, §19).
+The meetings a person joined are on their own page, My meetings (`GET /anis/meetings`), not on the profile.

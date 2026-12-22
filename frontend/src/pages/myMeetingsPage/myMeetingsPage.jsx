@@ -2,7 +2,7 @@ import { useState } from 'react'
 import Navbar from '../../components/navbar/Navbar'
 import MeetingHistory from '../../components/meetings/MeetingHistory'
 
-// The meetings you joined, newest first, with their recap. The profile page shows the same list.
+// The meetings you joined, newest first, with their recap.
 export default function MyMeetingsPage() {
   const [reloadKey, setReloadKey] = useState(0)
   const [loading, setLoading] = useState(true)

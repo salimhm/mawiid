@@ -9,7 +9,7 @@ import logo from '../../assets/logo/mawiid_logo_dark_header.png'
 export default function Navbar({ showLogo = true, authOpen, onAuthOpenChange }) {
   return (
     <header className='relative z-30 w-full'>
-      <nav aria-label='Main' className='mx-auto flex w-full max-w-[1200px] items-center gap-4 px-4 sm:px-8 py-4 sm:py-5'>
+      <nav aria-label='Main' className='flex w-full items-center gap-4 px-4 sm:px-6 py-4 sm:py-5'>
         {showLogo && (
           <Link to='/' aria-label='Mawiid home' className='shrink-0 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white/70'>
             <img src={logo} alt='Mawiid' className='h-6 sm:h-7 w-auto' />

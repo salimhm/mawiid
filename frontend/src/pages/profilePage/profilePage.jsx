@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { BiCheckCircle, BiLockAlt } from 'react-icons/bi'
 import { api, auth, errorMessage } from '../../services/api'
 import { notify } from '../../services/notifications'
-import MeetingHistory from '../../components/meetings/MeetingHistory'
 import Navbar from '../../components/navbar/Navbar'
 import { CAPTION_LANGUAGES, initials, profileChanges } from '../../lib/profile'
 
@@ -116,14 +115,11 @@ function PasswordSection({ user }) {
   )
 }
 
-// Your account and the meetings you joined. Only you see this page: there is no way to open
-// someone else's. The history holds facts only (date, title, role, recap status, your own agenda),
-// never speaking time, an engagement score or sentiment (MAWIID-AI-BOOK §3, §13, §19).
+// Your account. Only you see this page: there is no way to open someone else's. The meetings you
+// joined are on their own page, My meetings (/meetings).
 export default function ProfilePage() {
   const [user, setUser] = useState(null)
   const [error, setError] = useState('')
-  const [reloadKey, setReloadKey] = useState(0)
-  const [loadingMeetings, setLoadingMeetings] = useState(true)
 
   useEffect(() => {
     let live = true
@@ -195,18 +191,6 @@ export default function ProfilePage() {
           </>
         )}
 
-        <section className='mt-10' aria-labelledby='profile-meetings'>
-          <div className='flex items-center gap-3'>
-            <h2 id='profile-meetings' className='flex-1 font-montserrat text-xl font-bold text-white'>Meeting history</h2>
-            <button type='button' onClick={() => setReloadKey((key) => key + 1)} disabled={loadingMeetings} className={`${button} disabled:cursor-wait`}>
-              Refresh
-            </button>
-          </div>
-          <p className='mt-2 font-inter text-[13px] text-white/50'>
-            Meetings you joined, newest first. Each one is deleted 90 days after it ends.
-          </p>
-          <MeetingHistory reloadKey={reloadKey} onLoading={setLoadingMeetings} />
-        </section>
       </main>
     </div>
   )
