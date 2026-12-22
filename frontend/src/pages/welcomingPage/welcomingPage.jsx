@@ -26,12 +26,14 @@ export default function WelcomingPage() {
         videoRef,
         isCamActive,
         isMicActive,
+        isDeafened,
         micPermission,
         camPermission,
         devices,
         selectedDevices,
         handleCamClick,
         handleMicClick,
+        handleDeafenClick,
         handleVideoChange,
         handleAudioChange,
         handleSpeakerChange,
@@ -43,8 +45,9 @@ export default function WelcomingPage() {
         camPermission,
         isMicActive,
         isCamActive,
+        isDeafened,
         selectedDevices,
-    }), [micPermission, camPermission, isMicActive, isCamActive, selectedDevices])
+    }), [micPermission, camPermission, isMicActive, isCamActive, isDeafened, selectedDevices])
 
     useEffect(() => {
         if (!mediaError) return
@@ -102,8 +105,9 @@ export default function WelcomingPage() {
                         <div className='absolute bottom-4 left-0 right-0 flex justify-center'>
                             <ControlsButtons
                                 buttons={[
-                                    { icon: isMicActive ? icons.micOnIcon() : icons.micOffIcon(), onClick: handleMicClick },
-                                    { icon: isCamActive ? icons.camOnIcon() : icons.camOffIcon(), onClick: handleCamClick },
+                                    { icon: isMicActive ? icons.micOnIcon() : icons.micOffIcon(), onClick: handleMicClick, label: isMicActive ? 'Mute microphone' : 'Unmute microphone' },
+                                    { icon: isCamActive ? icons.camOnIcon() : icons.camOffIcon(), onClick: handleCamClick, label: isCamActive ? 'Turn off camera' : 'Turn on camera' },
+                                    { icon: isDeafened ? icons.speakerOffIcon(30, 30) : icons.speakerIcon(30, 30), onClick: handleDeafenClick, label: isDeafened ? 'Undeafen (join with sound)' : 'Deafen (join without sound)' },
                                 ]}
                             />
                         </div>

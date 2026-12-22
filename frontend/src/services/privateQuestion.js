@@ -183,6 +183,11 @@ export function createPrivateQuestion(room, { createTrack = createLocalAudioTrac
 
     cancel,
 
+    // The microphone picked during the meeting, for the next question.
+    setDevice(next) {
+      deviceId = next
+    },
+
     // A moderator muted this person: the microphone is not opened again after the question.
     forgetMicrophone() {
       if (current)

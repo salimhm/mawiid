@@ -9,6 +9,8 @@ export function useMediaDevices() {
     const [camPermission, setCamPermission] = useState(false)
     const [isCamActive, setIsCamActive] = useState(false)
     const [isMicActive, setIsMicActive] = useState(false)
+    // Deafened: join without hearing the meeting.
+    const [isDeafened, setIsDeafened] = useState(false)
     const [mediaError, setMediaError] = useState('')
     const [devicesLoaded, setDevicesLoaded] = useState(false)
     const [devices, setDevices] = useState({ audio: [], video: [], speakers: [] })
@@ -208,10 +210,11 @@ export function useMediaDevices() {
 
     return {
         videoRef,
-        isCamActive, isMicActive,
+        isCamActive, isMicActive, isDeafened,
         micPermission, camPermission,
         devices, selectedDevices,
         handleCamClick, handleMicClick,
+        handleDeafenClick: () => setIsDeafened((prev) => !prev),
         handleVideoChange, handleAudioChange, handleSpeakerChange,
         mediaError,
     }

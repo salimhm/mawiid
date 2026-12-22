@@ -19,6 +19,9 @@
 - Maintained all existing room hooks, LiveKit event handlers, header, control footer, translations, captions, moderation actions, and chat integration without breaking changes.
 - Sounds (`lib/roomSounds.js`, played from `useRoom.js`): someone joins, someone leaves, a hand is raised. One sound for several people at once, none while your own connection is coming back.
 
+- Deafen (`lib/meetingOutput.js`): silences everyone and the meeting's own sounds for this person only; the microphone is not touched. Also on the page before joining.
+- Devices (`DeviceMenu.jsx`, `hooks/useDeviceList.js`): the arrow beside the mic, camera and sound buttons, or the More sheet on phones, switches device during the meeting (`selectDevice` in `useRoom.js`).
+
 ## How to Test
 
 1. `bun test src/lib/tileLayout.test.js`.

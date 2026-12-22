@@ -58,6 +58,14 @@ describe('room sounds', () => {
     expect(started).toEqual([])
   })
 
+  test('nothing plays while deafened', async () => {
+    const { sounds } = setup()
+    sounds.setMuted(true)
+    expect(await sounds.play('joined')).toBe(false)
+    sounds.setMuted(false)
+    expect(await sounds.play('joined')).toBe(true)
+  })
+
   test('nothing plays after leaving', async () => {
     const { sounds } = setup()
     sounds.close()

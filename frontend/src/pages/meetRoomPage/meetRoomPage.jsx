@@ -45,6 +45,7 @@ export default function MeetRoomPage() {
     const room = useRoom(urlRoomCode, {
         initialCamOn: initialMediaState?.isCamActive ?? false,
         initialMicOn: initialMediaState?.isMicActive ?? false,
+        initialDeafened: initialMediaState?.isDeafened ?? false,
         videoDeviceId: initialMediaState?.selectedDevices?.video || '',
         audioDeviceId: initialMediaState?.selectedDevices?.audio || '',
         speakerDeviceId: initialMediaState?.selectedDevices?.speaker || '',
@@ -197,6 +198,10 @@ export default function MeetRoomPage() {
                 language={room.localUser.language}
                 onMicToggle={room.toggleMic}
                 onCamToggle={room.toggleCam}
+                deafened={room.deafened}
+                onDeafenToggle={room.toggleDeafen}
+                activeDevices={room.activeDevices}
+                onDeviceSelect={room.selectDevice}
                 onScreenShareToggle={room.toggleScreenShare}
                 onHandToggle={room.toggleHand}
                 translationEnabled={room.localUser.translationEnabled}

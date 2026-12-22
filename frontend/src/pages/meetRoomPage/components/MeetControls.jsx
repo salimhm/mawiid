@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import GlassSurface from '../../../components/GlassSurface'
 import { copyText } from '../../../lib/utils'
 import { notify } from '../../../services/notifications'
 import * as icons from '../../../assets/icons'
-import { BiCheck, BiDotsHorizontalRounded, BiGridAlt, BiUserVoice } from 'react-icons/bi'
+import { BiCheck, BiChevronUp, BiDotsHorizontalRounded, BiGridAlt, BiUserVoice } from 'react-icons/bi'
+import DeviceMenu, { DEVICE_TEXT, deviceHint } from './DeviceMenu'
+import { useDeviceList } from '../../../hooks/useDeviceList'
+import { currentDevice } from '../../../lib/devices'
 import AzimuthMark from '../../../components/azimuth/AzimuthMark'
 
 // The languages the AI translation worker handles (services/ai/README.md).
@@ -46,6 +49,50 @@ function ControlButton({ label, onClick, tone = 'normal', pressed, expanded, con
     >
       {children}
     </button>
+  )
+}
+
+// The arrow beside the mic, camera and sound buttons: which device to use. Phones have the
+// same choice in the More sheet.
+function DeviceArrow({ kind, open, onClick }) {
+  return (
+    <button
+      type='button'
+      data-device-arrow={kind}
+      onClick={(event) => onClick(kind, event)}
+      aria-label={`Choose ${DEVICE_TEXT[kind].name.toLowerCase()}`}
+      title={`Choose ${DEVICE_TEXT[kind].name.toLowerCase()}`}
+      aria-expanded={open}
+      aria-controls={open ? 'meet-device-menu' : undefined}
+      className={`hidden md:flex w-5 h-9 -ml-1 items-center justify-center rounded-full text-white/70 hover:text-white hover:bg-white/10 transition cursor-pointer ${open ? 'bg-white/10 text-white' : ''}`}
+    >
+      <BiChevronUp className='w-4 h-4' />
+    </button>
+  )
+}
+
+function SheetDevice({ kind, icon, devices, activeId, onSelect }) {
+  const hint = deviceHint(kind, devices)
+  return (
+    <label className='flex items-center gap-4 px-2 py-1.5'>
+      <span className='w-6 flex justify-center text-white/75'>{icon}</span>
+      <span className='sr-only'>{DEVICE_TEXT[kind].name}</span>
+      {hint
+        ? <span className='flex-1 text-[13px] leading-snug text-white/55'>{hint}</span>
+        : (
+          <select
+            value={currentDevice(devices, activeId)}
+            onChange={(event) => onSelect(kind, event.target.value)}
+            className='flex-1 min-w-0 h-10 rounded-xl bg-white/[0.08] px-3 text-base text-white truncate'
+          >
+            {devices.map((device, index) => (
+              <option key={device.deviceId} value={device.deviceId} className='bg-black'>
+                {device.label || `${DEVICE_TEXT[kind].name} ${index + 1}`}
+              </option>
+            ))}
+          </select>
+        )}
+    </label>
   )
 }
 
@@ -108,6 +155,10 @@ export default function MeetControls({
   language = '',
   onMicToggle,
   onCamToggle,
+  deafened = false,
+  onDeafenToggle,
+  activeDevices = {},
+  onDeviceSelect,
   onScreenShareToggle,
   onHandToggle,
   translationEnabled = false,
@@ -126,6 +177,10 @@ export default function MeetControls({
   const [menu_pos, set_menu_pos] = useState({ x: 0, y: 0 })
   const [picked_language, set_picked_language] = useState('')
   const [more_open, set_more_open] = useState(false)
+  // { kind, x, y } of the open device list.
+  const [device_menu, set_device_menu] = useState(null)
+  const { devices, refresh: refresh_devices } = useDeviceList()
+  const close_device_menu = useCallback(() => set_device_menu(null), [])
   const more_button_ref = useRef(null)
   const sheet_first_ref = useRef(null)
 
@@ -145,6 +200,7 @@ export default function MeetControls({
   const open_more = () => {
     set_translating(false)
     set_reacting(false)
+    refresh_devices()
     set_more_open((prev) => !prev)
   }
 
@@ -165,7 +221,7 @@ export default function MeetControls({
         return
       }
       if (e.key !== 'Tab') return
-      const items = [...(document.getElementById('meet-more-sheet')?.querySelectorAll('button') || [])]
+      const items = [...(document.getElementById('meet-more-sheet')?.querySelectorAll('button, select') || [])].filter((item) => item.offsetParent)
       if (!items.length) return
       const first = items[0]
       const last = items[items.length - 1]
@@ -184,10 +240,10 @@ export default function MeetControls({
     return () => document.removeEventListener('keydown', handle_key, true)
   }, [more_open])
 
-  // The sheet is for phones: close it if the screen grows past the phone layout.
+  // The sheet is for phones and narrow windows: close it if the window grows past that layout.
   useEffect(() => {
     if (!more_open) return
-    const wide = window.matchMedia('(min-width: 640px)')
+    const wide = window.matchMedia('(min-width: 768px)')
     const handle_change = () => wide.matches && set_more_open(false)
     wide.addEventListener('change', handle_change)
     return () => wide.removeEventListener('change', handle_change)
@@ -207,6 +263,13 @@ export default function MeetControls({
     return () => window.removeEventListener('click', handle_screen_click)
   }, [reacting])
 
+  // Not stopped from bubbling: that click closes the other menus.
+  const handle_device_click = (kind, e) => {
+    const rect = e.currentTarget.getBoundingClientRect()
+    refresh_devices()
+    set_device_menu(device_menu?.kind === kind ? null : { kind, x: rect.left + rect.width / 2, y: rect.top })
+  }
+
   const handle_reaction_click = (e) => {
     e.stopPropagation()
     const rect = e.currentTarget.getBoundingClientRect()
@@ -215,6 +278,7 @@ export default function MeetControls({
       y: rect.top,
     })
     set_translating(false)
+    set_device_menu(null)
     set_reacting((prev) => !prev)
   }
 
@@ -226,6 +290,7 @@ export default function MeetControls({
       y: rect.top,
     })
     set_reacting(false)
+    set_device_menu(null)
     set_translating((prev) => !prev)
   }
 
@@ -260,24 +325,24 @@ export default function MeetControls({
   return (
     <>
       <footer
-        className={`h-16 sm:h-20 flex sm:grid sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center justify-center px-2 sm:px-4 md:px-6 ${
+        className={`h-16 sm:h-20 flex md:grid md:grid-cols-[minmax(0,1fr)_auto_auto] lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center justify-center px-2 sm:px-4 md:px-3 lg:px-6 ${
           fullScreen
             ? 'fixed bottom-0 left-0 right-0 z-40 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] sm:pb-5 bg-gradient-to-t from-black/85 via-black/50 to-transparent'
             : 'shrink-0 pb-[env(safe-area-inset-bottom,0px)] sm:pb-0 mb-2 sm:mb-3'
         }`}
       >
         {/* Meeting code: on phones it lives in the More sheet, where it has room. */}
-        <div className='hidden sm:flex items-center justify-start min-w-0 pr-2'>
+        <div className='hidden md:flex items-center justify-start min-w-0 lg:pr-2'>
           {!fullScreen && room_id && (
             <button
               type='button'
               onClick={() => handle_copy_click()}
               title={`Copy meeting code ${room_id}`}
               aria-label='Copy meeting code'
-              className='group flex items-center gap-2 min-w-0 max-w-full h-10 pl-3.5 pr-3 rounded-full border border-white/12 hover:bg-white/8 text-white font-montserrat text-sm transition-colors cursor-pointer'
+              className='group flex items-center gap-2 min-w-0 max-w-full h-10 px-2.5 lg:pl-3.5 lg:pr-3 rounded-full border border-white/12 hover:bg-white/8 text-white font-montserrat text-sm transition-colors cursor-pointer'
             >
-              <span className='hidden md:inline text-white/55 shrink-0'>Code</span>
-              <span className='truncate text-white/90 font-medium'>{room_id}</span>
+              <span className='hidden lg:inline text-white/55 shrink-0'>Code</span>
+              <span className='hidden lg:inline truncate text-white/90 font-medium'>{room_id}</span>
               <span className='shrink-0 text-white/60 group-hover:text-white transition-colors'>
                 {copied ? <BiCheck className='w-[18px] h-[18px]' /> : icons.copyIcon(18, 18, 1.6)}
               </span>
@@ -304,6 +369,7 @@ export default function MeetControls({
                 >
                   {micOn ? icons.micOnIcon(22, 22, 2) : icons.micOffIcon(22, 22, 2)}
                 </ControlButton>
+                <DeviceArrow kind='audioinput' open={device_menu?.kind === 'audioinput'} onClick={handle_device_click} />
                 <ControlButton
                   label={camOn ? 'Turn off camera' : 'Turn on camera'}
                   onClick={onCamToggle}
@@ -311,6 +377,16 @@ export default function MeetControls({
                 >
                   {camOn ? icons.camOnIcon(22, 22, 2) : icons.camOffIcon(22, 22, 2)}
                 </ControlButton>
+                <DeviceArrow kind='videoinput' open={device_menu?.kind === 'videoinput'} onClick={handle_device_click} />
+                <ControlButton
+                  label={deafened ? 'Undeafen (turn meeting sound on)' : 'Deafen (turn meeting sound off)'}
+                  onClick={onDeafenToggle}
+                  tone={deafened ? 'off' : 'normal'}
+                  className='hidden min-[360px]:flex'
+                >
+                  {deafened ? icons.speakerOffIcon(22, 22, 2) : icons.speakerIcon(22, 22, 2)}
+                </ControlButton>
+                <DeviceArrow kind='audiooutput' open={device_menu?.kind === 'audiooutput'} onClick={handle_device_click} />
                 <ControlButton
                   label='Captions and translation'
                   onClick={handle_translate_click}
@@ -323,14 +399,14 @@ export default function MeetControls({
                   label='Reactions'
                   onClick={handle_reaction_click}
                   expanded={reacting}
-                  className='hidden sm:flex'
+                  className='hidden md:flex'
                 >
                   {icons.emojiIcon(22, 22, 1.8)}
                 </ControlButton>
               </div>
 
               <div className={GROUP}>
-                <ControlButton label='Share screen' onClick={onScreenShareToggle} className='hidden sm:flex'>
+                <ControlButton label='Share screen' onClick={onScreenShareToggle} className='hidden md:flex'>
                   {icons.shareScreenIcon(22, 22, 2)}
                 </ControlButton>
                 <ControlButton
@@ -347,7 +423,7 @@ export default function MeetControls({
                   expanded={more_open}
                   controls='meet-more-sheet'
                   buttonRef={more_button_ref}
-                  className='sm:hidden'
+                  className='md:hidden'
                 >
                   <BiDotsHorizontalRounded />
                 </ControlButton>
@@ -366,7 +442,7 @@ export default function MeetControls({
           </GlassSurface>
         </div>
 
-        <div className='hidden sm:flex items-center justify-end gap-2 min-w-0 pl-2'>
+        <div className='hidden md:flex items-center justify-end gap-2 min-w-0 pl-2'>
           {onLayoutChange && (
             <SideButton
               label={next_layout_label}
@@ -383,14 +459,14 @@ export default function MeetControls({
       </footer>
 
       {more_open && (
-        <div className='sm:hidden fixed inset-0 z-[66]'>
+        <div className='md:hidden fixed inset-0 z-[66]'>
           <div className='absolute inset-0 bg-black/55 more-fade' onClick={() => close_more()} aria-hidden='true' />
           <div
             id='meet-more-sheet'
             role='dialog'
             aria-modal='true'
             aria-label='More options'
-            className='more-rise absolute inset-x-0 bottom-0 rounded-t-[24px] bg-[#161616] border-t border-white/10 text-white font-inter px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] shadow-[0_-12px_40px_rgba(0,0,0,0.5)]'
+            className='more-rise absolute inset-x-0 bottom-0 max-h-[92dvh] overflow-y-auto rounded-t-[24px] bg-[#161616] border-t border-white/10 text-white font-inter px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] shadow-[0_-12px_40px_rgba(0,0,0,0.5)]'
           >
             <div className='mx-auto mb-3 h-1 w-9 rounded-full bg-white/20' aria-hidden='true' />
 
@@ -453,6 +529,23 @@ export default function MeetControls({
               />
             </div>
 
+            <div className='border-t border-white/8 py-1.5' role='group' aria-label='Devices'>
+              {/* The smallest phones have no room for its button in the bar. */}
+              <div className='min-[360px]:hidden'>
+                <SheetRow
+                  icon={deafened ? icons.speakerOffIcon(22, 22, 2) : icons.speakerIcon(22, 22, 2)}
+                  label={deafened ? 'Turn meeting sound on' : 'Turn meeting sound off'}
+                  onClick={() => {
+                    close_more()
+                    onDeafenToggle?.()
+                  }}
+                />
+              </div>
+              <SheetDevice kind='audioinput' icon={icons.micOnIcon(22, 22, 2)} devices={devices.audioinput} activeId={activeDevices.audioinput} onSelect={onDeviceSelect} />
+              <SheetDevice kind='videoinput' icon={icons.camOnIcon(22, 22, 2)} devices={devices.videoinput} activeId={activeDevices.videoinput} onSelect={onDeviceSelect} />
+              <SheetDevice kind='audiooutput' icon={icons.speakerIcon(22, 22, 2)} devices={devices.audiooutput} activeId={activeDevices.audiooutput} onSelect={onDeviceSelect} />
+            </div>
+
             {room_id && (
               <div className='mt-1 flex items-center gap-3 rounded-2xl bg-white/[0.06] pl-4 pr-1.5 py-1.5'>
                 <div className='min-w-0 flex-1'>
@@ -474,6 +567,18 @@ export default function MeetControls({
             )}
           </div>
         </div>
+      )}
+
+      {device_menu && (
+        <DeviceMenu
+          key={device_menu.kind}
+          kind={device_menu.kind}
+          devices={devices[device_menu.kind]}
+          activeId={activeDevices[device_menu.kind]}
+          position={device_menu}
+          onSelect={onDeviceSelect}
+          onClose={close_device_menu}
+        />
       )}
 
       {translating && (

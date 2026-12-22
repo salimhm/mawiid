@@ -41,18 +41,24 @@ export function createRoomSounds({ speakerDeviceId, createContext = () => new Au
   let context = null
   let closed = false
   let quietUntil = 0
+  let muted = false
   const lastPlayed = {}
+
+  // An audio context knows the default speaker as '', not 'default'.
+  const useSpeaker = async () => {
+    if (speakerDeviceId && context?.setSinkId)
+      await context.setSinkId(speakerDeviceId === 'default' ? '' : speakerDeviceId).catch(() => {})
+  }
 
   const play = async (name) => {
     const asked = now()
-    if (closed || asked < quietUntil || asked - (lastPlayed[name] ?? -Infinity) < REPEAT_MS)
+    if (closed || muted || asked < quietUntil || asked - (lastPlayed[name] ?? -Infinity) < REPEAT_MS)
       return false
     lastPlayed[name] = asked
     try {
       if (!context) {
         context = createContext()
-        if (speakerDeviceId && context.setSinkId)
-          await context.setSinkId(speakerDeviceId).catch(() => {})
+        await useSpeaker()
       }
       if (context.state !== 'running')
         await context.resume()
@@ -68,6 +74,14 @@ export function createRoomSounds({ speakerDeviceId, createContext = () => new Au
 
   return {
     play,
+    // Deafened: no sound at all.
+    setMuted: (next) => {
+      muted = next
+    },
+    setSpeaker: (deviceId) => {
+      speakerDeviceId = deviceId
+      return useSpeaker()
+    },
     // Your own connection dropped: what LiveKit reports now is not people coming and going.
     pause: () => {
       quietUntil = Infinity

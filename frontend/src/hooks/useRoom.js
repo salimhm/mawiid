@@ -5,12 +5,19 @@ import { notify } from '../services/notifications'
 import { randomId, reachableUrl } from '../lib/utils'
 import { textDirection } from '../lib/textDirection'
 import { createRoomSounds } from '../lib/roomSounds'
+import { createMeetingOutput } from '../lib/meetingOutput'
+import { DEVICE_KINDS } from '../lib/devices'
 import { createEventSocket } from '../services/eventSocket'
 import { createRoomSignal } from '../services/roomSignal'
 import { createRoomCaptions } from '../services/roomCaption'
 import { createPrivateQuestion, isQuestionTrack, meetingMicrophone, questionWorkers } from '../services/privateQuestion'
 import { createRoomTimer } from '../services/roomTimer'
 
+const DEVICE_FAILURE = {
+    audioinput: 'Unable to use that microphone',
+    videoinput: 'Unable to use that camera',
+    audiooutput: 'Unable to use that speaker',
+}
 const CAPTIONS_KEY = 'mawiid.captions'
 
 // Keep in sync with packages/contracts/src/room.ts
@@ -158,12 +165,18 @@ function mergeCaption(turns, caption) {
 export function useRoom(roomUid, {
     initialCamOn = false,
     initialMicOn = false,
+    initialDeafened = false,
     videoDeviceId = '',
     audioDeviceId = '',
     speakerDeviceId = '',
 } = {}) {
     const roomRef = useRef(null)
     const signalRef = useRef(null)
+    // Deafened: this person hears nothing from the meeting. Their microphone is separate.
+    const [deafened, setDeafened] = useState(initialDeafened)
+    const outputRef = useRef(null)
+    const soundsRef = useRef(null)
+    const [activeDevices, setActiveDevices] = useState({})
     // Anis events (mawiid.anis.v1) go to whoever subscribed: useAnis on the host's page.
     const anisListeners = useRef(new Set())
     const subscribeAnis = useCallback((listener) => {
@@ -339,8 +352,12 @@ export function useRoom(roomUid, {
             return
 
         let cancelled = false
-        const audioElements = new Set()
+        const output = createMeetingOutput({ deafened: initialDeafened })
+        outputRef.current = output
         const sounds = createRoomSounds({ speakerDeviceId })
+        sounds.setMuted(initialDeafened)
+        soundsRef.current = sounds
+        setDeafened(initialDeafened)
         const room = new Room({
             adaptiveStream: true,
             dynacast: true,
@@ -375,16 +392,13 @@ export function useRoom(roomUid, {
                 const element = track.attach()
                 element.hidden = true
                 document.body.appendChild(element)
-                audioElements.add(element)
+                output.add(element)
             }
             refresh()
         }
 
         const onTrackUnsubscribed = (track) => {
-            track.detach().forEach((element) => {
-                element.remove()
-                audioElements.delete(element)
-            })
+            track.detach().forEach(output.remove)
             if (track.mediaStreamTrack)
                 streamCache.current.delete(track.mediaStreamTrack.id)
             refresh()
@@ -443,6 +457,12 @@ export function useRoom(roomUid, {
                     setCaptionLevel(level)
             },
         })
+
+        const onDeviceChanged = () => {
+            setActiveDevices(Object.fromEntries(DEVICE_KINDS.map((kind) => [kind, room.getActiveDevice(kind) || ''])))
+            refresh()
+        }
+        onDeviceChanged()
 
         questionRef.current = createPrivateQuestion(room, { deviceId: audioDeviceId })
 
@@ -587,6 +607,7 @@ export function useRoom(roomUid, {
             .on(RoomEvent.TrackUnsubscribed, onTrackUnsubscribed)
             .on(RoomEvent.TrackMuted, refresh)
             .on(RoomEvent.TrackUnmuted, refresh)
+            .on(RoomEvent.ActiveDeviceChanged, onDeviceChanged)
             .on(RoomEvent.LocalTrackPublished, refresh)
             .on(RoomEvent.LocalTrackUnpublished, refresh)
             .on(RoomEvent.ParticipantAttributesChanged, onAttributesChanged)
@@ -738,7 +759,9 @@ export function useRoom(roomUid, {
             rejoinRef.current = null
             room.removeAllListeners()
             room.disconnect()
-            audioElements.forEach((element) => element.remove())
+            output.close()
+            outputRef.current = null
+            soundsRef.current = null
             streamCache.current.clear()
             if (roomRef.current === room)
                 roomRef.current = null
@@ -786,6 +809,26 @@ export function useRoom(roomUid, {
     const toggleCam = useCallback(() => runLocal(
         (local) => local.setCameraEnabled(!local.isCameraEnabled),
         'Unable to access camera',
+    ), [runLocal])
+
+    const toggleDeafen = useCallback(() => {
+        const next = !deafened
+        setDeafened(next)
+        outputRef.current?.setDeafened(next)
+        soundsRef.current?.setMuted(next)
+    }, [deafened])
+
+    // Another microphone, camera or speaker, at once. For one that is off, it is the one that
+    // will be used when it is turned on.
+    const selectDevice = useCallback((kind, deviceId) => runLocal(
+        async () => {
+            await roomRef.current.switchActiveDevice(kind, deviceId)
+            if (kind === 'audioinput')
+                questionRef.current?.setDevice(deviceId)
+            if (kind === 'audiooutput')
+                await soundsRef.current?.setSpeaker(deviceId)
+        },
+        DEVICE_FAILURE[kind],
     ), [runLocal])
 
     const toggleScreenShare = useCallback(() => runLocal(
@@ -989,6 +1032,10 @@ export function useRoom(roomUid, {
         updateSettings,
         toggleMic,
         toggleCam,
+        deafened,
+        toggleDeafen,
+        activeDevices,
+        selectDevice,
         toggleScreenShare,
         toggleHand,
         setLanguage,
