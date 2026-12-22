@@ -16,7 +16,7 @@ import play from "../../assets/play.png"
 import JoinnowButton from "./components/joinnowButton";
 import CreatemeetButton from "./components/createmeetButton";
 import Footer from "./components/footer";
-import AccountButton from "./components/accountButton";
+import Navbar from "../../components/navbar/Navbar";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { notify } from "../../services/notifications";
@@ -80,8 +80,8 @@ export default function Landing_Page() {
 
     return (
         <div className="relative flex flex-col justify-center items-center bg-primary-black min-h-screen w-full gap-8 sm:gap-11 overflow-x-hidden pt-8 sm:pt-14">
-            <div className="absolute top-4 right-4 sm:top-6 sm:right-8 z-20">
-                <AccountButton isOpen={authOpen} onOpenChange={setAuthOpen} />
+            <div className="absolute top-0 inset-x-0 z-20">
+                <Navbar showLogo={false} authOpen={authOpen} onAuthOpenChange={setAuthOpen} />
             </div>
             <img src={dark_logo} alt="logo" className="w-[80%] h-[300px] object-cover" />
             <h2 className="font-montserrat text-2xl sm:text-4xl md:text-5xl lg:text-[66px] w-full max-w-5xl px-4 text-center font-extrabold leading-tight lg:leading-none text-primary-white">

@@ -230,7 +230,20 @@ export const auth = {
   },
 };
 
+// Keeps the signed-in user in step after a profile change, so the header shows the new name.
+function replaceSessionUser(user) {
+  if (session.status === 'signed-in' && user) {
+    session = { ...session, user };
+    listeners.forEach((listener) => listener());
+  }
+  return user;
+}
+
 export const api = {
+  // Your own account (profile page). Name and caption language only.
+  getMe: () => apiFetch('/user/me').then(replaceSessionUser),
+  updateMe: (fields) =>
+    apiFetch('/user/me', { method: 'PATCH', body: fields }).then(replaceSessionUser),
   createRoom: (room_title) =>
     apiFetch('/room', { method: 'POST', body: { room_title } }),
   joinRoom: (room_uid) =>
