@@ -2,7 +2,7 @@
 # Keeps one outbound SSH connection from the DGX to the VM open, and reconnects when it drops.
 #   DGX 127.0.0.1:13000      -> VM bridge :3000  (backend, for transcript saving)
 #   VM bridge :9464          -> DGX 127.0.0.1:9464 (worker metrics, for Prometheus on the VM)
-#   VM bridge :8001          -> DGX 127.0.0.1:8001 (Qwen3 for the agents service; only when
+#   VM bridge :8001          -> DGX 127.0.0.1:8000 (Qwen for the model gateway; only when
 #                               QWEN_PORT is set in env/tunnel.conf)
 # Start it inside tmux:  tmux new -d -s caption-tunnel /workspace/mawiid-run/tunnel.sh
 set -euo pipefail
@@ -16,7 +16,7 @@ mkdir -p "$here/logs"
 # tunnel down too. Set QWEN_PORT=8001 in env/tunnel.conf once the VM allows it.
 extra=()
 if [ -n "${QWEN_PORT:-}" ]; then
-  extra+=(-R "${VM_BRIDGE_IP}:${QWEN_PORT}:127.0.0.1:${QWEN_PORT}")
+  extra+=(-R "${VM_BRIDGE_IP}:${QWEN_PORT}:127.0.0.1:${QWEN_RUNTIME_PORT:-8000}")
 fi
 
 while true; do

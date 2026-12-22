@@ -119,7 +119,7 @@ export const ai_metrics = {
 
 // Asks the local model server for its model list: cheap, and it crosses the tunnel.
 export async function ai_model_probe(env: Record<string, string | undefined> = process.env, timeout_ms = 3000) {
-  const base = env.LOCAL_LLM_BASE_URL?.replace(/\/+$/, '')
+  const base = env.MODEL_GATEWAY_URL?.replace(/\/+$/, '')
   if (!base) return null
   const started = Date.now()
   try {
@@ -165,7 +165,7 @@ export async function ai_agents_health(redis: RedisClient, options: { voice: boo
 // AGENTS_HEALTH_HOST=0.0.0.0 to let Prometheus scrape it from another container.
 export function ai_agents_serve(redis: RedisClient, options: { voice: boolean; slots?: ai_slots; port?: number; hostname?: string }) {
   return Bun.serve({
-    port: options.port ?? (Number(process.env.AGENTS_HEALTH_PORT) || 3200),
+    port: options.port ?? (Number(process.env.AGENTS_HEALTH_PORT) || 8081),
     hostname: options.hostname ?? (process.env.AGENTS_HEALTH_HOST || '127.0.0.1'),
     async fetch(request) {
       const { pathname } = new URL(request.url)

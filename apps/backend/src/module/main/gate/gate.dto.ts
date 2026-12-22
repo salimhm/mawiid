@@ -48,7 +48,7 @@ export const dto_schema_gate_result = t.Object({
 })
 
 export const dto_schema_gate_status = t.Object({
-  configured: t.Boolean({ description: 'False when the gate has no AZIMUTH_WAREHOUSE_URL: every question gets gate_unconfigured.' }),
+  configured: t.Boolean({ description: 'False when the gate has no WAREHOUSE_URL: every question gets gate_unconfigured.' }),
 })
 
 export const dto_gate = {

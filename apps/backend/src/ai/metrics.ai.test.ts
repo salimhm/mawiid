@@ -14,7 +14,7 @@ const model = Bun.serve({
     return model_ok ? Response.json({ data: [{ id: 'qwen3-30b-a3b' }] }) : new Response('down', { status: 502 })
   },
 })
-const env = { LOCAL_LLM_BASE_URL: `http://127.0.0.1:${model.port}/v1/`, LOCAL_LLM_BASE_API_KEY: 'k' }
+const env = { MODEL_GATEWAY_URL: `http://127.0.0.1:${model.port}/v1/`, LOCAL_LLM_BASE_API_KEY: 'k' }
 afterAll(() => model.stop(true))
 
 beforeEach(() => {
@@ -35,7 +35,7 @@ describe('ai_agents_health', () => {
     model_ok = false
     expect(await ai_model_probe(env)).toBe(false)
     expect(await ai_agents_health(redis_up, { voice: true, now_ms: 2_000 })).toMatchObject({ status: 'degraded', model: { state: 'down' } })
-    expect(await ai_model_probe({ LOCAL_LLM_BASE_URL: 'http://127.0.0.1:1/v1' }, 500)).toBe(false)
+    expect(await ai_model_probe({ MODEL_GATEWAY_URL: 'http://127.0.0.1:1/v1' }, 500)).toBe(false)
   })
 
   test('unhealthy: Redis down, or the Clerk loop stalled or never passed', async () => {

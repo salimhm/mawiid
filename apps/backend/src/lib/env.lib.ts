@@ -1,12 +1,11 @@
+const database_required = process.env.DATABASE_URL?.trim() ? [] : [
+  'TURSODB_TOKEN', 'TURSODB_DB', 'TURSODB_ORG', 'TURSODB_GROUP_NAME', 'TURSODB_GROUP_TOKEN',
+];
+
 const required = [
   'ENV',
   'JWT_SECRET_KEY',
-  // 'TURSODB_URL',
-  'TURSODB_TOKEN',
-  'TURSODB_DB',
-  'TURSODB_ORG',
-  'TURSODB_GROUP_NAME',
-  'TURSODB_GROUP_TOKEN',
+  ...database_required,
   'REDIS_URL',
 
   // 'LIVEKIT'
@@ -14,9 +13,6 @@ const required = [
   'LIVEKIT_API_KEY',
   'LIVEKIT_API_SECRET',
 
-  'LOCAL_LLM_MODEL',
-  'LOCAL_LLM_BASE_API_KEY',
-  'LOCAL_LLM_BASE_URL',
 ] as const;
 
 const missing = required.filter((key) => !process.env[key]);

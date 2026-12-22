@@ -41,8 +41,8 @@ const samples: [string, string][] = own
       ['We compromised on the price with the supplier', 'en-US'],
     ]
 
-const model_on = !rules_only && Boolean(process.env.LOCAL_LLM_BASE_URL && process.env.LOCAL_LLM_MODEL)
-if (!rules_only && !model_on) console.warn('[adel] LOCAL_LLM_BASE_URL or LOCAL_LLM_MODEL is not set: running with rules only.')
+const model_on = !rules_only && Boolean(process.env.MODEL_GATEWAY_URL && process.env.SERVED_MODEL_NAME)
+if (!rules_only && !model_on) console.warn('[adel] MODEL_GATEWAY_URL or SERVED_MODEL_NAME is not set: running with rules only.')
 
 let packs
 try {
@@ -52,7 +52,7 @@ try {
   process.exit(1)
 }
 console.log(`[adel] packs: ${packs.map((pack) => `${pack.pack_id} ${pack.pack_version} (${pack.signature})`).join(', ')}`)
-console.log(`[adel] explainer: ${model_on ? `${ai_model_id()} at ${process.env.LOCAL_LLM_BASE_URL}` : 'off (rules only)'}\n`)
+console.log(`[adel] explainer: ${model_on ? `${ai_model_id()} at ${process.env.MODEL_GATEWAY_URL}` : 'off (rules only)'}\n`)
 
 const fixture = await create_test_vault()
 const room_uid = crypto.randomUUID()

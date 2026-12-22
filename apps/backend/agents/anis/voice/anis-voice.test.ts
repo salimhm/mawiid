@@ -41,9 +41,9 @@ beforeAll(() => {
       })
     },
   })
-  process.env.LOCAL_LLM_BASE_URL = `http://127.0.0.1:${server.port}/v1`
+  process.env.MODEL_GATEWAY_URL = `http://127.0.0.1:${server.port}/v1`
   process.env.LOCAL_LLM_BASE_API_KEY = fake_key
-  process.env.LOCAL_LLM_MODEL = 'qwen3-30b-a3b'
+  process.env.SERVED_MODEL_NAME = 'qwen3-30b-a3b'
 })
 
 afterAll(() => {

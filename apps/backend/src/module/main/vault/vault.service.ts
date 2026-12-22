@@ -1,5 +1,5 @@
 import { dirname, join } from 'node:path'
-import type { create_database_client } from '@db/client.db'
+import { postgres_vault_location, type create_database_client } from '@db/client.db'
 import { apply_migration } from '@db/utils.db'
 import { lib_error } from '@lib/error.lib'
 
@@ -80,6 +80,15 @@ export const service_vault = {
   async provision(user_id: number, database: vault_database) {
     const existing = await service_vault.find(user_id, database)
     if (existing) return existing
+    if (database.shared_vault) {
+      return await database.main_db.vault
+        .create({ data: { vault_owner_type, vault_owner_id: user_id, vault_database_url: postgres_vault_location } })
+        .catch(async (error) => {
+          const raced = await service_vault.find(user_id, database)
+          if (raced) return raced
+          throw error
+        })
+    }
     const { url, auth_token } = process.env.TURSODB_URL!.startsWith('file:')
       ? provision_local(user_id)
       : await provision_turso(user_id)

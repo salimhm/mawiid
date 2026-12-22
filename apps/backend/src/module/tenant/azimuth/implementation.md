@@ -159,6 +159,6 @@ No answer is ever estimated: every figure in an answer comes from the gate's row
 - End to end on a dev setup:
   1. `bun run db:deploy:main` (main migration `20261211120000_add_azimuth_catalog`); the vault migration runs on the room's first use.
   2. `bun run azimuth:seed --organization <id> --department <id>` (or `--user <id>`).
-  3. Start the gate (`bun run dev:gate`, see `src/module/main/gate/implementation.md`), then `bun run dev:agents` with `MAWIID_GATE_URL` and `GATE_SERVICE_TOKEN` in the root `.env`. The agents log `azimuth on`.
+  3. Start the gate (`bun run dev:gate`, see `src/module/main/gate/implementation.md`), then `bun run dev:agents` with `PURPOSE_GATE_URL` and `GATE_SERVICE_TOKEN` in the root `.env`. The agents log `azimuth on`.
   4. In a live room, send the request above as a member of the granted department. `GET /azimuth/ask` shows `answered` within about 10 s, with the figure from the warehouse.
   5. Ask as a member without a grant: `refusal: "no_grant"`. Ask about a city that is not in the view: `not_sure` or a "no row matches" sentence, never a made-up figure.

@@ -57,12 +57,12 @@ services:
     environment:
       REDIS_URL: redis://redis:6379
       LIVEKIT_URL: http://livekit:7880
-      LOCAL_LLM_BASE_URL: http://172.17.0.1:8001/v1
-      LOCAL_LLM_MODEL: qwen3-30b-a3b
-      MAWIID_GATE_URL: http://gate:3100
+      MODEL_GATEWAY_URL: http://model-gateway:8080/v1
+      SERVED_MODEL_NAME: qwen2.5-7b-instruct
+      PURPOSE_GATE_URL: http://gate:8082
       # GET /health and /metrics (apps/backend/src/ai/metrics.ai.ts). Set
       # AGENTS_HEALTH_HOST=0.0.0.0 for Prometheus to scrape it from another container.
-      AGENTS_HEALTH_PORT: "3200"
+      AGENTS_HEALTH_PORT: "8081"
     volumes:
       - backend_data:/data
     depends_on:
@@ -70,11 +70,23 @@ services:
         condition: service_healthy
     # Unhealthy when Redis or the Clerk loop stops; the model being down is only "degraded".
     healthcheck:
-      test: ["CMD", "bun", "-e", "const r = await fetch('http://127.0.0.1:3200/health'); process.exit(r.ok ? 0 : 1)"]
+      test: ["CMD", "bun", "-e", "const r = await fetch('http://127.0.0.1:8081/health'); process.exit(r.ok ? 0 : 1)"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 30s
+
+  model-gateway:
+    build:
+      context: ../..
+      dockerfile: infra/compose/Dockerfile.backend
+    command: ["bun", "run", "src/ai/model-gateway.ts"]
+    restart: unless-stopped
+    environment:
+      MODEL_GATEWAY_HOST: 0.0.0.0
+      MODEL_RUNTIME_URL: ${MODEL_RUNTIME_URL:-http://172.17.0.1:8001}
+    expose:
+      - "8080"
 
   gate:
     profiles: ["azimuth"]
@@ -85,18 +97,19 @@ services:
     restart: unless-stopped
     env_file:
       - .env.production
-      - .env.gate
+      - path: .env.gate
+        required: false
     environment:
       GATE_HOST: 0.0.0.0
-      GATE_PORT: "3100"
+      GATE_PORT: "8082"
     expose:
-      - "3100"
+      - "8082"
     depends_on:
       warehouse:
         condition: service_healthy
         required: false
     healthcheck:
-      test: ["CMD", "bun", "-e", "const r = await fetch('http://127.0.0.1:3100/health'); process.exit(r.ok ? 0 : 1)"]
+      test: ["CMD", "bun", "-e", "const r = await fetch('http://127.0.0.1:8082/health'); process.exit(r.ok ? 0 : 1)"]
       interval: 30s
       timeout: 5s
       retries: 3

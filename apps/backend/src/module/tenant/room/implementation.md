@@ -7,7 +7,7 @@ Shared authentication now checks the main user's session version before room con
 - `POST /room`, `GET /room`, `PATCH /room`, `DELETE /room`, and `POST /room/join` are implemented and registered on `rooms-module`.
 - `room.dto.ts` owns the room response schema and has no dependency on the participants module.
 - The controller uses `lib_middleware_context` and JWT authentication from `lib_jwt`. Send `Authorization: Bearer <access_token>` from `/auth/login`.
-- Creation requires an active main-database user, an active vault, and an active vault `Access` row whose `actions` contains `room.create`. Vault ownership alone does not bypass this permission.
+- Creation requires an active main-database user, an active vault, and an active vault `Access` row whose `actions` contains `room.create`. In the PostgreSQL pilot, the vault is an owner record in the shared database, so creating in it requires ownership. Room operations match the requested vault to the room route and still check the roster.
 - The main database stores `Vault` and `RoomRoute`. The vault stores `Room` and `RoomMember`. The corresponding additive migrations are in each schema's `20261021220000_room_creation` directory.
 - Each room starts as an open, private group room with capacity 12. The creator becomes its active host; initial invitees become invited members.
 - The vault creates the room and memberships atomically. If that write fails, the allocated main route is soft-deleted. Cleanup failure is logged without hiding the original write error.

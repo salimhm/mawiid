@@ -23,7 +23,7 @@ const purged_title = ''
 // days after the last of them. A meeting that never ended is left alone.
 export const service_retention = {
   // Meetings whose content is due, and rooms whose audit is. Reads only.
-  async due(vault: room_vault, now = new Date()) {
+  async due(vault: room_vault, now = new Date(), purge_room_audits = true) {
     const { meeting_days, audit_days } = lib_retention()
     const audit_cutoff = lib_retention_cutoff(now, audit_days)
     const select = { room_id: true, room_uid: true, room_closed_at: true } as const
@@ -33,7 +33,9 @@ export const service_retention = {
         select,
         orderBy: { room_closed_at: 'asc' },
       }),
-      vault.room.findMany({ where: { room_title: purged_title, room_closed_at: { lt: audit_cutoff } }, select }),
+      purge_room_audits
+        ? vault.room.findMany({ where: { room_title: purged_title, room_closed_at: { lt: audit_cutoff } }, select })
+        : [],
     ])
     // A room's audit is one hash chain: it goes whole, once its newest row is old enough, so what
     // is left always verifies.
@@ -105,11 +107,12 @@ export const service_retention = {
     const result = { vaults: 0, meetings: 0, audits: 0, failed: 0 }
     // Vaults marked deleted too: they still hold their meetings.
     const vaults = await database.main_db.vault.findMany({ select: { vault_id: true, vault_database_url: true }, orderBy: { vault_id: 'asc' } })
-    for (const { vault_id, vault_database_url } of vaults) {
+    const stores = database.shared_vault ? vaults.slice(0, 1) : vaults
+    for (const { vault_id, vault_database_url } of stores) {
       result.vaults++
       const vault = database.vault_db(vault_database_url)
       try {
-        const due = await service_retention.due(vault, now)
+        const due = await service_retention.due(vault, now, !database.shared_vault)
         for (const room of due.meetings) {
           // The links first: from here nobody can open the meeting, even if the rest has to be retried.
           await database.main_db.$transaction([

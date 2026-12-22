@@ -62,7 +62,7 @@ export const ai_workflow = createWorkflowChain({
         agent: data.agent,
         reason: data.reason,
         text: result.text,
-        model: result.model ?? process.env.LOCAL_LLM_MODEL ?? 'none',
+        model: result.model ?? process.env.SERVED_MODEL_NAME ?? 'none',
         latency_ms: Date.now() - begin,
         azimuth: result.azimuth ?? null,
       };

@@ -1,0 +1,6 @@
+{
+  local_certs
+  auto_https disable_redirects
+}
+
+import /etc/caddy/Caddyfile

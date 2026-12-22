@@ -2,15 +2,9 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { createProviderRegistry } from 'ai';
 import { lib_error } from '@lib/error.lib';
 
-// One provider only: the Qwen3 server on the DGX (vLLM, OpenAI-compatible), reached through
-// the SSH tunnel. No cloud provider is registered, so no meeting content can leave the boundary
-// through this layer (red line 2). The model id always comes from the environment.
-// The services check LOCAL_LLM_* at start (src/lib/env.lib.ts); this file does not import it,
-// so tests and the HTTP backend can load it without the model configured.
-
 function ai_env() {
-  const base_url = process.env.LOCAL_LLM_BASE_URL;
-  const model = process.env.LOCAL_LLM_MODEL;
+  const base_url = process.env.MODEL_GATEWAY_URL;
+  const model = process.env.SERVED_MODEL_NAME;
   if (!base_url || !model) throw lib_error.llm_not_configured;
   return { base_url, model, api_key: process.env.LOCAL_LLM_BASE_API_KEY };
 }

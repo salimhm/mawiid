@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs the Qwen3-30B-A3B vLLM server for the agents on GPU 3, beside Voxtral, and restarts it
-# whenever it exits (guideline §4.5). Start it after Voxtral is up:
+# Runs Qwen2.5-7B-Instruct-AWQ on the allocated DGX GPU and restarts it
+# whenever it exits. Use the allocated GPU after recording the deployment boundary:
 #   tmux new -d -s qwen /workspace/mawiid-run/run-qwen.sh
 # Settings come from env/qwen.conf (copy qwen.conf.example, chmod 600).
 set -euo pipefail
@@ -16,32 +16,32 @@ conf=$here/env/qwen.conf
 mkdir -p "$here/logs"
 
 if pgrep -f "vllm serve $QWEN_MODEL_DIR" >/dev/null; then
-  echo "the Qwen3 server is already running" >&2
+  echo "the Qwen server is already running" >&2
   exit 1
 fi
 
 export CUDA_DEVICE_ORDER=PCI_BUS_ID
-export CUDA_VISIBLE_DEVICES=${QWEN_GPU:-3}
+export CUDA_VISIBLE_DEVICES=${QWEN_GPU:?set the allocated GPU in env/qwen.conf}
 # Weights are on disk before the meeting: the server never downloads (guideline §4.5).
 export HF_HUB_OFFLINE=1
 
 # Request logging stays off (red line 11). vLLM versions that log requests by default take
 # --disable-log-requests; newer ones only log with --enable-log-requests, which is never set.
 log_flag=()
-if "$QWEN_VENV/bin/vllm" serve --help=all 2>/dev/null | grep -q -- '--disable-log-requests'; then
+if "$QWEN_VENV/bin/vllm" serve --help=all 2>/dev/null | grep -- '--disable-log-requests' >/dev/null; then
   log_flag=(--disable-log-requests)
 fi
 
 while true; do
   echo "$(date -u +%FT%TZ) start vllm on GPU $CUDA_VISIBLE_DEVICES util=$QWEN_GPU_MEMORY_UTILIZATION len=$QWEN_MAX_MODEL_LEN seqs=$QWEN_MAX_NUM_SEQS" >>"$here/logs/qwen-supervisor.log"
   rc=0
-  # No --trust-remote-code: Qwen3 MoE is built into vLLM.
+  # No --trust-remote-code: Qwen2.5 is built into vLLM.
   "$QWEN_VENV/bin/vllm" serve "$QWEN_MODEL_DIR" \
-    --served-model-name "${QWEN_SERVED_NAME:-qwen3-30b-a3b}" \
-    --host 127.0.0.1 --port "${QWEN_PORT:-8001}" \
+    --served-model-name "${QWEN_SERVED_NAME:-qwen2.5-7b-instruct}" \
+    --host 127.0.0.1 --port "${QWEN_PORT:-8000}" \
     --api-key "$QWEN_API_KEY" \
-    --gpu-memory-utilization "${QWEN_GPU_MEMORY_UTILIZATION:-0.50}" \
-    --max-model-len "${QWEN_MAX_MODEL_LEN:-16384}" \
+    --gpu-memory-utilization "${QWEN_GPU_MEMORY_UTILIZATION:-0.70}" \
+    --max-model-len "${QWEN_MAX_MODEL_LEN:-8192}" \
     --max-num-seqs "${QWEN_MAX_NUM_SEQS:-4}" \
     --enable-prefix-caching \
     --enable-auto-tool-choice --tool-call-parser hermes \

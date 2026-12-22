@@ -15,6 +15,7 @@ export const service_vault_migration = {
   },
 
   async room(room_uid: string, database: ReturnType<typeof create_database_client>) {
+    if (database.shared_vault) return
     const route = await database.main_db.roomRoute.findFirst({
       where: { room_uid, deleted_at: null },
       select: { vault: { select: { vault_database_url: true } } },
@@ -24,6 +25,7 @@ export const service_vault_migration = {
   },
 
   async vault(vault_database_url: string) {
+    if (process.env.DATABASE_URL?.trim()) return
     await apply_migration(vault_database_url, vault_migration_directory, process.env.TURSODB_GROUP_TOKEN!)
   },
 

@@ -71,15 +71,15 @@ describe('ai_model', () => {
   })
 
   test('refuses to run without the local model settings', async () => {
-    delete process.env.LOCAL_LLM_BASE_URL
-    delete process.env.LOCAL_LLM_MODEL
+    delete process.env.MODEL_GATEWAY_URL
+    delete process.env.SERVED_MODEL_NAME
     const { ai_model } = await import('@agents/registery')
     expect(() => ai_model()).toThrow()
   })
 
   test('uses the local provider and the model id from the environment', async () => {
-    process.env.LOCAL_LLM_BASE_URL = 'http://172.17.0.1:8001/v1'
-    process.env.LOCAL_LLM_MODEL = 'qwen3-30b-a3b'
+    process.env.MODEL_GATEWAY_URL = 'http://172.17.0.1:8001/v1'
+    process.env.SERVED_MODEL_NAME = 'qwen3-30b-a3b'
     process.env.LOCAL_LLM_BASE_API_KEY = 'test'
     const { ai_model } = await import('@agents/registery')
     const model = ai_model() as unknown as { modelId: string; provider: string }

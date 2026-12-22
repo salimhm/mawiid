@@ -1,0 +1,121 @@
+services:
+  caddy:
+    ports: !override
+      - "8443:443/tcp"
+    networks:
+      - default
+      - ingress
+    volumes:
+      - ./Caddyfile.pilot:/etc/caddy/Caddyfile.pilot:ro
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile.pilot", "--adapter", "caddyfile"]
+
+  backend:
+    environment:
+      DATABASE_URL: ${PILOT_GATEWAY_DATABASE_URL:?Set the pilot gateway database URL}
+      INSTALL_TENANT_ID: lds-pilot-1
+      PUBLIC_APP_URL: https://${APP_DOMAIN}:8443
+      LIVEKIT_PUBLIC_URL: wss://${RTC_DOMAIN}:8443
+      SERVED_MODEL_NAME: qwen2.5-7b-instruct
+      MODEL_GATEWAY_URL: http://model-gateway:8080/v1
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  agents:
+    user: "10001:10001"
+    volumes: !reset []
+    environment:
+      DATABASE_URL: ${PILOT_AGENTS_DATABASE_URL:?Set the pilot agents database URL}
+      INSTALL_TENANT_ID: lds-pilot-1
+      AGENTS_HEALTH_HOST: 0.0.0.0
+      EGRESS_MODE: sovereign
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  gate:
+    user: "10002:10002"
+    profiles: !reset []
+    environment:
+      DATABASE_URL: ${PILOT_GATE_DATABASE_URL:?Set the pilot Purpose Gate database URL}
+      INSTALL_TENANT_ID: lds-pilot-1
+      WAREHOUSE_URL: ""
+      WAREHOUSE_USER: ""
+      WAREHOUSE_PASSWORD: ""
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  model-gateway:
+    environment:
+      MODEL_RUNTIME_URL: http://model-runtime:8000
+
+  model-runtime:
+    image: ${PILOT_VLLM_IMAGE:?Set the staged vLLM image by digest}
+    shm_size: 1gb
+    command:
+      - --model
+      - /weights
+      - --served-model-name
+      - qwen2.5-7b-instruct
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --max-model-len
+      - "8192"
+      - --gpu-memory-utilization
+      - "0.70"
+      - --disable-log-requests
+      - --enable-auto-tool-choice
+      - --tool-call-parser
+      - hermes
+    environment:
+      HF_HUB_OFFLINE: "1"
+    volumes:
+      - ${PILOT_QWEN_WEIGHTS:?Set the local Qwen2.5 AWQ directory}:/weights:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${PILOT_GPU_ID:?Set the allocated NVIDIA device ID}"]
+              capabilities: [gpu]
+
+  postgres:
+    image: ${PILOT_POSTGRES_IMAGE:?Set the staged PostgreSQL 16 image by digest}
+    environment:
+      POSTGRES_DB: mawiid
+      POSTGRES_PASSWORD: ${PILOT_POSTGRES_PASSWORD:?Set the pilot database bootstrap password}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "mawiid"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  redis:
+    image: ${PILOT_REDIS_IMAGE:?Set the staged Redis 7 image by digest}
+
+  livekit:
+    ports: !reset []
+
+  ai:
+    volumes:
+      - ${PILOT_WHISPER_WEIGHTS:?Set the local Whisper large-v3 directory}:/models/whisper-large-v3:ro
+    environment:
+      MAWIID_STT_WHISPER_MODEL: /models/whisper-large-v3
+      MAWIID_STT_WHISPER_DEVICE: cpu
+      MAWIID_STT_WHISPER_COMPUTE_TYPE: int8
+      MAWIID_STT_VOXTRAL_ENABLED: "0"
+      MAWIID_MT_DEVICE: cpu
+      HF_HUB_OFFLINE: "1"
+
+networks:
+  default:
+    internal: true
+  ingress: {}
+
+volumes:
+  pgdata:

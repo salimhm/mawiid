@@ -2,6 +2,41 @@
 
 This Docker Compose bundle deploys the production Mawiid web app, API, Redis, and a self-hosted LiveKit server on one Debian VPS.
 
+## Sovereign pilot on a DGX-backed VM
+
+Use the pilot overlay on a VM with the allocated DGX GPU visible to Docker. The overlay uses PostgreSQL 16 for `lds-pilot-1`, Qwen2.5 7B AWQ, and the tenant-wide audit chain. Start with a fresh `mawiid` database and an approved pilot account. The existing libSQL volumes are separate from the pilot volume.
+
+1. Copy `.env.pilot.example` to `.env.pilot` for the individual database logins and model settings. Keep the shared `.env.production` specific to this installation and free of database credentials. Load the Redis 7, PostgreSQL 16, and vLLM images by digest and stage the Qwen and Whisper model folders offline. Set `AI_CUDA=0` and use the same gate token in `.env.agents` and `.env.gate`. Keep the warehouse settings empty.
+2. Run the existing LiveKit config renderer. Use Compose 2.24.4 or newer with `--env-file .env.production --env-file .env.pilot -p mawiid-pilot -f docker-compose.yml -f docker-compose.pilot.yml --profile ai`. Pass `.env.pilot` only for interpolation so each process receives its own database URL.
+3. Start only PostgreSQL. Run `bun run db:deploy:postgres` in the backend image with `DATABASE_URL` set to the database owner's connection to `postgres:5432/mawiid`. Use separate logins in the three `PILOT_*_DATABASE_URL` settings. Grant those logins membership in `gateway_role`, `mawiid_agents_role`, and `gate_role` respectively.
+4. Start the pilot services. The pilot Caddy configuration uses an internal CA. Install trust on the pilot clients before connecting.
+
+The gateway publishes TCP `8443`. The agents, Purpose Gate, model gateway, and vLLM listen on internal ports `8081`, `8082`, `8080`, and `8000`. LiveKit signaling goes through the TLS gateway. The overlay leaves the existing direct ICE and TURN ports unpublished. Verify a two-client media call on the intended private network. Capture the book's DNS and HTTPS egress checks from the model container.
+
+From the agents container, `GET http://model-gateway:8080/v1/models` should list `qwen2.5-7b-instruct`. Send `GET http://gate:8082/gate/status` with `Authorization: Bearer <gate-token>`. Expect HTTP 200 and `{"data":{"configured":false}}`. An Azimuth question should produce `gate_unconfigured` with no numeric result.
+
+Run `SELECT * FROM public.audit_verify_tenant();` with the gateway login to verify the tenant chain. The PostgreSQL pilot keeps chain rows beyond the 365-day marker until the book defines a chain-preserving retention procedure. Do the rollback rehearsal using two PostgreSQL-compatible images on the same `pgdata` volume.
+
+### Split DGX model gateway
+
+The split deployment runs Qwen2.5 on the DGX and serves it to the MAWIID VM over a loopback-only reverse SSH forward on port `8002`. The DGX run directory is `/workspace/mawiid-qwen25-pilot`. The `mawiid-qwen25-pilot` tmux session supervises vLLM and `mawiid-qwen25-vm-forward` maintains the SSH connection. The restricted forwarding key is dedicated to this model.
+
+On the VM, `mawiid-qwen25-relay` listens on the gateway IP of the internal Docker network `mawiid-qwen25-model` and forwards to VM loopback. `mawiid-qwen25-gateway` exposes the repository's model gateway on port `8080` inside that network. An application container on this network can use `MODEL_GATEWAY_URL=http://mawiid-qwen25-gateway:8080/v1` and `SERVED_MODEL_NAME=qwen2.5-7b-instruct`. Install the model API key from the restricted VM file `/home/mawiid/qwen25-pilot/model-api-key` in the agent process configuration.
+
+The [split services Compose file](docker-compose.pilot-dgx.yml) connects the agents to the existing model network and starts PostgreSQL 16, Redis 7, LiveKit, and the Purpose Gate on a separate internal application network. It has no published host ports.
+
+On the VM, this deployment is installed under `/home/mawiid/book-platform-pilot/state` as Compose project `mawiid-book-pilot`. From that directory, run `docker compose -p mawiid-book-pilot -f compose.yml ps` to see service health. The `migrate` service uses the database owner credential to apply migrations. The agents and the Purpose Gate each use a restricted PostgreSQL login. The gateway login is provisioned for the full application rollout.
+
+Adel requires the released policy files and their signatures in a read-only mount, with the corresponding public key in the agents configuration. The runtime on the DGX requires its own egress check before sovereign pilot sign-off.
+
+### Browser rehearsal
+
+The [rehearsal overlay](docker-compose.pilot-rehearsal.yml) adds the frontend, application backend, and optional CPU speech worker to the split pilot. On the VM, use the base and rehearsal Compose files together with `--profile speech`. It uses tailnet-only HTTPS on `9443` for the app and `9444` for LiveKit signaling. The rehearsal ICE listeners use TCP `17881` and UDP `17882`, bound to the VM's tailnet address. The existing Funnel listeners serve a separate application. The rehearsal network layout still needs a decision for the book's single-port deployment.
+
+The synthetic rehearsal used two isolated Chromium sessions on the VM. Both received audio and video, and the guest rejoined after a reload. One-speaker speech produced visible captions and stored transcript spans. Anis returned a cited answer, Azimuth returned `gate_unconfigured`, and the host confirmed and exported the recap. The tenant audit chain verified after the export.
+
+The first run with overlapping speech exceeded the VM's caption backlog. Measure caption latency and test media from two separate tailnet devices before a live meeting. The DGX model and diagnostic shell shared a network namespace that could reach external DNS and HTTPS, so synthetic input remains the test scope until the model's outbound traffic is restricted. Translated captions and Adel's signed packs are pending.
+
 For a complete handoff guide covering the project architecture, production operations, rollout, rollback limits, and troubleshooting, read [`docs/production-vps-deployment.md`](../../docs/production-vps-deployment.md).
 
 ## One command

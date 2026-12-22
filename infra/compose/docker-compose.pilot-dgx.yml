@@ -1,0 +1,112 @@
+services:
+  postgres:
+    image: ${PILOT_POSTGRES_IMAGE:?Set the PostgreSQL 16 image digest}
+    env_file: postgres.env
+    environment:
+      POSTGRES_DB: mawiid
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "mawiid"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: ${PILOT_REDIS_IMAGE:?Set the Redis 7 image digest}
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  livekit:
+    image: ${PILOT_LIVEKIT_IMAGE:?Set the LiveKit image digest}
+    command: ["--config", "/etc/livekit.yaml"]
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  migrate:
+    image: ${PILOT_BACKEND_IMAGE:?Set the pilot backend image}
+    command: ["bun", "run", "db:deploy:postgres"]
+    env_file: migration.env
+    profiles: ["setup"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  gate:
+    image: ${PILOT_BACKEND_IMAGE:?Set the pilot backend image}
+    user: "10002:10002"
+    command: ["bun", "run", "src/gate.ts"]
+    env_file: gate.env
+    environment:
+      INSTALL_TENANT_ID: lds-pilot-1
+      GATE_HOST: 0.0.0.0
+      GATE_PORT: "8082"
+      WAREHOUSE_URL: ""
+      WAREHOUSE_USER: ""
+      WAREHOUSE_PASSWORD: ""
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bun", "-e", "const r = await fetch('http://127.0.0.1:8082/health'); process.exit(r.ok ? 0 : 1)"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  agents:
+    image: ${PILOT_BACKEND_IMAGE:?Set the pilot backend image}
+    user: "10001:10001"
+    command: ["bun", "run", "src/agents.ts"]
+    env_file: agents.env
+    environment:
+      ENV: production
+      INSTALL_TENANT_ID: lds-pilot-1
+      REDIS_URL: redis://redis:6379
+      LIVEKIT_URL: http://livekit:7880
+      MODEL_GATEWAY_URL: http://mawiid-qwen25-gateway:8080/v1
+      SERVED_MODEL_NAME: qwen2.5-7b-instruct
+      PURPOSE_GATE_URL: http://gate:8082
+      AGENTS_HEALTH_HOST: 0.0.0.0
+      AGENTS_HEALTH_PORT: "8081"
+    networks:
+      - default
+      - model
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      livekit:
+        condition: service_started
+      gate:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bun", "-e", "const r = await fetch('http://127.0.0.1:8081/health'); process.exit(r.ok ? 0 : 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+networks:
+  default:
+    internal: true
+  model:
+    external: true
+    name: mawiid-qwen25-model
+
+volumes:
+  pgdata:
+  redisdata:

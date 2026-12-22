@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Downloads the pinned Qwen3 AWQ build into QWEN_MODEL_DIR and records its hashes (guideline §4.3).
+# Downloads the pinned Qwen2.5 AWQ build into QWEN_MODEL_DIR and records its hashes (guideline §4.3).
 #   /workspace/mawiid-run/qwen-download.sh            download, check, write SHA256SUMS
 #   /workspace/mawiid-run/qwen-download.sh --verify   check an offline copy against its SHA256SUMS
 # Settings come from env/qwen.conf (copy qwen.conf.example).

@@ -35,9 +35,9 @@ describe.skipIf(!url)('Anis Voice on a real Redis', () => {
         return Response.json({ id: 'x', object: 'chat.completion', created: 0, model: 'm', choices: [{ index: 0, message, finish_reason: answered ? 'stop' : 'tool_calls' }], usage: { prompt_tokens: 1, completion_tokens: 1 } })
       },
     })
-    process.env.LOCAL_LLM_BASE_URL = `http://127.0.0.1:${server.port}/v1`
+    process.env.MODEL_GATEWAY_URL = `http://127.0.0.1:${server.port}/v1`
     process.env.LOCAL_LLM_BASE_API_KEY = 'k'
-    process.env.LOCAL_LLM_MODEL = 'qwen3-30b-a3b'
+    process.env.SERVED_MODEL_NAME = 'qwen3-30b-a3b'
 
     redis = new RedisClient(url!)
     fixture = await create_test_vault()

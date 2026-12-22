@@ -5,6 +5,15 @@ import { lib_error } from '@lib/error.lib'
 import { service_vault } from '@module/main/vault/vault.service'
 import { dto_room } from '@module/tenant/room/room.dto'
 
+async function room_in_vault(database: ReturnType<typeof create_database_client>, room_uid: string, vault_id: number) {
+  if (!database.shared_vault) return
+  const route = await database.main_db.roomRoute.findFirst({
+    where: { room_uid, vault_id, deleted_at: null },
+    select: { room_route_id: true },
+  })
+  if (!route) throw lib_error.room_not_found
+}
+
 export const service_room = {
   async join(
     body: Static<typeof dto_room.join.body>,
@@ -22,6 +31,7 @@ export const service_room = {
     if (!vault) throw lib_error.forbidden
 
     const tenant = database.vault_db(vault.vault_database_url)
+    await room_in_vault(database, body.room_uid, vault.vault_id)
     return await tenant.$transaction(async (transaction) => {
       await transaction.room.updateMany({
         where: { room_uid: body.room_uid, deleted_at: null },
@@ -87,11 +97,15 @@ export const service_room = {
     if (!vault) throw lib_error.forbidden
 
     const tenant = database.vault_db(vault.vault_database_url)
+    const routes = database.shared_vault
+      ? await database.main_db.roomRoute.findMany({ where: { vault_id: vault.vault_id, deleted_at: null }, select: { room_uid: true } })
+      : null
     const page = query.page ?? 1
     const take = query.take ?? 20
     const where = {
       deleted_at: null,
       ...(query.room_uid ? { room_uid: query.room_uid } : {}),
+      ...(routes ? { AND: { room_uid: { in: routes.map((route) => route.room_uid) } } } : {}),
       room_members: {
         some: {
           user_id: payload.user_id,
@@ -129,10 +143,14 @@ export const service_room = {
     if (!vault) throw lib_error.forbidden
 
     const tenant = database.vault_db(vault.vault_database_url)
-    const access = await tenant.access.findFirst({
+    const access = database.shared_vault ? null : await tenant.access.findFirst({
       where: { user_id: payload.user_id, deleted_at: null },
     })
-    if (!Array.isArray(access?.actions) || !access.actions.includes('room.create')) throw lib_error.forbidden
+    if (database.shared_vault) {
+      if (vault.vault_owner_id !== payload.user_id || vault.vault_owner_type !== 'user') throw lib_error.forbidden
+    } else if (!Array.isArray(access?.actions) || !access.actions.includes('room.create')) {
+      throw lib_error.forbidden
+    }
 
     const user_ids = [...new Set([payload.user_id, ...(body.user_ids ?? [])])]
     const users = await database.main_db.user.count({
@@ -195,6 +213,7 @@ export const service_room = {
     if (!vault) throw lib_error.forbidden
 
     const tenant = database.vault_db(vault.vault_database_url)
+    await room_in_vault(database, body.room_uid, vault.vault_id)
     const room = await tenant.room.findFirst({
       where: { room_uid: body.room_uid, deleted_at: null },
       select: { room_id: true },
@@ -248,6 +267,7 @@ export const service_room = {
       room_member_status: { in: ['invited', 'waiting', 'active'] },
       room_member_role: 'host',
     }
+    await room_in_vault(database, body.room_uid, vault.vault_id)
     const room = await tenant.room.findFirst({
       where: { room_uid: body.room_uid, deleted_at: null },
       select: {

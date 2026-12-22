@@ -1,8 +1,30 @@
 import { PrismaLibSql } from '@prisma/adapter-libsql';
+import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient as MainClient } from '@db/generated/main/client.ts';
 import { PrismaClient as TenantClient } from '@db/generated/tenant/client.ts';
+import { PrismaClient as PostgresMainClient } from '@db/generated/postgres-main/client.ts';
+import { PrismaClient as PostgresTenantClient } from '@db/generated/postgres-tenant/client.ts';
+
+export const postgres_vault_location = 'postgres:pilot';
 
 export function create_database_client() {
+  const connection_string = process.env.DATABASE_URL?.trim();
+  if (connection_string) {
+    const adapter = () => new PrismaPg({ connectionString: connection_string });
+    const main_db = new PostgresMainClient({ adapter: adapter() }) as unknown as MainClient;
+    const tenant_db = new PostgresTenantClient({ adapter: adapter() }) as unknown as TenantClient;
+
+    function vault_db(location: string) {
+      if (location !== postgres_vault_location) throw new Error('Vault does not belong to the pilot database');
+      return tenant_db;
+    }
+
+    async function close() {
+      await Promise.all([main_db.$disconnect(), tenant_db.$disconnect()]);
+    }
+
+    return { main_db, vault_db, close, shared_vault: true };
+  }
   const main_db = new MainClient({
     adapter: new PrismaLibSql({
       url: process.env.TURSODB_URL!,
@@ -41,5 +63,5 @@ export function create_database_client() {
     await Promise.all(client.map((db) => db.$disconnect()));
   }
 
-  return { main_db, vault_db, close };
+  return { main_db, vault_db, close, shared_vault: false };
 }

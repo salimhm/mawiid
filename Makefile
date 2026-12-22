@@ -23,7 +23,7 @@ WAREHOUSE_CONTAINER := mawiid-warehouse
 WAREHOUSE_IMAGE     := postgres:17-alpine
 WAREHOUSE_PORT      ?= 55432
 # 3100 is the frontend, so the gate takes 3110.
-GATE_PORT           ?= 3110
+GATE_PORT           ?= 8082
 
 # make dev starts scripts/test_report.py in the background: it waits for the servers, runs the tests,
 # security probes and load tests, and writes reports/<timestamp>/report.md and .html (reports/latest).
@@ -254,14 +254,14 @@ backend: ## Run the local backend with the public LiveKit configuration
 		SMTP_USER="$$SMTP_USER" \
 		SMTP_FROM="$$SMTP_FROM" \
 		GOOGLE_APP_PASSWORD="$$GOOGLE_APP_PASSWORD" \
-		LOCAL_LLM_BASE_URL="$$LOCAL_LLM_BASE_URL" \
+		MODEL_GATEWAY_URL="$$MODEL_GATEWAY_URL" \
 		LOCAL_LLM_BASE_API_KEY="$$LOCAL_LLM_BASE_API_KEY" \
-		LOCAL_LLM_MODEL="$$LOCAL_LLM_MODEL" \
+		SERVED_MODEL_NAME="$$SERVED_MODEL_NAME" \
 		bun run postman:dev
 
 agents: ## Run the agents service (Anis, Adel, Azimuth) on the same database and Redis as `make backend`
 	@pkill -f '[b]un run --watch src/agents.ts' && echo "Stopped the agents service already running." && sleep 1 || true
-	@shell_llm_url="$$LOCAL_LLM_BASE_URL"; shell_llm_key="$$LOCAL_LLM_BASE_API_KEY"; shell_llm_model="$$LOCAL_LLM_MODEL"; \
+	@shell_llm_url="$$MODEL_GATEWAY_URL"; shell_llm_key="$$LOCAL_LLM_BASE_API_KEY"; shell_llm_model="$$SERVED_MODEL_NAME"; \
 		set -a; . $(BACKEND)/postman/.env.postman; set +a; \
 		postman_jwt_secret="$$JWT_SECRET_KEY"; \
 		postman_turso_url="$$TURSODB_URL"; \
@@ -275,13 +275,13 @@ agents: ## Run the agents service (Anis, Adel, Azimuth) on the same database and
 		cd $(BACKEND) && \
 		ENV=dev \
 		JWT_SECRET_KEY="$$postman_jwt_secret" \
-		LOCAL_LLM_BASE_URL="$${shell_llm_url:-$$LOCAL_LLM_BASE_URL}" \
+		MODEL_GATEWAY_URL="$${shell_llm_url:-$$MODEL_GATEWAY_URL}" \
 		LOCAL_LLM_BASE_API_KEY="$${shell_llm_key:-$$LOCAL_LLM_BASE_API_KEY}" \
-		LOCAL_LLM_MODEL="$${shell_llm_model:-$$LOCAL_LLM_MODEL}" \
+		SERVED_MODEL_NAME="$${shell_llm_model:-$$SERVED_MODEL_NAME}" \
 		MAWIID_TENANT_ID="$${MAWIID_TENANT_ID:-dev}" \
 		ANIS_LANGUAGE="$$ANIS_LANGUAGE" \
 		ADEL_PACKS="$$ADEL_PACKS" \
-		MAWIID_GATE_URL="$${MAWIID_GATE_URL:-http://127.0.0.1:$(GATE_PORT)}" \
+		PURPOSE_GATE_URL="$${PURPOSE_GATE_URL:-http://127.0.0.1:$(GATE_PORT)}" \
 		GATE_SERVICE_TOKEN="$$GATE_SERVICE_TOKEN" \
 		TURSODB_URL="$$postman_turso_url" \
 		TURSODB_TOKEN="$$postman_turso_token" \
@@ -302,12 +302,12 @@ warehouse: ## Start the demo sales warehouse for Azimuth (Postgres in Docker); w
 		docker start $(WAREHOUSE_CONTAINER) >/dev/null && echo "Demo warehouse running on 127.0.0.1:$(WAREHOUSE_PORT)"; exit 0; \
 	fi; \
 	if [ -f .env.gate ]; then \
-		ro=$$(sed -n 's#^AZIMUTH_WAREHOUSE_URL=postgres://mawiid_gate_ro:\([^@]*\)@127\.0\.0\.1:$(WAREHOUSE_PORT)/.*#\1#p' .env.gate); \
+		ro=$$(sed -n 's#^WAREHOUSE_URL=postgres://mawiid_gate_ro:\([^@]*\)@127\.0\.0\.1:$(WAREHOUSE_PORT)/.*#\1#p' .env.gate); \
 		[ -n "$$ro" ] || { echo ".env.gate does not point at a demo warehouse on 127.0.0.1:$(WAREHOUSE_PORT): move it away to start a new one."; exit 1; }; \
 		echo "Creating the demo warehouse with the password from the existing .env.gate (e.g. copied from another machine)"; \
 	else \
 		ro=$$(openssl rand -hex 16); \
-		(umask 077; printf 'AZIMUTH_WAREHOUSE_URL=postgres://mawiid_gate_ro:%s@127.0.0.1:%s/postgres\n' "$$ro" "$(WAREHOUSE_PORT)" > .env.gate); \
+		(umask 077; printf 'WAREHOUSE_URL=postgres://mawiid_gate_ro:%s@127.0.0.1:%s/postgres\n' "$$ro" "$(WAREHOUSE_PORT)" > .env.gate); \
 	fi; \
 	docker run -d --name $(WAREHOUSE_CONTAINER) \
 		-e POSTGRES_PASSWORD="$$(openssl rand -hex 16)" -e WAREHOUSE_RO_PASSWORD="$$ro" \
@@ -315,7 +315,7 @@ warehouse: ## Start the demo sales warehouse for Azimuth (Postgres in Docker); w
 		-p 127.0.0.1:$(WAREHOUSE_PORT):5432 $(WAREHOUSE_IMAGE) >/dev/null && \
 	echo "Started the demo warehouse on 127.0.0.1:$(WAREHOUSE_PORT) (its read-only login is in .env.gate)"
 
-gate: ## Run the Purpose Gate for Azimuth on 127.0.0.1:3110, same database as `make backend` (make warehouse first)
+gate: ## Run the Purpose Gate for Azimuth on 127.0.0.1:8082, same database as `make backend` (make warehouse first)
 	@pkill -f '[b]un run --watch src/gate.ts' && echo "Stopped the gate already running." && sleep 1 || true
 	@[ -f .env.gate ] || { echo "No .env.gate: run make warehouse first."; exit 1; }
 	@set -a; . $(BACKEND)/postman/.env.postman; set +a; \

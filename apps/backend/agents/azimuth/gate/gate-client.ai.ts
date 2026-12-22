@@ -10,7 +10,7 @@ export type azimuth_gate = {
 export type azimuth_gate_caller = { tenant_id: string; room_uid: string; user_id: number }
 
 export function azimuth_gate_config(env: Record<string, string | undefined> = process.env): azimuth_gate | null {
-  const url = env.MAWIID_GATE_URL?.trim()
+  const url = env.PURPOSE_GATE_URL?.trim()
   const token = env.GATE_SERVICE_TOKEN?.trim()
   return url && token ? { url: url.replace(/\/+$/, ''), token } : null
 }

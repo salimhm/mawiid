@@ -13,10 +13,15 @@ export function warehouse_kind(url: string) {
   return null
 }
 
-export function create_warehouse_client(url = process.env.AZIMUTH_WAREHOUSE_URL ?? ''): warehouse_client {
+export function create_warehouse_client(url: string, username = '', password = ''): warehouse_client {
   const kind = warehouse_kind(url)
-  if (!kind) throw new Error('AZIMUTH_WAREHOUSE_URL must be a postgres:// or sqlite: URL')
-  const sql = new SQL(url)
+  if (!kind) throw new Error('WAREHOUSE_URL must be a postgres:// or sqlite: URL')
+  const connection_url = new URL(url)
+  if (kind === 'postgres') {
+    if (username) connection_url.username = username
+    if (password) connection_url.password = password
+  }
+  const sql = new SQL(connection_url.href)
   if (kind === 'postgres') {
     return {
       kind,

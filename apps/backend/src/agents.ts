@@ -20,7 +20,7 @@ import { service_retention } from '@module/main/retention/retention.service'
 //   bun run src/agents.ts
 // Four loops: the Clerk (rules, no model), Anis Voice and Anis Scribe (Qwen3), and Adel
 // (detectors and rules, with the Explainer on Qwen3). Voice and Scribe run only when
-// LOCAL_LLM_* is set; the Clerk and Adel run either way (sign-off check 3; Adel then flags with
+// MODEL_GATEWAY_URL or SERVED_MODEL_NAME is set; the Clerk and Adel run either way (sign-off check 3; Adel then flags with
 // the default note).
 const agents_poll_ms = Number(process.env.AGENTS_POLL_MS) || 1000
 const agents_cues_poll_ms = 250
@@ -31,7 +31,7 @@ const agents_model_probe_ms = 30_000
 
 function voice_configured() {
   try {
-    return Boolean(ai_model_id() && process.env.LOCAL_LLM_BASE_URL)
+    return Boolean(ai_model_id() && process.env.MODEL_GATEWAY_URL)
   } catch {
     return false
   }
@@ -58,7 +58,8 @@ function agents_preflight() {
   // with these keys, so they must not be set for this process.
   const cloud = ['VOLTAGENT_PUBLIC_KEY', 'VOLTAGENT_SECRET_KEY'].filter((name) => process.env[name])
   if (cloud.length) throw new Error(`Unset ${cloud.join(' and ')}: agent telemetry must stay inside the install (red line 2)`)
-  if (process.env.AZIMUTH_WAREHOUSE_URL) throw new Error('Unset AZIMUTH_WAREHOUSE_URL: only the Purpose Gate holds the warehouse credential (red line 5)')
+  const warehouse_env = ['WAREHOUSE_URL', 'WAREHOUSE_USER', 'WAREHOUSE_PASSWORD', 'AZIMUTH_WAREHOUSE_URL']
+  if (warehouse_env.some((name) => process.env[name])) throw new Error('Warehouse configuration belongs only in the Purpose Gate process')
   // Every AI record carries tenant_id (architecture §8); missing outside dev is a hard stop.
   lib_tenant_id()
 }
@@ -113,23 +114,23 @@ if (import.meta.main) {
     server = ai_agents_serve(redis, { voice: Boolean(voice), slots })
     console.log(`agents service health on http://${server.hostname}:${server.port}/health and /metrics`)
   } catch (error) {
-    const port = process.env.AGENTS_HEALTH_PORT || '3200'
+    const port = process.env.AGENTS_HEALTH_PORT || '8081'
     console.warn(
       (error as { code?: string })?.code === 'EADDRINUSE'
         ? `agents service: port ${port} is in use, so no /health or /metrics here. Another agents service is probably running (make stop), or set AGENTS_HEALTH_PORT.`
         : `agents service: no /health or /metrics (${ai_error_name(error)})`,
     )
   }
-  console.log(`agents service started (clerk${voice ? ', anis voice, anis scribe' : '; anis voice and scribe off: LOCAL_LLM_* not set'}, poll ${agents_poll_ms} ms)`)
+  console.log(`agents service started (clerk${voice ? ', anis voice, anis scribe' : '; anis voice and scribe off: MODEL_GATEWAY_URL or SERVED_MODEL_NAME not set'}, poll ${agents_poll_ms} ms)`)
   console.log(
     'error' in adel_packs
       ? `adel off: packs not loaded (${adel_packs.error.code})`
-      : `adel on: ${adel_packs.map((pack) => `${pack.pack_id} ${pack.pack_version}${pack.signature === 'verified' ? '' : ' (unsigned, dev)'}`).join(', ')}; explainer ${voice ? 'on Qwen3' : 'off, rules only'}`,
+      : `adel on: ${adel_packs.map((pack) => `${pack.pack_id} ${pack.pack_version}${pack.signature === 'verified' ? '' : ' (unsigned, dev)'}`).join(', ')}; explainer ${voice ? 'on the model gateway' : 'off, rules only'}`,
   )
-  console.log(azimuth ? `azimuth on: gate ${gate!.url}` : `azimuth off: ${voice ? 'MAWIID_GATE_URL or GATE_SERVICE_TOKEN not set' : 'LOCAL_LLM_* not set'}`)
+  console.log(azimuth ? `azimuth on: gate ${gate!.url}` : `azimuth off: ${voice ? 'PURPOSE_GATE_URL or GATE_SERVICE_TOKEN not set' : 'MODEL_GATEWAY_URL or SERVED_MODEL_NAME not set'}`)
 
   const { meeting_days, audit_days } = lib_retention()
-  console.log(`retention on: meetings ${meeting_days} days after they end, audit ${audit_days} days`)
+  console.log(`retention on: meetings ${meeting_days} days after they end, audit ${database.shared_vault ? 'append-only' : `${audit_days} days`}`)
 
   // Not awaited with the loops below: it sleeps longer than a stop should wait.
   void every(agents_retention_poll_ms, is_stopping, 'Retention', async () => {

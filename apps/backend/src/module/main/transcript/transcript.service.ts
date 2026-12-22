@@ -134,6 +134,7 @@ export const service_transcript = {
   },
 
   async migrate(room_uid: string, database: ReturnType<typeof create_database_client>) {
+    if (database.shared_vault) return;
     const route = await database.main_db.roomRoute.findFirst({
       where: { room_uid, deleted_at: null },
       select: { vault: { select: { vault_database_url: true } } },

@@ -32,7 +32,7 @@ function adel_client() {
 // Qwen3 is used when LOCAL_LLM_* is set, as in the agents service; otherwise the rules.
 function adel_model_on() {
   try {
-    return Boolean(ai_model_id() && process.env.LOCAL_LLM_BASE_URL)
+    return Boolean(ai_model_id() && process.env.MODEL_GATEWAY_URL)
   } catch {
     return false
   }

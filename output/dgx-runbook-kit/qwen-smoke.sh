@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Smoke tests for the Qwen3 server (guideline §4.6 and §4.7).
+# Smoke tests for the authenticated Qwen2.5 DGX process.
 #   On the DGX:  /workspace/mawiid-run/qwen-smoke.sh
 #   On the VM:   QWEN_API_KEY=<key> ./qwen-smoke.sh http://172.17.0.1:8001/v1
-# On the DGX it also checks the log (no prompt body, KV cache size) and GPU 3.
+# On the DGX it also checks the log (no prompt body, KV cache size).
 set -uo pipefail
 
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 [ -f "$here/env/qwen.conf" ] && . "$here/env/qwen.conf"
-base=${1:-http://127.0.0.1:${QWEN_PORT:-8001}/v1}
-model=${QWEN_SERVED_NAME:-qwen3-30b-a3b}
+base=${1:-http://127.0.0.1:${QWEN_PORT:-8000}/v1}
+model=${QWEN_SERVED_NAME:-qwen2.5-7b-instruct}
 key=${QWEN_API_KEY:?set QWEN_API_KEY or env/qwen.conf}
 local_run=$([ -f "$here/logs/qwen.log" ] && [ -z "${1:-}" ] && echo 1 || echo 0)
 marker="Marker-$RANDOM$RANDOM"
@@ -59,24 +59,17 @@ if [ "$local_run" = 1 ]; then
   hits=$(grep -c "$marker" "$here/logs/qwen.log")
   [ "$hits" = 0 ] && pass "prompt marker absent from logs/qwen.log" || fail "prompt marker found $hits times in logs/qwen.log"
 
-  # 5. KV cache: 16,384 tokens or more (guideline §3.2 rule 4).
+  # 5. Verify the KV cache fits the configured context.
   kv=$(grep -oE 'GPU KV cache size: [0-9,]+ tokens' "$here/logs/qwen.log" | tail -1 | grep -oE '[0-9,]+' | tr -d ,)
-  if [ -n "$kv" ] && [ "$kv" -ge "${QWEN_MAX_MODEL_LEN:-16384}" ]; then
+  if [ -n "$kv" ] && [ "$kv" -ge "${QWEN_MAX_MODEL_LEN:-8192}" ]; then
     pass "KV cache $kv tokens"
   else
-    fail "KV cache ${kv:-unknown} tokens: add --enforce-eager (QWEN_EXTRA_ARGS) or lower QWEN_MAX_MODEL_LEN to 8192"
+    fail "KV cache ${kv:-unknown} tokens: add --enforce-eager (QWEN_EXTRA_ARGS)"
   fi
 
-  # 6. GPU 3 holds two processes and stays under 39 GB.
-  gpu=${QWEN_GPU:-3}
-  used=$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -i "$gpu" | tr -d ' ')
-  uuid=$(nvidia-smi --query-gpu=uuid --format=csv,noheader -i "$gpu" | tr -d ' ')
-  procs=$(nvidia-smi --query-compute-apps=gpu_uuid --format=csv,noheader | tr -d ' ' | grep -c "$uuid")
-  [ "$procs" -ge 2 ] && pass "GPU $gpu runs $procs processes (Voxtral and Qwen3)" || fail "GPU $gpu runs $procs process(es), expected Voxtral and Qwen3"
-  [ "$used" -lt 39936 ] && pass "GPU $gpu uses ${used} MiB" || fail "GPU $gpu uses ${used} MiB, over 39 GB"
 fi
 
 echo
 [ "$failed" = 0 ] && echo "all smoke tests passed" || echo "some smoke tests failed"
-echo "Last check by hand: a test room still gets Darija captions from Voxtral at normal speed."
+echo "Last check by hand: a test room still gets Darija captions from the pilot Whisper worker."
 exit "$failed"

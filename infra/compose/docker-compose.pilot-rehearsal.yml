@@ -1,0 +1,78 @@
+services:
+  backend:
+    image: ${PILOT_BACKEND_IMAGE:?Set the pilot backend image}
+    command: ["bun", "run", "src/app.ts"]
+    env_file: backend.env
+    environment:
+      ENV: production
+      INSTALL_TENANT_ID: lds-pilot-1
+      BACKEND_PORT: "3000"
+      REDIS_URL: redis://redis:6379
+      LIVEKIT_URL: http://livekit:7880
+      PUBLIC_APP_URL: https://${REHEARSAL_HOST:?Set the tailnet DNS hostname}:9443
+      LIVEKIT_PUBLIC_URL: wss://${REHEARSAL_HOST:?Set the tailnet DNS hostname}:9444
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      livekit:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "bun", "-e", "const r = await fetch('http://127.0.0.1:3000/health'); process.exit(r.ok ? 0 : 1)"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  livekit:
+    volumes:
+      - ./livekit.rehearsal.yaml:/etc/livekit.yaml:ro
+    networks:
+      - default
+      - rehearsal_edge
+    ports:
+      - "${REHEARSAL_TAIL_IP:?Set the VM tailnet IPv4 address}:17881:17881/tcp"
+      - "${REHEARSAL_TAIL_IP:?Set the VM tailnet IPv4 address}:17882:17882/udp"
+
+  web:
+    image: ${REHEARSAL_WEB_IMAGE:?Set the rehearsal frontend image}
+    volumes:
+      - ./Caddyfile.rehearsal:/etc/caddy/Caddyfile:ro
+    networks:
+      - default
+      - rehearsal_edge
+    ports:
+      - "127.0.0.1:39443:3080/tcp"
+      - "127.0.0.1:39444:3081/tcp"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  speech:
+    image: ${REHEARSAL_SPEECH_IMAGE:-mawiid-book-rehearsal-speech:cpu}
+    profiles: ["speech"]
+    env_file: speech.env
+    environment:
+      LIVEKIT_URL: ws://livekit:7880
+      MAWIID_BACKEND_URL: http://backend:3000
+      MAWIID_STT_WHISPER_MODEL: /models/whisper-large-v3
+      MAWIID_STT_WHISPER_DEVICE: cpu
+      MAWIID_STT_WHISPER_COMPUTE_TYPE: int8
+      MAWIID_STT_WHISPER_CPU_THREADS: "3"
+      MAWIID_STT_INSTANCES: "1"
+      MAWIID_STT_VOXTRAL_ENABLED: "0"
+      MAWIID_MT_DEVICE: cpu
+      HF_HUB_OFFLINE: "1"
+    volumes:
+      - ../models/whisper-large-v3:/models/whisper-large-v3:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+      livekit:
+        condition: service_started
+    restart: unless-stopped
+
+networks:
+  rehearsal_edge: {}

@@ -1,0 +1,29 @@
+{
+  admin off
+  auto_https off
+}
+
+:3080 {
+  encode zstd gzip
+  header {
+    -Server
+    X-Content-Type-Options nosniff
+    Referrer-Policy strict-origin-when-cross-origin
+  }
+  @private path /api/transcript/internal* /api/webhook/* /api/openapi*
+  handle @private {
+    respond 404
+  }
+  handle_path /api/* {
+    reverse_proxy backend:3000
+  }
+  handle {
+    root * /srv
+    try_files {path} /index.html
+    file_server
+  }
+}
+
+:3081 {
+  reverse_proxy livekit:7880
+}

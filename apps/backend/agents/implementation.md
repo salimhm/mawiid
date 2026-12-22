@@ -2,7 +2,7 @@
 
 ## Implemented
 
-- `registery/index.ts`: Qwen3 on the DGX (vLLM, OpenAI-compatible), the only model provider. Reads `LOCAL_LLM_BASE_URL`, `LOCAL_LLM_MODEL` and `LOCAL_LLM_BASE_API_KEY`. `ai_model()` builds the provider on first use (and again if the address or key changes), so tests and the HTTP backend can load it without the model configured; `ai_model_id()` gives the model name for `ai_usage`.
+- `registery/index.ts`: Qwen2.5 on the DGX pilot (vLLM through the OpenAI-compatible model gateway), the only model provider. Reads `MODEL_GATEWAY_URL`, `SERVED_MODEL_NAME` and `LOCAL_LLM_BASE_API_KEY`. `ai_model()` builds the provider on first use (and again if the address or key changes), so tests and the HTTP backend can load it without the model configured; `ai_model_id()` gives the model name for `ai_usage`.
 - `workflow/router.ts`: picks the agent with no model call, in the book's order (§7.4):
   1. a name addressed (Anis or Azimuth) → that agent;
   2. a data question (how much, combien, montant, شحال, قداش, كم, a quarter or a year…) with a term of an approved catalog view → Azimuth;
@@ -45,7 +45,7 @@ Not done: the frontend panel, the tenant-admin pack setting (env vars for now), 
 
 ### Testing Adel with Qwen3
 
-From `apps/backend`, with `LOCAL_LLM_BASE_URL` (with `http://`), `LOCAL_LLM_MODEL` and `LOCAL_LLM_BASE_API_KEY` in the root `.env`, and `ENV=dev` (the draft packs are unsigned):
+From `apps/backend`, with `MODEL_GATEWAY_URL` (with `http://`), `SERVED_MODEL_NAME` and `LOCAL_LLM_BASE_API_KEY` in the root `.env`, and `ENV=dev` (the draft packs are unsigned):
 
 1. `bun run llm:check`: Qwen3 answers.
 2. `ENV=dev ADEL_PACKS=gdpr,dora,nis2 bun run adel:check`: 14 sample phrases (fr, en, Darija, mixed Darija and French, one prompt injection, two with no hit) through the real pipeline on a throwaway local vault. Each flag shows its pack, clause, severity, `by model` or `by rules (model: <why>)`, and the note. Expected: one flag per pack that covers the hit, all `by model`, no value, name or verdict in any note, the last two phrases `no flag`. `bun run adel:check "<your phrase>"` tries one phrase; `--rules` runs without the model.
@@ -67,7 +67,7 @@ Questions on company figures, answered only from approved views, through the Pur
   7. the source line (`Source : Ventes par ville et trimestre · 1 ligne.`), then the answer is saved once with its `ai_usage` rows and the audit row (ids only).
   For an Arabic question spoken in the meeting, the phrase's saved French (or English) translation is added for the term match and the Planner.
 - `azimuth/planner/`, `azimuth/speaker/`: prompts (drafts: planner `draft-2026-12-18`, speaker `draft-2026-12-11`, for Sagin to approve) and agents. `azimuth/answer/`: language, the fixed sentences in en, fr and ar, number formats, the figure check and the template. `azimuth/catalog/`: catalog read and the router's terms (cached 60 s). `azimuth/gate/`: the gate client.
-- `azimuth/azimuth-loop.ai.ts`: consumer group `azimuth` on each room stream, in the agents service (`src/agents.ts`), 3 questions at a time. Each answer goes on `mawiid.azimuth.v1` to the asker only. The loop starts only with `LOCAL_LLM_*`, `MAWIID_GATE_URL` and `GATE_SERVICE_TOKEN` set (log `azimuth on: gate <url>`), and keeps `agents:azimuth:alive` fresh so `POST /azimuth/ask` answers 503 when it is off. The agents service refuses to start if it sees `AZIMUTH_WAREHOUSE_URL`.
+- `azimuth/azimuth-loop.ai.ts`: consumer group `azimuth` on each room stream, in the agents service (`src/agents.ts`), 3 questions at a time. Each answer goes on `mawiid.azimuth.v1` to the asker only. The loop starts only with `LOCAL_LLM_*`, `PURPOSE_GATE_URL` and `GATE_SERVICE_TOKEN` set (log `azimuth on: gate <url>`), and keeps `agents:azimuth:alive` fresh so `POST /azimuth/ask` answers 503 when it is off. The agents service refuses to start if it sees `WAREHOUSE_URL`.
 - `tools/azimuth_tool/`: `catalog_list_views` and `catalog_describe_view` (columns without their warehouse `source`). The user always comes from the call context, never from the model.
 - `anis/clerk/clerk.ai.ts`: a question to Azimuth is not meeting content for Anis's goal coverage (`clerk_agent_question`).
 - HTTP and data: `POST /azimuth/ask` and `GET /azimuth/ask` (`src/module/tenant/azimuth/`), the gate (`src/module/main/gate/`, its own process `src/gate.ts`), the catalog (`src/module/main/azimuth/`). Each has its `implementation.md`. Tables `azimuth_view`, `azimuth_grant` (main) and `azimuth_query` (vault). Contract: `room_topic.azimuth`, `type_azimuth_answer`, `type_room_event_azimuth_answer` in `packages/contracts/src/room.ts`. Metrics: `mawiid_agents_azimuth_answers_total{outcome}`, `mawiid_agents_azimuth_seconds`.
@@ -77,7 +77,7 @@ Not done: the frontend (the "Azimuth, …" wake words, the answer card, the list
 
 ### Testing Azimuth with Qwen3
 
-From `apps/backend`, with `LOCAL_LLM_BASE_URL`, `LOCAL_LLM_MODEL` and `LOCAL_LLM_BASE_API_KEY` in the root `.env`:
+From `apps/backend`, with `MODEL_GATEWAY_URL`, `SERVED_MODEL_NAME` and `LOCAL_LLM_BASE_API_KEY` in the root `.env`:
 
 1. `bun run llm:check`: Qwen3 answers.
 2. `bun run azimuth:check`: 11 questions (French, English, Arabic, Darija, a ranking, a comparison, a masked client, payroll without a grant, a city that is not in the data, a prompt injection) through the real pipeline, with an in-process gate and a throwaway SQLite warehouse. Each shows the status, outcome, plan and answer, then `as expected` or not. Expected: the right figures, `no_grant` for payroll, no figure for Agadir, and never the masked client name (the script exits with an error if it leaks). `bun run azimuth:check "<your question>"` tries one question.

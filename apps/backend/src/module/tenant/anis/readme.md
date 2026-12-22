@@ -193,7 +193,7 @@ only says that there was one. A question said aloud is a phrase of the meeting, 
 In the panel, a question goes to Voice; the page answers from what it heard when Voice is not
 running or has not answered in 10 s. Cited phrases this page heard show as quotes.
 
-Voice runs when `LOCAL_LLM_BASE_URL`, `LOCAL_LLM_MODEL` (and `LOCAL_LLM_BASE_API_KEY`) are set for the
+Voice runs when `MODEL_GATEWAY_URL`, `SERVED_MODEL_NAME` (and `LOCAL_LLM_BASE_API_KEY`) are set for the
 agents service; the Clerk runs either way.
 
 Language: Voice answers and Scribe writes the recap in English, whatever the language of the
@@ -255,10 +255,10 @@ Tests: `src/module/tenant/anis/anis-meetings.test.ts`.
 
 ## Health and metrics (`src/ai/metrics.ai.ts`)
 
-The agents service serves `GET /health` and `GET /metrics` on `AGENTS_HEALTH_PORT` (3200),
+The agents service serves `GET /health` and `GET /metrics` on `AGENTS_HEALTH_PORT` (8081),
 bound to `AGENTS_HEALTH_HOST` (127.0.0.1). Health is `ok`, `degraded` (the model does not answer:
 the Clerk still works) or `unhealthy` (503: Redis down or the Clerk loop stalled for 60 s); the
-compose healthcheck calls it. The model is probed every 30 s (`GET {LOCAL_LLM_BASE_URL}/models`,
+compose healthcheck calls it. The model is probed every 30 s (`GET {MODEL_GATEWAY_URL}/models`,
 across the tunnel). Metrics: loop passes and failures, Clerk runs and alerts by kind, Voice
 answers by outcome and their time (histogram, target 8 s), Scribe runs by status, model up, model
 calls in flight and queued. Labels are outcomes and kinds only, never a room or meeting text.
