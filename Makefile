@@ -281,6 +281,9 @@ agents: ## Run the agents service (Anis, Adel, Azimuth) on the same database and
 		MAWIID_TENANT_ID="$${MAWIID_TENANT_ID:-dev}" \
 		ANIS_LANGUAGE="$$ANIS_LANGUAGE" \
 		ADEL_PACKS="$$ADEL_PACKS" \
+		ADEL_PACKS_DIR="$$ADEL_PACKS_DIR" \
+		ADEL_PACK_PUBLIC_KEY="$$ADEL_PACK_PUBLIC_KEY" \
+		ADEL_PACK_OVERLAY="$$ADEL_PACK_OVERLAY" \
 		MAWIID_GATE_URL="$${MAWIID_GATE_URL:-http://127.0.0.1:$(GATE_PORT)}" \
 		GATE_SERVICE_TOKEN="$$GATE_SERVICE_TOKEN" \
 		TURSODB_URL="$$postman_turso_url" \
