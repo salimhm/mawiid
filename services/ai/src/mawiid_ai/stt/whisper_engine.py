@@ -4,6 +4,7 @@ so the voice detector cuts the stream into phrases and each phrase is transcribe
 from __future__ import annotations
 
 import logging
+import math
 import os
 import threading
 import time
@@ -11,7 +12,16 @@ from collections.abc import Iterable, Mapping
 
 import numpy as np
 
-from mawiid_ai.stt.base import SAMPLE_RATE, ResultKind, SttEngine, SttError, SttStream, Transcript, to_float32
+from mawiid_ai.stt.base import (
+    SAMPLE_RATE,
+    ResultKind,
+    ScoredText,
+    SttEngine,
+    SttError,
+    SttStream,
+    Transcript,
+    to_float32,
+)
 from mawiid_ai.stt.config import ALL_LANGUAGES, LANGUAGES, VadSettings, WhisperSettings
 from mawiid_ai.stt.dialect import ArabicVariant
 from mawiid_ai.stt.postprocess import (
@@ -200,17 +210,26 @@ class WhisperEngine(SttEngine):
         )
         # faster-whisper drops a segment only when it is both likely silence and low-confidence;
         # its made-up phrases are confident, so either sign alone is enough here.
-        kept = (
-            segment.text
+        kept = [
+            segment
             for segment in segments
             if segment.no_speech_prob <= s.max_no_speech_prob
             and segment.compression_ratio <= _MAX_COMPRESSION_RATIO
             and (min_logprob is None or segment.avg_logprob >= min_logprob)
-        )
-        text = clean_text("".join(kept), language)
+        ]
+        text = clean_text("".join(segment.text for segment in kept), language)
         if not text or is_hallucination(text) or repeats_context(text, context):
             return ""
-        return collapse_repeats(text)
+        return ScoredText(collapse_repeats(text), _confidence(kept))
+
+
+def _confidence(segments: list) -> float | None:
+    """The average probability of the words kept, long segments weighing more."""
+    size = sum(len(segment.text) for segment in segments)
+    if not size:
+        return None
+    logprob = sum(segment.avg_logprob * len(segment.text) for segment in segments) / size
+    return min(1.0, math.exp(logprob))
 
 
 class WhisperStream(SttStream):
@@ -286,6 +305,7 @@ class WhisperStream(SttStream):
         prompted = LANGUAGES[language].context_prompt
         engine = self._engine_for(language)
         text = engine.transcribe(audio, language, context=self._context if prompted else "")
+        confidence = getattr(text, "confidence", None)
         if not text:
             return None
         if implausible_length(text, len(audio) / SAMPLE_RATE):
@@ -302,7 +322,7 @@ class WhisperStream(SttStream):
                 language = self._language = variant
         if prompted and len(text) >= _MIN_CONTEXT_CHARS:
             self._context = previous_text(self._context, text, self._engine.settings.context_chars)
-        return self._result(ResultKind.FINAL, text, language, start_sample, start_sample + len(audio), engine.name)
+        return self._result(ResultKind.FINAL, text, language, start_sample, start_sample + len(audio), engine.name, confidence)
 
     def _maybe_partial(self) -> Transcript | None:
         if not self._engine.partials or self._degraded >= 1 or not self._vad.in_speech:
@@ -345,7 +365,14 @@ class WhisperStream(SttStream):
         return self._engine
 
     def _result(
-        self, kind: ResultKind, text: str, language: str, start_sample: int, end_sample: int, engine: str
+        self,
+        kind: ResultKind,
+        text: str,
+        language: str,
+        start_sample: int,
+        end_sample: int,
+        engine: str,
+        confidence: float | None = None,
     ) -> Transcript:
         return Transcript(
             kind=kind,
@@ -354,4 +381,5 @@ class WhisperStream(SttStream):
             start=self._offset + start_sample / SAMPLE_RATE,
             end=self._offset + end_sample / SAMPLE_RATE,
             engine=engine,
+            confidence=confidence,
         )

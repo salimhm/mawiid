@@ -1,5 +1,7 @@
 import { RoomEvent } from 'livekit-client'
 import { randomId } from '../lib/utils'
+import { isAdelFlag } from '../lib/adel'
+import { isAzimuthEvent } from '../lib/azimuth'
 
 // LiveKit data messages (chat, typing, reactions, moderation notices). Port of
 // create_participant_signal from
@@ -10,6 +12,12 @@ export const ROOM_TOPIC = {
     moderation: 'mawiid.moderation.v1',
     typing: 'mawiid.typing.v1',
     reaction: 'mawiid.reaction.v1',
+    // Anis's Clerk, from the agents service, to the host only.
+    anis: 'mawiid.anis.v1',
+    // Adel's flags, from the agents service, to the host and moderators only.
+    adel: 'mawiid.adel.v1',
+    // Azimuth's answers, from the agents service, to the person who asked only.
+    azimuth: 'mawiid.azimuth.v1',
 }
 
 const LIMIT = {
@@ -18,6 +26,10 @@ const LIMIT = {
     reactionIntervalMs: 250,
     reactionMaxLength: 16,
     payloadMaxBytes: 1024,
+    // An answer with its citations; LiveKit's reliable limit is 15 KiB.
+    anisMaxBytes: 15 * 1024,
+    adelMaxBytes: 15 * 1024,
+    azimuthMaxBytes: 15 * 1024,
     // Chat text is up to 3,000 characters; LiveKit's reliable limit is 15 KiB.
     messageMaxBytes: 15 * 1024,
 }
@@ -69,7 +81,38 @@ const isMessage = (value) =>
     && typeof value.message_text === 'string'
     && typeof value.created_at === 'string'
 
-export function createRoomSignal(room, { onMessage, onTyping, onReaction, onModeration } = {}) {
+const ANIS_KINDS = ['goal_open']
+const ANIS_STATES = ['open', 'touched', 'covered']
+
+const isAnisAlert = (value) =>
+    isRecord(value)
+    && value.type === 'anis.alert'
+    && typeof value.room_uid === 'string'
+    && Number.isInteger(value.anis_alert_id)
+    && ANIS_KINDS.includes(value.kind)
+    && (value.severity === 'warn' || value.severity === 'alert')
+    && typeof value.title === 'string'
+    && typeof value.text === 'string'
+    && Array.isArray(value.item_keys)
+
+const isAnisItems = (value) =>
+    isRecord(value)
+    && value.type === 'anis.items'
+    && typeof value.room_uid === 'string'
+    && Array.isArray(value.items)
+    && value.items.every((item) => isRecord(item) && typeof item.key === 'string' && ANIS_STATES.includes(item.state))
+
+const isAnisAnswer = (value) =>
+    isRecord(value)
+    && value.type === 'anis.answer'
+    && typeof value.room_uid === 'string'
+    && typeof value.anis_question_uid === 'string'
+    && (value.status === 'answered' || value.status === 'failed')
+    && typeof value.answer === 'string'
+    && Array.isArray(value.span_ids)
+    && Array.isArray(value.not_sure)
+
+export function createRoomSignal(room, { onMessage, onTyping, onReaction, onModeration, onAnis, onAdel, onAzimuth } = {}) {
     const typingTimers = new Map()
     let typingActive = false
     let typingSentAt = 0
@@ -95,6 +138,30 @@ export function createRoomSignal(room, { onMessage, onTyping, onReaction, onMode
             const event = parse(payload, LIMIT.messageMaxBytes)
             if (isMessage(event))
                 onMessage?.(event)
+            return
+        }
+        if (topic === ROOM_TOPIC.anis) {
+            if (participant)
+                return
+            const event = parse(payload, LIMIT.anisMaxBytes)
+            if (isAnisAlert(event) || isAnisItems(event) || isAnisAnswer(event))
+                onAnis?.(event)
+            return
+        }
+        if (topic === ROOM_TOPIC.adel) {
+            if (participant)
+                return
+            const event = parse(payload, LIMIT.adelMaxBytes)
+            if (isAdelFlag(event))
+                onAdel?.(event)
+            return
+        }
+        if (topic === ROOM_TOPIC.azimuth) {
+            if (participant)
+                return
+            const event = parse(payload, LIMIT.azimuthMaxBytes)
+            if (isAzimuthEvent(event))
+                onAzimuth?.(event)
             return
         }
         if (topic === ROOM_TOPIC.moderation) {

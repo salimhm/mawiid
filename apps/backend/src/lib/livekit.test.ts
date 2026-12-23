@@ -26,6 +26,7 @@ function dispatch(id: string, agentName: string, status?: number) {
 
 afterEach(() => {
   for (const spy of [list_rooms, create_room, list_dispatch, create_dispatch, delete_dispatch]) spy.mockReset()
+  delete process.env.MAWIID_AGENTS_MODE
 })
 
 describe('lib_livekit_translator_start', () => {
@@ -35,6 +36,18 @@ describe('lib_livekit_translator_start', () => {
     create_dispatch.mockResolvedValue(dispatch('AD_1', agent_name))
 
     const started = await lib.lib_livekit_translator_start(room_uid)
+
+    // Agents mode is on by default: the worker transcribes for Anis even without captions.
+    expect(create_dispatch).toHaveBeenCalledWith(room_uid, agent_name, { metadata: JSON.stringify({ room_uid, agents: true }) })
+  })
+
+  test('without agents mode the worker is told only the room', async () => {
+    process.env.MAWIID_AGENTS_MODE = '0'
+    list_rooms.mockResolvedValue([new Room({ name: room_uid })])
+    list_dispatch.mockResolvedValue([])
+    create_dispatch.mockResolvedValue(dispatch('AD_1', agent_name))
+
+    await lib.lib_livekit_translator_start(room_uid)
 
     expect(create_dispatch).toHaveBeenCalledWith(room_uid, agent_name, { metadata: JSON.stringify({ room_uid }) })
     expect(started?.id).toBe('AD_1')
@@ -97,7 +110,8 @@ describe('lib_livekit_translator_stop', () => {
 })
 
 describe('lib_livekit_ensure', () => {
-  test('creates the room without the translator, with a spare seat for it', async () => {
+  test('creates the room with the translator when translation is on', async () => {
+    process.env.MAWIID_AGENTS_MODE = '0'
     list_rooms.mockResolvedValue([])
     create_room.mockResolvedValue(new Room({ name: room_uid }))
 
@@ -107,6 +121,17 @@ describe('lib_livekit_ensure', () => {
     // The translator joins only when someone turns captions on, through the checked dispatch.
     expect(options?.agents).toBeUndefined()
     // The caption agent gets a seat of its own: people keep all 12.
+    expect(options?.maxParticipants).toBe(13)
+  })
+
+  test('agents mode: the worker joins at room start, translation on or not (guideline §8.1)', async () => {
+    list_rooms.mockResolvedValue([])
+    create_room.mockResolvedValue(new Room({ name: room_uid }))
+
+    await lib.lib_livekit_ensure({ room_uid, room_max_participants: 12, room_metadata: '{}', room_translation_enabled: false })
+
+    const [options] = create_room.mock.calls[0]!
+    expect(options?.agents?.map((agent) => [agent.agentName, JSON.parse(agent.metadata)])).toEqual([[agent_name, { room_uid, agents: true }]])
     expect(options?.maxParticipants).toBe(13)
   })
 })

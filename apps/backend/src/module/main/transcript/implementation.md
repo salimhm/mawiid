@@ -6,6 +6,8 @@
 - Tables `transcript` and `translation` in the vault database (migration `20261029120000_add_transcript`). One row per segment (`room_id`, `transcript_segment_id` is unique) and one per translation language (`transcript_id`, `translation_language` is unique).
 - Saving is idempotent: a segment or translation that already exists is left unchanged, so the worker can resend a batch after a timeout.
 - Vaults created before this migration are migrated on their first transcript batch (`apply_migration` on the room's vault, then the batch is saved).
+- After each save, one `transcript.segment` event per segment goes to the Redis Stream `room:{room_uid}:events` (ids and timings, no text; types in `packages/contracts/src/room.ts`). A retried batch appends again, so consumers dedupe on `transcript_segment_id`. If the append fails, the request fails and the worker retries.
+- Sealing: once the room is closed (`room_finished` webhook), batches are accepted for `ROOM_TRANSCRIPT_GRACE_MS` (15 s) after `room_closed_at`, then refused with 410 `room-closed`, which the worker drops.
 - The worker batches segments every 5 seconds (at most 100 per request) and keeps a batch when the backend is unreachable or answers 5xx or 429. Batches refused with another 4xx are dropped.
 
 ## Authentication
@@ -40,6 +42,7 @@ Content-Type: application/json
 | 200    | `{ "data": { "saved": 1 } }`             | Saved, or already saved                                     |
 | 401    | `{ "code": "unauthorized" }`             | Missing or wrong token, or `INTERNAL_SERVICE_TOKEN` not set |
 | 404    | `{ "code": "room-not-found" }`           | Unknown or deleted room                                     |
+| 410    | `{ "code": "room-closed" }`             | The transcript is sealed (room closed, grace period over)   |
 | 422    | `{ "code": "validation-error", ... }`    | Body does not match the schema (1 to 100 segments)          |
 
 `transcript_started_ms` and `transcript_ended_ms` count from the moment the translator joined the live, not from the start of the room. `user_id` is the speaker, taken from their LiveKit identity (`user_<id>`).

@@ -5,9 +5,16 @@
     "module": "src/app.ts",
     "scripts": {
         "dev": "bun run --env-file=../../.env --watch src/app.ts",
+        "dev:agents": "bun run --env-file=../../.env --watch src/agents.ts",
+        "dev:gate": "bun run --env-file=../../.env --env-file=../../.env.gate --watch src/gate.ts",
         "typecheck": "bun x tsc --noEmit",
-        "test": "bun test src",
+        "test": "bun test src agents",
         "email:check": "bun run --env-file=../../.env scripts/check-email.ts",
+        "llm:check": "bun run --env-file=../../.env scripts/check-llm.ts",
+        "retention:check": "bun run --env-file=../../.env scripts/check-retention.ts",
+        "adel:check": "bun run --env-file=../../.env scripts/check-adel.ts",
+        "azimuth:check": "bun run --env-file=../../.env scripts/check-azimuth.ts",
+        "azimuth:seed": "bun run --env-file=../../.env scripts/azimuth-seed.ts",
         "db:migrate:main": "bun x prisma migrate dev --config prisma.main.config.ts",
         "db:migrate:tenant": "bun x prisma migrate dev --config prisma.tenant.config.ts",
         "db:generate": "bun x prisma generate --config prisma.main.config.ts && bun x prisma generate --config prisma.tenant.config.ts",
@@ -17,15 +24,19 @@
         "postman:dev": "bun run --env-file=postman/.env.postman --watch src/app.ts"
     },
     "dependencies": {
+        "@ai-sdk/openai-compatible": "^2",
         "@elysia/cors": "^1.4.2",
         "@elysiajs/jwt": "^1.4.2",
         "@elysiajs/openapi": "^1.4.16",
         "@libsql/client": "^0.18.0",
         "@prisma/adapter-libsql": "7",
         "@prisma/client": "7",
+        "@voltagent/core": "^2.11.1",
+        "ai": "^6",
         "elysia": "^1.4.30",
         "livekit-server-sdk": "^2.19.1",
-        "nodemailer": "^10.2.1"
+        "nodemailer": "^10.2.1",
+        "zod": "^4.6.7"
     },
     "devDependencies": {
         "@types/bun": "1.4.2",

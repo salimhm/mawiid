@@ -18,6 +18,8 @@ import { room_attribute, room_socket_event, room_topic, type type_room_event_mod
 import { service_audit } from '@module/main/participants/audit.service'
 import { service_event } from '@module/main/participants/event.service'
 import { service_room_route } from '@module/main/participants/room-route.service'
+import { service_room_timer } from '@module/main/participants/room-timer.service'
+import { service_room_visit } from '@module/main/participants/room-visit.service'
 import { dto_room } from '@module/main/participants/room.dto'
 import { service_worker } from '@module/main/worker/worker.service'
 
@@ -285,7 +287,9 @@ export const service_room = {
         data: { room_member_status: 'active' },
       })
     }
-    await service_room.ensure(room, redis)
+    await service_room_visit.record(database, user.user_id, room.room_uid)
+    const live = await service_room.ensure(room, redis)
+    const started = await service_room_timer.update(vault, room, live, redis)
     const participant_token = await lib_livekit_token(
       room.room_uid,
       {
@@ -299,7 +303,7 @@ export const service_room = {
       data: {
         server_url: process.env.LIVEKIT_PUBLIC_URL || process.env.LIVEKIT_URL!,
         participant_token,
-        room,
+        room: started,
         room_member_role: member.room_member_role,
       },
     }

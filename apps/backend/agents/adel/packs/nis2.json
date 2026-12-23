@@ -1,0 +1,14 @@
+{
+  "pack_id": "pack.nis2",
+  "pack_version": "1.0.0-pilot",
+  "forbids_sentiment": false,
+  "clauses": [
+    {
+      "clause_id": "nis2.incident.1",
+      "severity": "watch",
+      "terms": ["data breach", "incident non déclaré", "unreported incident"],
+      "host_line": "This pack flags incident language. It is not an incident filing.",
+      "participant_visible": false
+    }
+  ]
+}

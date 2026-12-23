@@ -3,7 +3,10 @@
 ## Implemented
 
 - Internal SMTP email delivery through Nodemailer.
-- Plain-text email-verification and password-reset templates with the supplied link and expiry.
+- Email-verification and password-reset templates with the supplied link and expiry.
+- Every email is sent as HTML with a plain-text version for clients that do not show HTML. The HTML templates live in `email.template.ts` and share one layout in the Mawiid style: black header with the white logo, a blue (`#2346FA`) accent line, a white card with Montserrat headings and Inter text, pill-shaped blue buttons and a gray footer. Fonts fall back to Segoe UI, Helvetica or Arial in mail apps that block web fonts.
+- The logo (`assets/mawiid-logo.png`, a copy of the frontend's white header logo) is attached inline (`cid:mawiid-logo`), so it shows without loading remote images.
+- The HTML uses tables and inline styles only, which is what Gmail and Outlook support. Everything a user typed (name, comment) is HTML-escaped.
 - The sender comes from `SMTP_FROM`; SMTP authentication uses `SMTP_USER` and `GOOGLE_APP_PASSWORD`.
 - Port 465 uses TLS from connection start. Port 587 requires a successful STARTTLS upgrade. Other ports are rejected.
 - Missing configuration and delivery failures raise `{ status: 503, code: 'email-unavailable' }`. Credentials, provider errors and email contents are not logged.
@@ -11,6 +14,7 @@
 - Registration and verification resend are connected to the email service. The user confirmed receiving the registration verification email on 2026-10-28.
 - Password-reset requests are connected to the existing reset template through `POST /auth/password/forgot`.
 - `service_email.create_notification(user_email)` sends a password-changed confirmation after a successful reset, with no password or reset token.
+- `service_email.create_feedback(feedback)` sends user feedback (from `POST /feedback`) to `FEEDBACK_EMAIL`, or to `SMTP_FROM` when it is not set, with the user's email as `Reply-To`. See `module/main/feedback/implementation.md`.
 
 ## Configuration
 

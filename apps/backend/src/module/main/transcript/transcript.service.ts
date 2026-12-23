@@ -2,20 +2,27 @@ import { join } from 'node:path';
 import type { RedisClient } from 'bun';
 import type { Static } from 'elysia';
 import type { create_database_client } from '@db/client.db';
+import { ai_audit_append } from '@ai/audit.ai';
+import { ai_error_name } from '@ai/log.ai';
 import { apply_migration } from '@db/utils.db';
 import { lib_error } from '@lib/error.lib';
-import { lib_internal_authorized } from '@lib/internal.lib';
+import { lib_room_stream_append, lib_room_transcript_sealed_at } from '@lib/room-stream.lib';
+import { room_stream_event } from '@contracts/room';
 import { dto_transcript } from '@module/main/transcript/transcript.dto';
 import { service_room_route } from '@module/main/participants/room-route.service';
+import { service_vault_migration } from '@module/main/vault/vault-migration.service';
 
 const transcript_migration_directory = join(import.meta.dir, '../../../../prisma/tenant/migrations');
-const transcript_missing_table_code = 'P2021';
-const transcript_missing_table_message = 'no such table';
 
-function transcript_table_missing(error: unknown) {
-  if (typeof error !== 'object' || error === null) return false;
-  if ('code' in error && error.code === transcript_missing_table_code) return true;
-  return 'message' in error && String(error.message).includes(transcript_missing_table_message);
+function transcript_digest(value: string) {
+  return createHash('sha256').update(value).digest();
+}
+
+function transcript_authorized(authorization: string | undefined) {
+  const token = process.env.INTERNAL_SERVICE_TOKEN;
+  const [scheme, value] = authorization?.split(' ') ?? [];
+  if (!token || scheme !== 'Bearer' || !value) return false;
+  return timingSafeEqual(transcript_digest(value), transcript_digest(token));
 }
 
 export const service_transcript = {
@@ -30,12 +37,29 @@ export const service_transcript = {
     const vault = await service_room_route.find(body.room_uid, database, redis);
     const room = await vault.room.findFirst({
       where: { room_uid: body.room_uid, deleted_at: null },
-      select: { room_id: true },
+      select: { room_id: true, room_status: true, room_closed_at: true },
     });
     if (!room) throw lib_error.room_not_found;
+    // Sealed: the room closed and its grace period for late batches is over.
+    if (
+      room.room_status === 'closed' &&
+      (!room.room_closed_at || Date.now() > lib_room_transcript_sealed_at(room.room_closed_at).getTime())
+    ) {
+      // Dropped, and on the record: how many, never what was said (book §6).
+      await ai_audit_append(vault, {
+        room_id: room.room_id,
+        room_uid: body.room_uid,
+        user_id: null,
+        agent: 'ingest',
+        action: 'span_rejected_sealed',
+        metadata: { segments: body.segments.length },
+      }).catch((error) => console.error('Could not audit phrases refused after the seal', body.room_uid, ai_error_name(error)));
+      throw lib_error.room_closed;
+    }
 
     const save = () =>
       vault.$transaction(async (transaction) => {
+        const saved: { transcript_id: number; segment: (typeof body.segments)[number] }[] = [];
         for (const segment of body.segments) {
           const transcript = await transaction.transcript.upsert({
             where: {
@@ -52,9 +76,11 @@ export const service_transcript = {
               transcript_text: segment.transcript_text.trim(),
               transcript_started_ms: segment.transcript_started_ms,
               transcript_ended_ms: Math.max(segment.transcript_ended_ms, segment.transcript_started_ms),
+              transcript_confidence: segment.transcript_confidence ?? null,
             },
             update: {},
           });
+          saved.push({ transcript_id: transcript.transcript_id, segment });
           for (const translation of segment.translations) {
             await transaction.translation.upsert({
               where: {
@@ -72,15 +98,36 @@ export const service_transcript = {
             });
           }
         }
+        return saved;
       });
 
+    let saved: Awaited<ReturnType<typeof save>>;
     try {
-      await save();
+      saved = await save();
     } catch (error) {
-      if (!transcript_table_missing(error)) throw error;
+      if (!service_vault_migration.schema_missing(error)) throw error;
       await service_transcript.migrate(body.room_uid, database);
-      await save();
+      saved = await save();
     }
+
+    // One event per phrase on the room stream, after the save (guideline §8.1 step 4). A retried
+    // batch appends again; the agents dedupe on transcript_segment_id.
+    await lib_room_stream_append(
+      redis,
+      body.room_uid,
+      saved.map(({ transcript_id, segment }) => ({
+        type: room_stream_event.transcript_segment,
+        data: {
+          room_uid: body.room_uid,
+          transcript_id,
+          transcript_segment_id: segment.transcript_segment_id,
+          user_id: segment.user_id,
+          transcript_language: segment.transcript_language,
+          transcript_started_ms: segment.transcript_started_ms,
+          transcript_ended_ms: Math.max(segment.transcript_ended_ms, segment.transcript_started_ms),
+        },
+      })),
+    );
 
     return { data: { saved: body.segments.length } };
   },

@@ -2,6 +2,11 @@
 (agent name mawiid-translator, when a participant turns captions on) and stays until the
 room ends, working only while someone has captions on.
 
+Agents mode (guideline §8.1 step 2): when the dispatch metadata says {"agents": true}, the
+backend dispatched it at room start for the AI agents (Anis). It then transcribes and saves
+every signed-in speaker even while nobody has captions on, without partial transcripts unless
+someone reads captions. Captions still go only to those who switched them on.
+
     python -m mawiid_ai.agent dev     # development: reloads on code changes
     python -m mawiid_ai.agent start   # production
 
@@ -26,6 +31,7 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import json
 import logging
 import logging.handlers
 import os
@@ -42,6 +48,9 @@ from livekit.agents import AgentServer, AutoSubscribe, JobContext, JobExecutorTy
 from mawiid_ai.agent.backlog import DEFAULT_MAX_BACKLOG_S, BoundedAudio
 from mawiid_ai.agent.pipeline import (
     LANGUAGE_ATTRIBUTE,
+    QUESTION_ATTRIBUTE,
+    QUESTION_MAX_S,
+    QUESTION_TRACK,
     SPOKEN_LANGUAGE_ATTRIBUTE,
     TRANSLATION_ATTRIBUTE,
     RoomPipeline,
@@ -160,6 +169,15 @@ async def pump(stream: rtc.AudioStream, out: BoundedAudio) -> None:
         out.end()
 
 
+def agents_mode(metadata: str | None) -> bool:
+    """Whether the backend dispatched this job for the AI agents (lib_livekit_translator)."""
+    try:
+        value = json.loads(metadata or "{}")
+    except ValueError:
+        return False
+    return isinstance(value, dict) and value.get("agents") is True
+
+
 def make_uploader(room_uid: str, session: aiohttp.ClientSession) -> TranscriptUploader | None:
     url = os.environ.get("MAWIID_BACKEND_URL")
     token = os.environ.get("INTERNAL_SERVICE_TOKEN")
@@ -176,8 +194,13 @@ def room_load(server: AgentServer) -> float:
 
 # Threads, not processes: rooms share the translation model (~3 GB) loaded in this one process.
 # Speech-to-text is split between model copies instead (MAWIID_STT_INSTANCES).
+# MAWIID_AGENT_PORT: the worker's health-check port (LiveKit's default, 8081 in start mode, when
+# unset). Two workers on one machine, e.g. one per LiveKit, each need their own.
+AGENT_PORT = os.environ.get("MAWIID_AGENT_PORT")
+
 server = AgentServer(
     job_executor_type=JobExecutorType.THREAD,
+    **({"port": int(AGENT_PORT)} if AGENT_PORT else {}),
     **({"load_fnc": room_load, "load_threshold": 1.0} if MAX_ROOMS > 0 else {}),
 )
 
@@ -227,6 +250,7 @@ async def entrypoint(ctx: JobContext) -> None:
     instance = models.acquire()
     caption_active_rooms.inc()
     room = ctx.room
+    agents = agents_mode(ctx.job.metadata)
     session = aiohttp.ClientSession()
     uploader = make_uploader(room.name, session)
     upload_loop: asyncio.Task[None] | None = None  # runs until cancelled, so it is not in tasks
@@ -249,6 +273,7 @@ async def entrypoint(ctx: JobContext) -> None:
         stage_timings=os.environ.get("MAWIID_STAGE_TIMINGS") == "1",  # load tests only
         executor=instance.executor,
         name=room.name,
+        agents=agents,
     )
 
     def spawn(coroutine) -> None:
@@ -271,9 +296,12 @@ async def entrypoint(ctx: JobContext) -> None:
             track, sample_rate=SAMPLE_RATE, num_channels=1, frame_size_ms=CHUNK_MS, capacity=capacity
         )
         audio_streams[publication.sid] = stream
-        backlog = BoundedAudio(CHUNK_MS / 1000, MAX_BACKLOG_S)
+        # Late captions are worth dropping; a word missing from a question changes it.
+        question = publication.name == QUESTION_TRACK
+        backlog = BoundedAudio(CHUNK_MS / 1000, QUESTION_MAX_S if question else MAX_BACKLOG_S)
         spawn(pump(stream, backlog))
-        spawn(pipeline.run_speaker(participant.identity, publication.sid, backlog))
+        run = pipeline.run_question if question else pipeline.run_speaker
+        spawn(run(participant.identity, publication.sid, backlog))
 
     def stop_listening(publication: rtc.RemoteTrackPublication) -> None:
         stream = audio_streams.pop(publication.sid, None)
@@ -329,10 +357,17 @@ async def entrypoint(ctx: JobContext) -> None:
 
     ctx.add_shutdown_callback(cleanup)
     await ctx.connect(auto_subscribe=AutoSubscribe.AUDIO_ONLY)
+    try:
+        await room.local_participant.set_attributes({QUESTION_ATTRIBUTE: "true"})
+    except Exception:
+        log.exception("private questions are off in %s: this worker could not say it knows them", room.name)
     log.info(
-        "captioning %s (translation %s, speech-to-text copy %d of %d)",
+        "captioning %s (translation %s, speech-to-text copy %d of %d%s)",
         room.name, "on" if models.translator else "unavailable", models.stt.index(instance) + 1, len(models.stt),
+        ", agents mode: transcribing without captions" if agents else "",
     )
+    if agents and uploader is None:
+        log.warning("agents mode in %s but the transcript cannot be saved: the agents will hear nothing", room.name)
     for participant in room.remote_participants.values():
         follow(participant)
         for publication in participant.track_publications.values():

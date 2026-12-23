@@ -1,0 +1,14 @@
+{
+  "pack_id": "pack.dora",
+  "pack_version": "1.0.0-pilot",
+  "forbids_sentiment": false,
+  "clauses": [
+    {
+      "clause_id": "dora.ict.1",
+      "severity": "watch",
+      "terms": ["production password", "unpatched production", "ransomware"],
+      "host_line": "This pack flags ICT-risk language. It is not a resilience certification.",
+      "participant_visible": false
+    }
+  ]
+}

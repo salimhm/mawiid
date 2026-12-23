@@ -1,0 +1,21 @@
+{
+  "pack_id": "pack.gdpr",
+  "pack_version": "1.0.0-pilot",
+  "forbids_sentiment": true,
+  "clauses": [
+    {
+      "clause_id": "gdpr.identifier.1",
+      "severity": "watch",
+      "terms": ["carte d'identité", "numéro de sécurité sociale", "social security number", "passport number"],
+      "host_line": "This pack flags a possible government identifier in the meeting.",
+      "participant_visible": false
+    },
+    {
+      "clause_id": "gdpr.secret.1",
+      "severity": "high",
+      "terms": ["mot de passe", "password is", "api key"],
+      "host_line": "This pack flags a possible secret spoken into the meeting.",
+      "participant_visible": false
+    }
+  ]
+}
