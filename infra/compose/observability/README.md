@@ -11,6 +11,8 @@ Grafana and Prometheus publish their UI ports only on `127.0.0.1` on the app VM.
 
 ## Start Prometheus and Grafana on the app VM
 
+From the repository root, `make grafana` starts both (once `.env` is set), `make grafana-stop` stops them and `make grafana-logs` follows their logs. By hand:
+
 ```sh
 cd infra/compose/observability
 cp .env.example .env

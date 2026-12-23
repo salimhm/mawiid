@@ -463,6 +463,29 @@ vm-funnel: ## On the Linux VM: publish the site on :8443 and the guest relay on 
 		sudo tailscale funnel --bg --tls-terminated-tcp=443 tcp://127.0.0.1:5349 >/dev/null && \
 		tailscale funnel status && echo "Site https://$$domain:8443, guest relay $$domain:443"
 
+# ---------------------------------------------------------------- Grafana
+# Grafana and Prometheus in Docker (infra/compose/observability, settings in its .env).
+# Prometheus reads the backends /metrics and the caption workers; Grafana shows them.
+# Both listen only on this machine: Grafana 127.0.0.1:3001, Prometheus 127.0.0.1:9090.
+# They restart with Docker until make grafana-stop; their data is kept in Docker volumes.
+OBS_DIR := infra/compose/observability
+.PHONY: grafana grafana-stop grafana-logs
+
+grafana: ## Start Grafana and Prometheus (Docker) on 127.0.0.1:3001 and :9090
+	@[ -f $(OBS_DIR)/.env ] || { echo "Copy $(OBS_DIR)/.env.example to $(OBS_DIR)/.env and set the password first"; exit 1; }
+	@cd $(OBS_DIR) && docker compose up -d
+	@for i in $$(seq 1 60); do curl -fsS http://127.0.0.1:3001/api/health >/dev/null 2>&1 && break; sleep 1; done; \
+		curl -fsS http://127.0.0.1:3001/api/health >/dev/null 2>&1 || { echo "Grafana did not answer: make grafana-logs"; exit 1; }
+	@echo "Grafana on http://127.0.0.1:3001: user admin, password GRAFANA_ADMIN_PASSWORD in $(OBS_DIR)/.env"
+	@echo "From your computer: ssh -N -L 3001:127.0.0.1:3001 <this machine>, then open http://localhost:3001"
+	@echo "Prometheus targets: http://127.0.0.1:9090/targets (make grafana-stop to stop both)"
+
+grafana-stop: ## Stop Grafana and Prometheus (their data is kept)
+	@cd $(OBS_DIR) && docker compose down
+
+grafana-logs: ## Follow the Grafana and Prometheus logs (Ctrl+C stops watching, not them)
+	@cd $(OBS_DIR) && docker compose logs -f --tail=100
+
 certs: ## Create the self-signed development HTTPS certificate if needed
 	@sh infra/dev-tls.sh $(DEV_TLS_DIR)
 
