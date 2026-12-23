@@ -471,9 +471,28 @@ vm-funnel: ## On the Linux VM: publish the site on :8443 and the guest relay on 
 OBS_DIR := infra/compose/observability
 .PHONY: grafana grafana-stop grafana-logs
 
+# The caption worker on the GPU server (DGX_SSH in .env) serves its numbers only inside that
+# server, on 127.0.0.1 at its own port (each worker has one): DGX_METRICS_PORT in .env, else
+# MAWIID_METRICS_PORT in the worker's env file in DGX_WORKER_DIR. make grafana keeps an SSH
+# tunnel (tmux session mawiid-metrics) that brings them to Docker's bridge on this machine,
+# port 9464, which Prometheus reads as gpu-vm.private: GPU_VM_PRIVATE_IP in $(OBS_DIR)/.env
+# must be that bridge's address (172.17.0.1 by default). Only this machine can reach it.
+OBS_SESSION := mawiid-metrics
+OBS_BRIDGE   = $$(ip -4 -o addr show docker0 2>/dev/null | awk '{print $$4}' | cut -d/ -f1)
+
 grafana: ## Start Grafana and Prometheus (Docker) on 127.0.0.1:3001 and :9090
 	@[ -f $(OBS_DIR)/.env ] || { echo "Copy $(OBS_DIR)/.env.example to $(OBS_DIR)/.env and set the password first"; exit 1; }
 	@cd $(OBS_DIR) && docker compose up -d
+	@set -a; . ./.env; set +a; \
+		if [ -n "$$DGX_SSH" ] && [ -n "$$DGX_WORKER_DIR" ]; then \
+			bridge=$(OBS_BRIDGE); [ -n "$$bridge" ] || { echo "No Docker bridge (docker0): the caption worker's numbers are left out"; exit 0; }; \
+			grep -qx "GPU_VM_PRIVATE_IP=$$bridge" $(OBS_DIR)/.env || echo "Warning: set GPU_VM_PRIVATE_IP=$$bridge in $(OBS_DIR)/.env, or Prometheus misses the caption worker"; \
+			dgx_ssh="ssh -o BatchMode=yes -o ConnectTimeout=10 -p $${DGX_SSH_PORT:-22}"; \
+			port=$${DGX_METRICS_PORT:-$$($$dgx_ssh "$$DGX_SSH" "cat $$DGX_WORKER_DIR/*.env 2>/dev/null | sed -n 's/^MAWIID_METRICS_PORT=//p' | tail -1")}; port=$${port:-9464}; \
+			tmux kill-session -t $(OBS_SESSION) 2>/dev/null; \
+			tmux new -d -s $(OBS_SESSION) "while true; do $$dgx_ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -L $$bridge:9464:127.0.0.1:$$port $$DGX_SSH; sleep 10; done"; \
+			echo "Caption worker numbers: $$DGX_SSH 127.0.0.1:$$port, tunneled to $$bridge:9464"; \
+		fi
 	@for i in $$(seq 1 60); do curl -fsS http://127.0.0.1:3001/api/health >/dev/null 2>&1 && break; sleep 1; done; \
 		curl -fsS http://127.0.0.1:3001/api/health >/dev/null 2>&1 || { echo "Grafana did not answer: make grafana-logs"; exit 1; }
 	@echo "Grafana on http://127.0.0.1:3001: user admin, password GRAFANA_ADMIN_PASSWORD in $(OBS_DIR)/.env"
@@ -481,6 +500,7 @@ grafana: ## Start Grafana and Prometheus (Docker) on 127.0.0.1:3001 and :9090
 	@echo "Prometheus targets: http://127.0.0.1:9090/targets (make grafana-stop to stop both)"
 
 grafana-stop: ## Stop Grafana and Prometheus (their data is kept)
+	@tmux kill-session -t $(OBS_SESSION) 2>/dev/null || true
 	@cd $(OBS_DIR) && docker compose down
 
 grafana-logs: ## Follow the Grafana and Prometheus logs (Ctrl+C stops watching, not them)
