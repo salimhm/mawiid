@@ -65,6 +65,29 @@ let room: Room
 let redis: ReturnType<typeof create_test_redis>
 let packs: adel_pack_loaded[]
 
+// A pack on the built-in detectors, to test the pipeline on values (card, IBAN, secret...). The
+// shipped pilot packs (book §12) use their own words: see 'the pilot packs' below.
+const base = { terms: [] as string[], participant_visible: false as const }
+const test_pack: adel_pack_loaded = {
+  name: 'gdpr',
+  signature: 'unsigned_dev',
+  pack_id: 'pack.gdpr',
+  pack_version: '0.0.0-test',
+  forbids_sentiment: true,
+  clauses: [
+    { ...base, clause_id: 'gdpr.art9.health', detectors: ['health_terms_fr', 'health_terms_en', 'health_terms_ar'], severity: 'watch', host_line: 'This pack flags health information.' },
+    { ...base, clause_id: 'gdpr.art32.security', detectors: ['card', 'iban', 'secret', 'payment_terms_en'], severity: 'high', host_line: 'This pack flags a payment or secret value.' },
+    { ...base, clause_id: 'gdpr.art5.contact', detectors: ['email', 'phone'], severity: 'info', host_line: 'This pack flags contact details.' },
+    {
+      ...base,
+      clause_id: 'gdpr.art33.breach',
+      detectors: ['security_incident_fr', 'security_incident_en', 'security_incident_ar'],
+      severity: 'high',
+      host_line: 'This pack flags a possible personal data breach.',
+    },
+  ],
+}
+
 let counter = 0
 async function say(text: string, language = 'en-US', user_id = 2) {
   counter++
@@ -110,7 +133,7 @@ beforeEach(async () => {
   broadcast.mockResolvedValue(undefined as never)
   fixture = await create_test_vault()
   redis = create_test_redis()
-  packs = await adel_pack_selection({ packs: 'gdpr,dora,nis2', overlay: '', env: 'dev', public_key: '' })
+  packs = [test_pack]
   room = await fixture.vault.room.create({
     data: { room_uid, room_title: 'Board', room_type: 'group', room_status: 'live', room_visibility: 'private', room_max_participants: 10, user_id: 1, room_started_at: new Date() },
   })
@@ -198,11 +221,10 @@ describe('adel_room_run with the Explainer', () => {
 
     const result = await run([span])
 
-    // A secret is in all three packs: one flag per pack.
-    expect(result!.flags.map((flag) => flag.pack_id)).toEqual(['pack.gdpr', 'pack.dora', 'pack.nis2'])
-    for (const flag of result!.flags) expect(flag).toMatchObject({ certification: false, detector_id: 'secret' })
-    expect((await fixture.vault.adelFlag.findMany()).map((row) => row.adel_flag_source)).toEqual(['rules', 'rules', 'rules'])
-    expect((await fixture.vault.aiUsage.findMany()).map((row) => row.ai_usage_outcome)).toEqual(['model_invalid', 'model_invalid', 'model_invalid'])
+    expect(result!.flags).toHaveLength(1)
+    expect(result!.flags[0]).toMatchObject({ certification: false, detector_id: 'secret', clause_id: 'gdpr.art32.security' })
+    expect((await fixture.vault.adelFlag.findMany()).map((row) => row.adel_flag_source)).toEqual(['rules'])
+    expect((await fixture.vault.aiUsage.findMany()).map((row) => row.ai_usage_outcome)).toEqual(['model_invalid'])
   })
 
   test('a note that repeats the value is replaced', async () => {
@@ -212,26 +234,19 @@ describe('adel_room_run with the Explainer', () => {
     const result = await run([span])
 
     expect(result!.flags[0]!.note).not.toContain('3704')
-    expect(result!.flags[0]!.note).toStartWith('A bank account number (IBAN) was said.')
+    expect(result!.flags[0]!.note).toBe('This pack flags a payment or secret value.')
   })
 })
 
 describe('adel_room_run without the model', () => {
-  test('rules only: the most serious candidate clause, the default note, no model call', async () => {
+  test("rules only: the most serious candidate clause, its host_line, no model call", async () => {
     const span = await say('We had a ransomware attack on the file server', 'en-US')
 
     const result = await run([span], { use_model: false })
 
     expect(requests).toHaveLength(0)
     expect(await fixture.vault.aiUsage.count()).toBe(0)
-    // One flag per pack, each with its pack's most serious clause (the first one on a tie):
-    // NIS2's early warning and DORA's reporting duty are not hidden behind GDPR.
-    expect(result!.flags.map((flag) => [flag.clause_id, flag.severity])).toEqual([
-      ['gdpr.art33.breach', 'high'],
-      ['dora.art17.incident_management', 'watch'],
-      ['nis2.art23.reporting', 'high'],
-    ])
-    expect(result!.flags[0]!.note).toBe('A security incident was mentioned. GDPR Art. 33: personal data breach, notify the authority within 72 hours.')
+    expect(result!.flags.map((flag) => [flag.clause_id, flag.severity, flag.note])).toEqual([['gdpr.art33.breach', 'high', 'This pack flags a possible personal data breach.']])
   })
 
   test('no hit, no model call, no flag', async () => {
@@ -298,7 +313,7 @@ describe('the loop and delivery', () => {
     expect(event).toMatchObject({ type: 'adel.flag', clause_id: 'gdpr.art9.health', detector_id: 'health_terms_fr' })
     // The first time it sees a room, Adel audits which packs it watches with.
     const loaded = await fixture.vault.audit.findFirstOrThrow({ where: { audit_action: 'adel.pack.loaded' } })
-    expect(loaded.audit_metadata).toMatchObject({ packs: [{ pack_id: 'pack.gdpr' }, { pack_id: 'pack.dora' }, { pack_id: 'pack.nis2' }], model: false })
+    expect(loaded.audit_metadata).toMatchObject({ packs: [{ pack_id: 'pack.gdpr', pack_version: '0.0.0-test' }], model: false })
   })
 
   test("a password in someone's question warns them alone: not the host, not the list, not the audit", async () => {
@@ -398,7 +413,7 @@ describe('GET /adel/flag', () => {
 })
 
 describe('agent_adel (watch workflow entry)', () => {
-  // The draft packs are unsigned: they load in dev only.
+  // agent_adel loads the shipped pilot pack (pack.gdpr), unsigned: in dev only.
   const saved = { env: process.env.ENV, key: process.env.ADEL_PACK_PUBLIC_KEY, packs: process.env.ADEL_PACKS }
   beforeAll(() => {
     process.env.ENV = 'dev'
@@ -414,13 +429,12 @@ describe('agent_adel (watch workflow entry)', () => {
     adel_watch_span({ tenant_id: 'test-tenant', meeting_id: room_uid, span_id: '', text: '', ...input }, { database, redis: redis.redis as never }, { use_model })
 
   test('the same run as the loop: the phrase is read from the vault, saved, audited and sent', async () => {
-    const span = await say('My card is 4111 1111 1111 1111')
+    const span = await say('Le mot de passe du wifi est Rabat2026!', 'fr-FR')
 
     const reply = await watch({ span_id: span, text: 'whatever the caller sends' })
 
     expect(reply).toMatchObject({ model: 'rules', flags: 1 })
-    expect(reply.text).toContain('gdpr.art32.security')
-    expect(reply.text).not.toContain('4111')
+    expect(reply.text).toBe('high: gdpr.secret.1 (pack.gdpr 1.0.0-pilot). This pack flags a possible secret spoken into the meeting.')
     const row = await fixture.vault.adelFlag.findFirstOrThrow()
     // The flag points at the phrase, not at the meeting.
     expect(row.adel_flag_span_id).toBe(span)
@@ -431,8 +445,8 @@ describe('agent_adel (watch workflow entry)', () => {
   })
 
   test('with Qwen3 on, the model field names the model', async () => {
-    const span = await say('My card is 4111 1111 1111 1111')
-    answer = explained(span)
+    const span = await say('The password is Rabat2026! for the demo')
+    answer = explained(span, { clause_id: 'gdpr.secret.1' })
     const reply = await watch({ span_id: span }, true)
     expect(reply).toMatchObject({ model: 'qwen3-30b-a3b', flags: 1 })
   })
@@ -461,6 +475,73 @@ describe('one flag per phrase, pack and clause', () => {
     const keys = result!.flags.map((flag) => `${flag.evidence.span_ids[0]} ${flag.pack_id} ${flag.clause_id}`)
     expect(keys).toEqual([...new Set(keys)])
     expect(keys.filter((key) => key.startsWith(mixed))).toEqual([`${mixed} pack.gdpr gdpr.art9.health`])
-    expect(keys.filter((key) => key.startsWith(untagged))).toHaveLength(3)
+    expect(keys.filter((key) => key.startsWith(untagged))).toEqual([`${untagged} pack.gdpr gdpr.art33.breach`])
+  })
+})
+
+describe('the pilot packs (book §12)', () => {
+  const load = async (name: string) => await adel_pack_selection({ packs: name, overlay: '', env: 'dev', public_key: '' })
+
+  test('Friday check 4: "mot de passe" with pack.gdpr gives one gdpr.secret.1 flag, certification false; a repeat adds none', async () => {
+    packs = await load('gdpr')
+    const span = await say('Il faut changer le mot de passe', 'fr-FR')
+
+    const result = await run([span], { use_model: false })
+
+    expect(result!.flags).toHaveLength(1)
+    expect(schema_adel_flag.parse(result!.flags[0])).toMatchObject({
+      pack_id: 'pack.gdpr',
+      pack_version: '1.0.0-pilot',
+      clause_id: 'gdpr.secret.1',
+      severity: 'high',
+      certification: false,
+      note: 'This pack flags a possible secret spoken into the meeting.',
+    })
+    expect(result!.flags[0]!.detector_id).toBe('term.gdpr.secret.1')
+    expect(await run([span], { use_model: false })).toMatchObject({ flags: [], skipped: 1 })
+    expect(await fixture.vault.adelFlag.count()).toBe(1)
+  })
+
+  test('the model never sees what follows the words, and its line is kept when it is safe', async () => {
+    packs = await load('gdpr')
+    const span = await say('The password is hunter for the demo')
+    answer = explained(span, { clause_id: 'gdpr.secret.1', note: 'A password was spoken aloud in the meeting.' })
+
+    const result = await run([span])
+
+    const sent = JSON.stringify(requests[0]!.messages)
+    expect(sent).not.toContain('hunter')
+    expect(sent).toContain('password is […]')
+    expect(sent).toContain('This pack flags a possible secret spoken into the meeting.')
+    expect(result!.flags[0]).toMatchObject({ clause_id: 'gdpr.secret.1', note: 'A password was spoken aloud in the meeting.' })
+    expect((await fixture.vault.adelFlag.findFirstOrThrow()).adel_flag_source).toBe('model')
+  })
+
+  test('what the pilot pack does not name is not flagged, and costs no model call', async () => {
+    packs = await load('gdpr')
+    const span = await say('My card is 4111 1111 1111 1111 and she is on sick leave')
+
+    expect(await run([span])).toMatchObject({ flags: [] })
+    expect(requests).toHaveLength(0)
+  })
+
+  test('two clauses in one phrase are two flags', async () => {
+    packs = await load('gdpr')
+    const span = await say('Send me your passport number and the api key')
+
+    const result = await run([span], { use_model: false })
+
+    expect(result!.flags.map((flag) => flag.clause_id).sort()).toEqual(['gdpr.identifier.1', 'gdpr.secret.1'])
+  })
+
+  test('DORA and NIS2 are the same Adel with another pack', async () => {
+    packs = await load('dora')
+    const ict = await say('We still run unpatched production servers')
+    expect((await run([ict], { use_model: false }))!.flags.map((flag) => [flag.pack_id, flag.clause_id, flag.severity, flag.note])).toEqual([
+      ['pack.dora', 'dora.ict.1', 'watch', 'This pack flags ICT-risk language. It is not a resilience certification.'],
+    ])
+    packs = await load('nis2')
+    const incident = await say('Il y a un incident non déclaré depuis lundi', 'fr-FR')
+    expect((await run([incident], { use_model: false }))!.flags.map((flag) => [flag.pack_id, flag.clause_id])).toEqual([['pack.nis2', 'nis2.incident.1']])
   })
 })

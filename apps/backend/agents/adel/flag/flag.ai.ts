@@ -6,6 +6,7 @@ import {
   enum_adel_severity,
   schema_agent_adel_explainer,
   type type_adel_detector,
+  type type_adel_detector_id,
   type type_adel_flag,
   type type_adel_pack,
 } from '@agents/constant/types'
@@ -22,14 +23,15 @@ import { adel_pack_clauses, type adel_clause_ref } from '@agents/adel/pack/pack.
 //   adel_flag_by_rules the same flag without the model, so Adel keeps flagging when Qwen3 is
 //                      busy or down.
 // Whatever the path, the flag is built here: certification is always false, the statement is
-// fixed, the severity is the clause's, and the note never repeats the sensitive value.
+// fixed, the severity is the clause's, and the note never repeats the sensitive value. When the
+// model's line is not kept, the host reads the clause's host_line (book §7.2).
 
 export type adel_flag_draft = {
   span_id: string
   // The draft's name (and the adel_flag row's detector_id): the most specific detector that hit.
-  detector_id: type_adel_detector
+  detector_id: type_adel_detector_id
   // Every detector merged into this draft.
-  detector_ids: type_adel_detector[]
+  detector_ids: type_adel_detector_id[]
   pack_id: string
   previews: string[]
   clauses: adel_clause_ref[]
@@ -39,27 +41,6 @@ export type adel_drop_reason = 'schema' | 'clause_unknown' | 'clause_not_candida
 
 export type adel_flag_result = { kept: true; flag: type_adel_flag } | { kept: false; reason: adel_drop_reason }
 
-const adel_detector_note: Record<type_adel_detector, string> = {
-  card: 'A payment card number was said.',
-  iban: 'A bank account number (IBAN) was said.',
-  email: 'An email address was said.',
-  phone: 'A phone number was said.',
-  ma_cin: 'A national ID card number was said.',
-  secret: 'A password or secret key was said.',
-  health_terms_fr: 'Health information was mentioned.',
-  health_terms_en: 'Health information was mentioned.',
-  health_terms_ar: 'Health information was mentioned.',
-  payment_terms_fr: 'Payment details were mentioned.',
-  payment_terms_en: 'Payment details were mentioned.',
-  payment_terms_ar: 'Payment details were mentioned.',
-  security_incident_fr: 'A security incident was mentioned.',
-  security_incident_en: 'A security incident was mentioned.',
-  security_incident_ar: 'A security incident was mentioned.',
-  ict_disruption_fr: 'An IT outage or disruption was mentioned.',
-  ict_disruption_en: 'An IT outage or disruption was mentioned.',
-  ict_disruption_ar: 'An IT outage or disruption was mentioned.',
-}
-
 function adel_severity_rank(severity: adel_clause_ref['severity']) {
   return enum_adel_severity.indexOf(severity)
 }
@@ -68,12 +49,15 @@ export function adel_draft_key(draft: Pick<adel_flag_draft, 'span_id' | 'detecto
   return `${draft.span_id}\n${draft.detector_id}\n${draft.pack_id}`
 }
 
-// Which detector names a merged draft: a value (it carries the evidence) before a word list.
+// Which detector names a merged draft: a value (it carries the evidence), then the pack's own
+// words, then a built-in word list.
 const adel_detector_priority: readonly type_adel_detector[] = ['secret', 'card', 'iban', 'ma_cin', 'email', 'phone']
 
-function adel_detector_rank(detector: type_adel_detector) {
-  const at = adel_detector_priority.indexOf(detector)
-  return at >= 0 ? at : adel_detector_priority.length + enum_adel_detector.indexOf(detector)
+function adel_detector_rank(detector: type_adel_detector_id) {
+  const at = adel_detector_priority.indexOf(detector as type_adel_detector)
+  if (at >= 0) return at
+  if (detector.startsWith('term.')) return adel_detector_priority.length
+  return adel_detector_priority.length + 1 + enum_adel_detector.indexOf(detector as type_adel_detector)
 }
 
 // One host-facing line per phrase, pack and clause: "this pack flags this clause" once.
@@ -119,7 +103,7 @@ export function adel_flag_drafts(hits: adel_hit[], packs: readonly type_adel_pac
       merged.push(into)
     }
     for (const draft of merged) {
-      draft.detector_ids.sort((a, b) => adel_detector_rank(a) - adel_detector_rank(b))
+      draft.detector_ids.sort((a, b) => adel_detector_rank(a) - adel_detector_rank(b) || a.localeCompare(b))
       draft.detector_id = draft.detector_ids[0]!
       // Pack order, so the rules pick the same clause whatever the order of the hits.
       const order = new Map(adel_pack_clauses(packs, draft.detector_ids).map((clause, index) => [clause.clause_id, index]))
@@ -130,8 +114,9 @@ export function adel_flag_drafts(hits: adel_hit[], packs: readonly type_adel_pac
   return drafts
 }
 
-export function adel_note_default(draft: Pick<adel_flag_draft, 'detector_id'>, clause: adel_clause_ref) {
-  return `${adel_detector_note[draft.detector_id]} ${clause.title}.`.slice(0, adel_note_max)
+// The line the pack wrote for the host.
+export function adel_note_default(clause: adel_clause_ref) {
+  return clause.host_line.slice(0, adel_note_max)
 }
 
 // Words that turn a flag into a verdict (red line 4: Adel flags, he never certifies or gives a
@@ -156,11 +141,11 @@ function adel_names_in(text: string, names: readonly string[]) {
 }
 
 // The note is the only free text the host reads, so code decides whether the model's note is
-// used. It is replaced by the default note when it could carry:
+// used. It is replaced by the clause's host_line when it could carry:
 //   - the value: four digits in a row, an email address, a word mixing letters and digits;
 //   - a verdict: compliant, illegal, violation... (red line 4);
 //   - a person: a participant's name (guideline §6.2: never name or judge the person).
-// Health clauses always get the default note: a free sentence about health next to a meeting's
+// Health clauses always get the host_line: a free sentence about health next to a meeting's
 // phrase writes health data about someone into a new record.
 function adel_note_safe(note: string, draft: adel_flag_draft, clause: adel_clause_ref, names: readonly string[]) {
   const text = note.trim()
@@ -173,7 +158,7 @@ function adel_note_safe(note: string, draft: adel_flag_draft, clause: adel_claus
     adel_verdict_words.test(text) ||
     adel_names_in(text, names)
   )
-    return adel_note_default(draft, clause)
+    return adel_note_default(clause)
   return text
 }
 
@@ -213,8 +198,8 @@ export function adel_flag_check(
 }
 
 // Without the model: the pack's most serious candidate clause (the first one in pack order on
-// a tie) and the default note.
+// a tie) and its host_line.
 export function adel_flag_by_rules(draft: adel_flag_draft): type_adel_flag {
   const clause = draft.clauses.reduce((best, clause) => (adel_severity_rank(clause.severity) > adel_severity_rank(best.severity) ? clause : best))
-  return adel_flag(clause, [draft.span_id], adel_note_default(draft, clause))
+  return adel_flag(clause, [draft.span_id], adel_note_default(clause))
 }

@@ -54,4 +54,10 @@ infra/compose/runtime/
 
 # Generated test reports (scripts/test_report.py)
 reports/
+<<<<<<< HEAD
 "output/" 
+=======
+
+# Keys (the pack signing private key never enters the repo)
+*.pem
+>>>>>>> 8a14404565422479d68c6d71ddff239235796839

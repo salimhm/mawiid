@@ -41,6 +41,7 @@ export const lib_error = {
   adel_pack_missing: { status: 500, code: 'adel-pack-missing' },
   adel_pack_invalid: { status: 500, code: 'adel-pack-invalid' },
   adel_pack_signature_invalid: { status: 500, code: 'adel-pack-signature-invalid' },
+  adel_pack_one_only: { status: 500, code: 'adel-pack-one-only', message: 'One meeting loads one pack: set ADEL_PACKS to one of gdpr, dora, nis2.' },
 }
 
 export type lib_error_value = (typeof lib_error)[keyof typeof lib_error]
