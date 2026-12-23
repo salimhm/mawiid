@@ -27,7 +27,7 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from mawiid_ai.stt import LANGUAGES, ResultKind, SttRouter, SttStream, Transcript
+from mawiid_ai.stt import LANGUAGES, SAMPLE_RATE, ResultKind, SttRouter, SttStream, Transcript
 from mawiid_ai.translation import SubtitleTranslator
 from mawiid_ai.metrics import (
     caption_active_tracks,
@@ -52,6 +52,15 @@ CAPTION_STATUS_TOPIC = "mawiid.captions.status.v1"
 SEGMENT_ATTRIBUTE = "lk.segment_id"
 TRACK_ATTRIBUTE = "lk.transcribed_track_id"
 FINAL_ATTRIBUTE = "lk.transcription_final"
+# A question asked to Anis in private (push-to-talk): the asker's voice on an audio track of its own,
+# which only this worker may receive. Its words go to the asker alone, as {"text": "..."} once the
+# track ends: no captions, no translation, nothing in the transcript.
+QUESTION_TRACK = "mawiid.question"
+QUESTION_TOPIC = "mawiid.question.v1"
+# On this worker's participant: pages use a private track only with a worker that knows it.
+QUESTION_ATTRIBUTE = "mawiid.private_questions"
+QUESTION_MAX_S = 60.0  # audio past this is ignored
+
 LANGUAGE_ATTRIBUTE = "mawiid.language"  # the language someone reads captions in
 TRANSLATION_ATTRIBUTE = "mawiid.translation_enabled"  # "true" when someone wants captions
 SPOKEN_LANGUAGE_ATTRIBUTE = "mawiid.spoken_language"  # the language someone speaks, or AUTO
@@ -146,6 +155,7 @@ class Segment:
     # Mawiid language -> text. Finals that ended mid-sentence are translated with the next one:
     # the translation is saved on the last of them and the earlier ones have none.
     translations: dict[str, str]
+    confidence: float | None = None  # how sure speech-to-text was, 0 to 1
 
 
 class _Speaker:
@@ -217,6 +227,7 @@ class RoomPipeline:
         # Who switched captions on. Nobody (and no agents): nothing is transcribed, sent or saved.
         self._captions: set[str] = set()
         self._agents = agents
+        self._questions = 0  # private questions being asked right now
 
     def set_language(self, identity: str, code: str | None, spoken_code: str | None = None) -> None:
         """Record a participant's language attributes; a speaker's stream follows the spoken one."""
@@ -251,8 +262,9 @@ class RoomPipeline:
 
     def _stream_level(self) -> int:
         """The compute level for the speech-to-text streams: the load-shedding level, and at least
-        1 (no partial transcripts) when only the agents listen: they read finished phrases only."""
-        return self.shed_level if self._captions else max(self.shed_level, 1)
+        1 (no partial transcripts) when only the agents listen, as they read finished phrases only, or
+        while someone waits for the words of a private question: it shares the model with the meeting."""
+        return self.shed_level if self._captions and not self._questions else max(self.shed_level, 1)
 
     def _apply_level(self) -> None:
         level = self._stream_level()
@@ -304,6 +316,52 @@ class RoomPipeline:
             if speaker.translating is not None:
                 await speaker.translating
             caption_active_tracks.dec()
+
+    async def run_question(self, identity: str, track_sid: str, audio: AsyncIterable[np.ndarray | bytes]) -> None:
+        """Transcribe a private question and send its words to the asker only. Kept apart from
+        ``run_speaker`` on purpose: nothing here can reach captions, translation or the transcript."""
+        stream: SttStream | None = None
+        said: list[str] = []
+        heard_s = 0.0
+        self._questions += 1
+        self._apply_level()
+
+        def keep(results: list[Transcript]) -> None:
+            said.extend(r.text.strip() for r in results if r.kind is ResultKind.FINAL and r.text.strip())
+
+        try:
+            async for chunk in audio:
+                heard_s += (len(chunk) / 2 if isinstance(chunk, (bytes, bytearray)) else len(chunk)) / SAMPLE_RATE
+                if heard_s > QUESTION_MAX_S:
+                    continue
+                if stream is None:
+                    picked = self._spoken_languages.get(identity)
+                    language = picked or self._languages.get(identity) or DEFAULT_LANGUAGE
+                    stream = await self._stt(self._router.open_stream, language, picked is None)
+                    stream.degrade(1)  # finished phrases only
+                keep(await self._stt(stream.push_audio, chunk))
+            if stream is not None:
+                keep(await self._stt(stream.flush))
+        except Exception:
+            log.exception("speech-to-text failed for a private question of %s", identity)
+        finally:
+            if stream is not None:
+                try:
+                    await self._stt(stream.close)
+                except Exception:
+                    log.exception("closing speech-to-text for a private question of %s failed", identity)
+            self._questions -= 1
+            self._apply_level()
+        try:
+            # Sent even when nothing was heard, so the page does not wait for nothing.
+            await self._publish(
+                json.dumps({"text": " ".join(said)}, ensure_ascii=False),
+                QUESTION_TOPIC,
+                {TRACK_ATTRIBUTE: track_sid},
+                [identity],
+            )
+        except Exception:
+            log.exception("could not send the words of a private question to %s", identity)
 
     def close(self) -> None:
         """The room is done: stop counting it as degraded."""
@@ -631,6 +689,7 @@ class RoomPipeline:
                         started_ms=round((speaker.offset + result.start) * 1000),
                         ended_ms=round((speaker.offset + result.end) * 1000),
                         translations=translations if i == len(segments) - 1 else {},
+                        confidence=result.confidence,
                     )
                 )
 

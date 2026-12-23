@@ -16,7 +16,7 @@ export const dto_schema_anis_agenda_item = t.Object({
 
 export const dto_schema_anis_alert = t.Object({
   anis_alert_id: t.Integer(),
-  kind: t.String({ description: '`halfway`, `closing` or `overtime`. Each fires once per meeting.' }),
+  kind: t.String({ description: '`goal_open`: a goal still open 7 minutes before the planned end. Once per goal and meeting. Older meetings may have `halfway`, `closing` or `overtime`.' }),
   severity: t.String({ description: '`warn` or `alert`.' }),
   title: t.String(),
   text: t.String(),
@@ -33,6 +33,17 @@ export const dto_schema_anis_brief = t.Object({
   updated_at: t.Date(),
   items: t.Array(dto_schema_anis_agenda_item),
   alerts: t.Array(dto_schema_anis_alert, { description: "The Clerk's alerts so far. Host only: empty for other members." }),
+  evidence: t.Optional(
+    t.Array(
+      t.Object({
+        item_key: t.String(),
+        span_id: t.String(),
+        cue: t.Nullable(t.String({ description: 'The cue heard, as typed. Null when the cues changed since.' })),
+        text: t.String(),
+      }),
+      { description: 'For each covered point, the phrase that covered it. On reads only.' },
+    ),
+  ),
 })
 
 const dto_anis_brief_item_body = t.Object({
@@ -48,7 +59,15 @@ export const dto_schema_anis_answer = t.Object({
   span_ids: t.Array(t.String()),
   covered: t.Array(t.Object({ goal_id: t.String(), span_ids: t.Array(t.String()) })),
   uncovered: t.Array(t.Object({ goal_id: t.String(), title: t.String(), evidence: t.String() })),
-  not_sure: t.Array(t.Object({ point: t.String(), reason: t.String() })),
+  not_sure: t.Array(
+    t.Object({
+      point: t.String(),
+      reason: t.String({
+        description:
+          'A sentence, or a code: `model_unavailable` (the model is down or too slow; covered and uncovered are the Clerk\'s) or `needs_azimuth` (the question needs company data), `citation` (nothing in this meeting backs the claim) or `schema` (the model did not answer in the expected form).',
+      }),
+    }),
+  ),
 })
 
 export const dto_schema_anis_question = t.Object({
@@ -78,6 +97,7 @@ export const dto_schema_anis_recap = t.Object({
   ),
   uncovered_goals: t.Array(t.Object({ goal_id: t.String(), title: t.String() })),
   contributors: t.Array(t.Object({ speaker_label: t.String(), roster_user_id: t.Integer() })),
+  dropped_lines: t.Optional(t.Integer({ description: 'Lines Scribe wrote that no phrase of the meeting backs: left out.' })),
 })
 
 export const dto_schema_anis_recap_view = t.Object({
@@ -110,6 +130,43 @@ export const dto_anis = {
     },
     query: t.Object({ room_uid: t.String({ format: 'uuid' }) }),
     response: { 200: t.Object({ data: t.Object({ file_name: t.String(), markdown: t.String() }) }) },
+  },
+
+  meetings: {
+    detail: {
+      tags: ['Anis'],
+      summary: 'My meetings: the meetings I joined, with their recap status',
+      description:
+        'Newest visit first. Each meeting is read from its own vault behind the membership check: rooms you were removed or banned from, and deleted rooms, are left out. `recap_status` is that of GET /anis/recap for you (`none`, `pending`, `draft`, `confirmed`, `discarded`); `can_export` is true once the host confirmed. `private_agenda` counts the points of your own private agenda (null when you had none). No meeting content.',
+    },
+    query: t.Object({
+      page: t.Optional(t.Numeric({ minimum: 1, maximum: 100000, multipleOf: 1, default: 1 })),
+      take: t.Optional(t.Numeric({ minimum: 1, maximum: 50, multipleOf: 1, default: 20 })),
+    }),
+    response: {
+      200: t.Object({
+        rows: t.Number(),
+        pages: t.Number(),
+        page: t.Number(),
+        take: t.Number(),
+        data: t.Array(
+          t.Object({
+            room_uid: t.String({ format: 'uuid' }),
+            room_title: t.String(),
+            room_status: t.String(),
+            room_started_at: t.Nullable(t.Date()),
+            room_closed_at: t.Nullable(t.Date()),
+            expires_at: t.Nullable(t.Date({ description: 'When the meeting and its recap are deleted: 90 days after it ended.' })),
+            visited_at: t.Date({ description: 'When you last joined it.' }),
+            room_member_role: t.String(),
+            recap_status: t.String(),
+            can_confirm: t.Boolean(),
+            can_export: t.Boolean(),
+            private_agenda: t.Nullable(t.Object({ covered: t.Integer(), total: t.Integer() })),
+          }),
+        ),
+      }),
+    },
   },
 
   recap_confirm: {
@@ -151,8 +208,30 @@ export const dto_anis = {
     body: t.Object({
       room_uid: t.String({ format: 'uuid' }),
       question: t.String({ minLength: 2, maxLength: 500 }),
+      transcript_segment_ids: t.Optional(
+        t.Array(t.String({ minLength: 1, maxLength: 64 }), {
+          maxItems: 20,
+          description: 'Your own phrases the question was spoken in (push-to-talk). They are not counted as agenda coverage, and are left out of answers and the recap.',
+        }),
+      ),
     }),
     response: { 200: t.Object({ data: dto_schema_anis_question }) },
+  },
+
+  cues: {
+    detail: {
+      tags: ['Anis'],
+      summary: 'Cue words Anis proposes for one agenda point',
+      description:
+        'For anyone writing an agenda, before the meeting (no `room_uid`) or in it (`room_uid`, members only). Nothing is saved: the cues you keep are saved with the agenda. 503 `agents-unavailable` when the model does not answer.',
+    },
+    body: t.Object({
+      title: t.String({ minLength: 2, maxLength: 80, pattern: '\\S' }),
+      goal: t.Optional(t.String({ maxLength: 200 })),
+      kept: t.Optional(t.String({ maxLength: 160, description: 'The cues the point already has: they are not proposed again.' })),
+      room_uid: t.Optional(t.String({ format: 'uuid' })),
+    }),
+    response: { 200: t.Object({ data: t.Object({ cues: t.Array(t.String()) }) }) },
   },
 
   ask_find: {
@@ -179,6 +258,32 @@ export const dto_anis = {
       items: t.Array(dto_anis_brief_item_body, { maxItems: anis_brief_max_items }),
     }),
     response: { 200: t.Object({ data: dto_schema_anis_brief }) },
+  },
+
+  private_brief_update: {
+    detail: {
+      tags: ['Anis'],
+      summary: 'Save your private agenda for a meeting (members other than the host)',
+      description:
+        "Your own goal, planned minutes and points, in the same shape as the host's brief. Only you can read it: it is not in `GET /anis/brief`, the host's alerts or the shared recap. The Clerk follows it on the server and alerts you only. The host writes the shared brief with `PUT /anis/brief` instead (403). Refused once the room is closed.",
+    },
+    body: t.Object({
+      room_uid: t.String({ format: 'uuid' }),
+      room_brief_goal: t.Optional(t.String({ maxLength: 200 })),
+      room_brief_minutes: t.Integer({ minimum: 1, maximum: 600 }),
+      items: t.Array(dto_anis_brief_item_body, { maxItems: anis_brief_max_items }),
+    }),
+    response: { 200: t.Object({ data: dto_schema_anis_brief }) },
+  },
+
+  private_brief_find: {
+    detail: {
+      tags: ['Anis'],
+      summary: 'Read your private agenda for a meeting',
+      description: "Your points with the Clerk's states and your alerts. `data` is null when you have none. Nobody else can read it, the host included.",
+    },
+    query: t.Object({ room_uid: t.String({ format: 'uuid' }) }),
+    response: { 200: t.Object({ data: t.Nullable(dto_schema_anis_brief) }) },
   },
 
   brief_find: {

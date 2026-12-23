@@ -34,7 +34,9 @@ const body: Static<typeof dto_transcript.internal.body> = {
 function create_fixture() {
   const transcript = { upsert: mock(async () => ({ transcript_id: 11 })) };
   const translation = { upsert: mock(async () => ({ translation_id: 1 })) };
+  const audit = { findFirst: mock(async () => null), create: mock(async (_args: { data: Record<string, unknown> }) => ({})) };
   const vault = {
+    audit,
     room: {
       findFirst: mock(
         async (): Promise<{ room_id: number; room_status: string; room_closed_at: Date | null } | null> => ({
@@ -80,6 +82,7 @@ describe('service_transcript.internal', () => {
         transcript_text: 'Bonjour à tous.',
         transcript_started_ms: 1200,
         transcript_ended_ms: 2400,
+        transcript_confidence: null,
       },
       update: {},
     });
@@ -206,5 +209,9 @@ describe('service_transcript.internal', () => {
     ).rejects.toBe(lib_error.room_closed);
     expect(fixture.vault.$transaction).not.toHaveBeenCalled();
     expect(fixture.send).not.toHaveBeenCalled();
+    // On the record with the count, never the words.
+    const audited = fixture.vault.audit.create.mock.calls.map(([args]) => args.data);
+    expect(audited).toMatchObject([{ audit_action: 'span_rejected_sealed', audit_metadata: { agent: 'ingest', segments: 1 } }]);
+    expect(JSON.stringify(audited)).not.toContain('Bonjour');
   });
 });

@@ -93,8 +93,8 @@ afterEach(async () => {
 describe('clerk_room.run', () => {
   test('a later run reads only the phrases saved since the last one (long meetings, many rooms)', async () => {
     await brief([{ key: 'p1', title: 'Budget review', hints: 'costs' }])
-    const s1 = await say(1, 'Let us look at the budget.', 60)
-    expect(await run(70)).toMatchObject({ items: [{ state: 'touched', hits: 1 }] })
+    const s1 = await say(1, 'Costs first.', 60)
+    expect(await run(70)).toMatchObject({ items: [{ state: 'covered', hits: 1 }] })
     // Proof that counted rows are not read again: one is changed in place (phrases are never
     // edited in Mawiid), and the run keeps its earlier count while adding the new phrases.
     await fixture.vault.transcript.updateMany({ where: { transcript_segment_id: s1 }, data: { transcript_text: 'Nothing to do with it.' } })
@@ -110,24 +110,23 @@ describe('clerk_room.run', () => {
 
   test('reads everything again when a counted phrase was removed', async () => {
     await brief([{ key: 'p1', title: 'Budget review', hints: 'costs' }])
-    const s1 = await say(1, 'Let us look at the budget.', 60)
-    await say(2, 'The costs of cloud doubled.', 90)
-    expect(await run(100)).toMatchObject({ items: [{ state: 'covered', hits: 2 }] })
+    const s1 = await say(1, 'The costs of cloud doubled.', 60)
+    expect(await run(100)).toMatchObject({ items: [{ state: 'covered', hits: 1 }] })
 
     await fixture.vault.transcript.updateMany({ where: { transcript_segment_id: s1 }, data: { deleted_at: new Date() } })
 
-    expect(await run(110)).toMatchObject({ items: [{ state: 'touched', hits: 1 }] })
+    expect(await run(110)).toMatchObject({ items: [{ state: 'open', hits: 0 }] })
   })
 
   test('marks points from the saved transcript and cites their phrases', async () => {
     await brief([
       { key: 'p1', title: 'Budget review', hints: 'costs' },
-      { key: 'p2', title: 'Hiring plan' },
+      { key: 'p2', title: 'Hiring plan mobile team' },
       { key: 'p3', title: 'Roadmap dates' },
     ])
     const s1 = await say(1, 'Let us look at the budget, costs went up.', 60)
     const s2 = await say(2, 'The costs of cloud doubled.', 90)
-    const s3 = await say(2, 'One word on the hiring plan before we stop.', 120)
+    const s3 = await say(2, 'One word on the hiring plan of the mobile team before we stop.', 120)
 
     const result = await run(130)
 
@@ -158,20 +157,21 @@ describe('clerk_room.run', () => {
   })
 
   test('reads saved translations, and skips questions to Anis', async () => {
-    await brief([{ key: 'p1', title: 'Budget' }])
+    await brief([{ key: 'p1', title: 'Money', hints: 'budget' }])
     await say(3, 'الميزانية زادت بزاف', 30, { 'en-US': 'The budget went up a lot' })
     await say(1, 'Hey Anis, did we talk about the budget?', 40)
 
     await run(50)
 
-    expect((await items())[0]).toMatchObject({ state: 'touched', hits: 1 })
+    expect((await items())[0]).toMatchObject({ state: 'covered', hits: 1 })
   })
 
-  test('saves the closing alert for the host once, from the backend clock', async () => {
+  test('saves a goal card once per goal, from the backend clock', async () => {
     await brief([{ key: 'p1', title: 'Budget review', critical: true }], 30)
 
     const first = await run(25 * 60)
-    expect(first.ran && first.alerts.map((alert) => [alert.kind, alert.severity, alert.recipient_user_id])).toEqual([['closing', 'alert', 1]])
+    expect(first.ran && first.alerts.map((alert) => [alert.kind, alert.severity, alert.recipient_user_id])).toEqual([['goal_open', 'alert', 1]])
+    expect(first.ran && first.alert_user_ids).toEqual([1])
     const again = await run(25 * 60 + 30)
     expect(again.ran && again.alerts).toEqual([])
 
@@ -181,10 +181,38 @@ describe('clerk_room.run', () => {
     // Both Clerk writes append audit, on the room's chain (architecture §9.1).
     const audits = await fixture.vault.audit.findMany({ orderBy: { audit_id: 'asc' } })
     expect(audits.map((audit) => audit.audit_action)).toEqual(['anis.alert'])
-    expect(audits[0]!.audit_metadata).toMatchObject({ tenant_id: 'test-tenant', agent: 'anis', kind: 'closing', item_keys: ['p1'] })
+    expect(audits[0]!.audit_metadata).toMatchObject({ tenant_id: 'test-tenant', agent: 'anis', kind: 'goal_open', item_keys: ['p1'] })
     expect(await ai_audit_verify(fixture.vault, room.room_id)).toEqual({ ok: true, rows: 1 })
     expect(first.ran && first.alerts[0]!.anis_alert_id).toBe(saved[0]!.anis_alert_id)
-    expect(saved[0]).toMatchObject({ anis_alert_kind: 'closing', anis_alert_title: '5 minutes left', anis_alert_item_keys: ['p1'], recipient_user_id: 1 })
+    expect(saved[0]).toMatchObject({ anis_alert_kind: 'goal_open', anis_alert_goal_id: 'p1', anis_alert_title: '5 minutes left', anis_alert_item_keys: ['p1'], recipient_user_id: 1 })
+  })
+
+  test('every active member gets the goal cards, each goal its own; a phrase heard badly is not coverage', async () => {
+    for (const [user_id, status] of [[2, 'active'], [3, 'waiting']] as const)
+      await fixture.vault.roomMember.create({ data: { room_id: room.room_id, user_id, room_member_role: 'member', room_member_status: status } })
+    await brief([{ key: 'p1', title: 'Budget', hints: 'costs' }, { key: 'p2', title: 'Venue', hints: 'hotel' }], 30)
+    const unsure = await say(1, 'The costs doubled.', 60)
+    await fixture.vault.transcript.updateMany({ where: { transcript_segment_id: unsure }, data: { transcript_confidence: 0.3 } })
+
+    const first = await run(23 * 60)
+    expect(first.ran && first.alerts.map((alert) => alert.item_keys)).toEqual([['p1'], ['p2']])
+    expect(first.ran && first.alert_user_ids).toEqual([1, 2])
+    expect(await fixture.vault.anisAlert.count()).toBe(2)
+  })
+
+  test('a question spoken to Anis covers nothing, even when it was counted before it was asked', async () => {
+    await brief([{ key: 'p1', title: 'FX risks', hints: 'FX' }])
+    const asked = await say(2, 'Did we cover FX?', 60)
+    // Its phrase was saved first: counted, until the question that it was arrives.
+    expect(await run(70)).toMatchObject({ items: [{ state: 'covered' }] })
+    const ask = (user_id: number, ids: string[]) =>
+      fixture.vault.anisQuestion.create({ data: { anis_question_uid: crypto.randomUUID(), room_id: room.room_id, user_id, anis_question_text: 'x', anis_question_span_ids: ids } })
+    await ask(2, [asked])
+    expect(await run(80)).toMatchObject({ items: [{ state: 'open', hits: 0 }] })
+    // Someone else's phrase cannot be taken out of the meeting by naming it in a question.
+    const said = await say(1, 'FX is hedged.', 90)
+    await ask(2, [said])
+    expect(await run(100)).toMatchObject({ items: [{ state: 'covered', hits: 1 }] })
   })
 
   test('no time alerts before the room starts or after it closes', async () => {

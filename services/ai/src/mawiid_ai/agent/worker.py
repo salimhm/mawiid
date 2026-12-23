@@ -48,6 +48,9 @@ from livekit.agents import AgentServer, AutoSubscribe, JobContext, JobExecutorTy
 from mawiid_ai.agent.backlog import DEFAULT_MAX_BACKLOG_S, BoundedAudio
 from mawiid_ai.agent.pipeline import (
     LANGUAGE_ATTRIBUTE,
+    QUESTION_ATTRIBUTE,
+    QUESTION_MAX_S,
+    QUESTION_TRACK,
     SPOKEN_LANGUAGE_ATTRIBUTE,
     TRANSLATION_ATTRIBUTE,
     RoomPipeline,
@@ -190,8 +193,13 @@ def room_load(server: AgentServer) -> float:
 
 # Threads, not processes: rooms share the translation model (~3 GB) loaded in this one process.
 # Speech-to-text is split between model copies instead (MAWIID_STT_INSTANCES).
+# MAWIID_AGENT_PORT: the worker's health-check port (LiveKit's default, 8081 in start mode, when
+# unset). Two workers on one machine, e.g. one per LiveKit, each need their own.
+AGENT_PORT = os.environ.get("MAWIID_AGENT_PORT")
+
 server = AgentServer(
     job_executor_type=JobExecutorType.THREAD,
+    **({"port": int(AGENT_PORT)} if AGENT_PORT else {}),
     **({"load_fnc": room_load, "load_threshold": 1.0} if MAX_ROOMS > 0 else {}),
 )
 
@@ -285,9 +293,12 @@ async def entrypoint(ctx: JobContext) -> None:
             track, sample_rate=SAMPLE_RATE, num_channels=1, frame_size_ms=CHUNK_MS, capacity=capacity
         )
         audio_streams[publication.sid] = stream
-        backlog = BoundedAudio(CHUNK_MS / 1000, MAX_BACKLOG_S)
+        # Late captions are worth dropping; a word missing from a question changes it.
+        question = publication.name == QUESTION_TRACK
+        backlog = BoundedAudio(CHUNK_MS / 1000, QUESTION_MAX_S if question else MAX_BACKLOG_S)
         spawn(pump(stream, backlog))
-        spawn(pipeline.run_speaker(participant.identity, publication.sid, backlog))
+        run = pipeline.run_question if question else pipeline.run_speaker
+        spawn(run(participant.identity, publication.sid, backlog))
 
     def stop_listening(publication: rtc.RemoteTrackPublication) -> None:
         stream = audio_streams.pop(publication.sid, None)
@@ -343,6 +354,10 @@ async def entrypoint(ctx: JobContext) -> None:
 
     ctx.add_shutdown_callback(cleanup)
     await ctx.connect(auto_subscribe=AutoSubscribe.AUDIO_ONLY)
+    try:
+        await room.local_participant.set_attributes({QUESTION_ATTRIBUTE: "true"})
+    except Exception:
+        log.exception("private questions are off in %s: this worker could not say it knows them", room.name)
     log.info(
         "captioning %s (translation %s, speech-to-text copy %d of %d%s)",
         room.name, "on" if models.translator else "unavailable", models.stt.index(instance) + 1, len(models.stt),

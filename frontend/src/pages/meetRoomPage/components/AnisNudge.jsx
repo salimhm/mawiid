@@ -15,7 +15,7 @@ export function AnisNudge({ nudge, onOpen, onDismiss }) {
       <AnisMark size={30} alert={alert} />
       <div className='flex-1 min-w-0'>
         <p className={`font-montserrat text-[13px] font-semibold ${alert ? 'text-[#ff6b6e]' : 'text-amber-300'}`}>
-          Anis · {nudge.title}
+          {nudge.from || 'Anis'} · {nudge.title}
         </p>
         <p className='mt-0.5 font-inter text-[13px] leading-snug text-white/85'>{nudge.text}</p>
         <button
@@ -23,7 +23,7 @@ export function AnisNudge({ nudge, onOpen, onDismiss }) {
           onClick={onOpen}
           className='mt-2.5 h-8 px-3.5 rounded-full bg-white text-black font-montserrat text-[11px] font-semibold hover:bg-white/90 transition-colors cursor-pointer'
         >
-          Show agenda
+          {nudge.from ? 'Show' : 'Show agenda'}
         </button>
       </div>
       <button

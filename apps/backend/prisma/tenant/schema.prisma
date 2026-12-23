@@ -32,24 +32,24 @@ model Access {
 }
 
 model Room {
-  room_id                  Int              @id @default(autoincrement())
+  room_id                  Int                @id @default(autoincrement())
   room_uid                 String
   room_title               String
   room_type                String
   room_status              String
   room_visibility          String
   room_max_participants    Int
-  room_locked              Boolean          @default(false)
-  room_lobby_enabled       Boolean          @default(false)
-  room_translation_enabled Boolean          @default(false)
-  room_recording_allowed   Boolean          @default(false)
-  room_encrypted           Boolean          @default(false)
+  room_locked              Boolean            @default(false)
+  room_lobby_enabled       Boolean            @default(false)
+  room_translation_enabled Boolean            @default(false)
+  room_recording_allowed   Boolean            @default(false)
+  room_encrypted           Boolean            @default(false)
   room_scheduled_at        DateTime?
   room_started_at          DateTime?
   room_closed_at           DateTime?
   room_close_reason        String?
   user_id                  Int
-  created_at               DateTime         @default(now())
+  created_at               DateTime           @default(now())
   deleted_at               DateTime?
   room_members             RoomMember[]
   messages                 Message[]
@@ -57,6 +57,9 @@ model Room {
   room_brief               RoomBrief?
   room_agenda_items        RoomAgendaItem[]
   anis_alerts              AnisAlert[]
+  room_private_briefs      RoomPrivateBrief[]
+  room_private_items       RoomPrivateItem[]
+  anis_private_alerts      AnisPrivateAlert[]
   anis_questions           AnisQuestion[]
   ai_usages                AiUsage[]
   recap_draft              RecapDraft?
@@ -119,6 +122,7 @@ model Transcript {
   transcript_text       String
   transcript_started_ms Int
   transcript_ended_ms   Int
+  transcript_confidence Float?
   created_at            DateTime      @default(now())
   deleted_at            DateTime?
   room                  Room          @relation(fields: [room_id], references: [room_id])
@@ -208,6 +212,72 @@ model RoomAgendaItem {
   @@map("room_agenda_item")
 }
 
+// A participant's private agenda for one meeting (not the host's brief). Only its owner reads
+// or writes it; the server Clerk follows it like the host's and alerts its owner only. Kept out
+// of room_brief so no shared read (GET /anis/brief, the recap) can ever return it.
+model RoomPrivateBrief {
+  room_private_brief_id      Int       @id @default(autoincrement())
+  room_id                    Int
+  tenant_id                  String    @default("")
+  user_id                    Int
+  room_private_brief_goal    String
+  room_private_brief_minutes Int
+  room_private_brief_version Int       @default(1)
+  created_at                 DateTime  @default(now())
+  updated_at                 DateTime  @default(now())
+  deleted_at                 DateTime?
+  room                       Room      @relation(fields: [room_id], references: [room_id])
+
+  @@unique([room_id, user_id], map: "room_private_brief_room_id_user_id_idx")
+  @@map("room_private_brief")
+}
+
+// One point of a private agenda. The owner writes title, hints, critical and position; the
+// Clerk writes state, hits, covered_span_ids and covered_at.
+model RoomPrivateItem {
+  room_private_item_id               Int       @id @default(autoincrement())
+  room_id                            Int
+  user_id                            Int
+  room_private_item_key              String
+  room_private_item_title            String
+  room_private_item_hints            String    @default("")
+  room_private_item_critical         Boolean   @default(false)
+  room_private_item_position         Int
+  room_private_item_state            String    @default("open")
+  room_private_item_hits             Int       @default(0)
+  room_private_item_covered_span_ids Json
+  room_private_item_covered_at       DateTime?
+  created_at                         DateTime  @default(now())
+  updated_at                         DateTime  @default(now())
+  deleted_at                         DateTime?
+  room                               Room      @relation(fields: [room_id], references: [room_id])
+
+  @@unique([room_id, user_id, room_private_item_key], map: "room_private_item_room_id_user_id_key_idx")
+  @@index([deleted_at], map: "room_private_item_deleted_at_idx")
+  @@map("room_private_item")
+}
+
+// A Clerk alert about a private agenda: each kind fires once per meeting, to its owner only.
+model AnisPrivateAlert {
+  anis_private_alert_id           Int      @id @default(autoincrement())
+  room_id                         Int
+  tenant_id                       String   @default("")
+  agent                           String   @default("anis")
+  user_id                         Int
+  anis_private_alert_kind         String
+  anis_private_alert_goal_id      String   @default("")
+  anis_private_alert_severity     String
+  anis_private_alert_title        String
+  anis_private_alert_text         String
+  anis_private_alert_item_keys    Json
+  anis_private_alert_minutes_left Int?
+  created_at                      DateTime @default(now())
+  room                            Room     @relation(fields: [room_id], references: [room_id])
+
+  @@unique([room_id, user_id, anis_private_alert_kind, anis_private_alert_goal_id], map: "anis_private_alert_room_id_user_id_kind_goal_id_idx")
+  @@map("anis_private_alert")
+}
+
 // A Clerk alert: each kind fires once per meeting, to the host.
 model AnisAlert {
   anis_alert_id           Int      @id @default(autoincrement())
@@ -215,6 +285,7 @@ model AnisAlert {
   tenant_id               String   @default("")
   agent                   String   @default("anis")
   anis_alert_kind         String
+  anis_alert_goal_id      String   @default("")
   anis_alert_severity     String
   anis_alert_title        String
   anis_alert_text         String
@@ -224,25 +295,27 @@ model AnisAlert {
   created_at              DateTime @default(now())
   room                    Room     @relation(fields: [room_id], references: [room_id])
 
-  @@unique([room_id, anis_alert_kind], map: "anis_alert_room_id_kind_idx")
+  @@unique([room_id, anis_alert_kind, anis_alert_goal_id], map: "anis_alert_room_id_kind_goal_id_idx")
   @@map("anis_alert")
 }
 
 // A live question to Anis Voice (guideline §6.1). The text stays in the vault: the room stream
 // carries the id only.
 model AnisQuestion {
-  anis_question_id     Int       @id @default(autoincrement())
-  anis_question_uid    String    @unique(map: "anis_question_uid_idx")
-  room_id              Int
-  tenant_id            String    @default("")
-  agent                String    @default("anis")
-  user_id              Int
-  anis_question_text   String
-  anis_question_status String    @default("pending")
-  anis_question_answer Json?
-  created_at           DateTime  @default(now())
-  answered_at          DateTime?
-  room                 Room      @relation(fields: [room_id], references: [room_id])
+  anis_question_id       Int       @id @default(autoincrement())
+  anis_question_uid      String    @unique(map: "anis_question_uid_idx")
+  room_id                Int
+  tenant_id              String    @default("")
+  agent                  String    @default("anis")
+  user_id                Int
+  anis_question_text     String
+  anis_question_status   String    @default("pending")
+  anis_question_answer   Json?
+  // The asker's phrases the question was spoken in: not meeting content, so never coverage.
+  anis_question_span_ids Json      @default("[]")
+  created_at             DateTime  @default(now())
+  answered_at            DateTime?
+  room                   Room      @relation(fields: [room_id], references: [room_id])
 
   @@index([room_id, user_id], map: "anis_question_room_id_user_id_idx")
   @@map("anis_question")
@@ -332,6 +405,9 @@ model AdelFlag {
   // model: written by the Explainer and kept by the clause check. rules: the model was busy,
   // down or off, so code wrote the default note.
   adel_flag_source       String
+  // Set for a flag on someone's question to Anis or Azimuth: only that person may see it. Null: a
+  // phrase of the meeting, for the host and moderators.
+  adel_flag_user_id      Int?
   created_at             DateTime @default(now())
   room                   Room     @relation(fields: [room_id], references: [room_id])
 

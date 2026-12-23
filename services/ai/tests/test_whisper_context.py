@@ -144,3 +144,10 @@ def test_arabic_drops_segments_whisper_could_not_decode_confidently():
 
 def test_other_languages_keep_low_confidence_segments():
     assert _engine_with_fake_model().transcribe(audio(("speech", 1)), "fr-FR") == "جملة واضحة جملة مختلقة"
+
+
+def test_the_confidence_of_a_phrase_is_the_average_word_probability():
+    kept_one = _engine_with_fake_model().transcribe(audio(("speech", 1)), "ar-SA")
+    assert round(kept_one.confidence, 2) == 0.74  # exp(-0.3)
+    # The unsure second half pulls the phrase under the 0.45 the agenda needs.
+    assert _engine_with_fake_model().transcribe(audio(("speech", 1)), "fr-FR").confidence < 0.45

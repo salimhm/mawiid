@@ -14,11 +14,13 @@ import { ai_metrics } from '@ai/metrics.ai';
 // Anis (guideline §6.1): three parts.
 //   clerk/   rules, no model: goal coverage and the "X min left, goal open" alert to the host.
 //   voice/   live questions, answered by Qwen3 with the meeting_* tools (tools/anis_tool).
+//   cues/    cue words proposed while an agenda is written; the person keeps the ones they want.
 //   scribe/  the recap draft after the room ends, confirmed by the host.
 // The agents service (src/agents.ts) runs the three loops below. agent_anis is the entry
 // the workflow (workflow/index.ts) calls when the router picks Anis.
 export { create_clerk_loop } from '@agents/anis/clerk/clerk-loop.ai';
 export { clerk_deliver } from '@agents/anis/clerk/clerk-deliver.ai';
+export { create_cues_loop } from '@agents/anis/cues/anis-cues-loop.ai';
 export { create_voice_loop } from '@agents/anis/voice/anis-voice-loop.ai';
 export { create_scribe_loop } from '@agents/anis/scribe/anis-scribe-loop.ai';
 
@@ -31,8 +33,16 @@ function anis_client() {
 
 // The answer as one line of text, for the workflow's { text } result. The full shape (covered
 // and uncovered goals, span ids) is what POST /anis/ask returns.
-function anis_text(answer: Awaited<ReturnType<typeof anis_voice_reply>>['answer']) {
+function anis_text(answer: Awaited<ReturnType<typeof anis_voice_reply>>['answer']): string {
   if (answer.answer) return answer.answer;
+  const code = answer.not_sure[0]?.reason;
+  if (code === 'needs_azimuth') return 'That needs company data. Anis only knows this meeting: ask Azimuth.';
+  if (code === 'citation') return 'Nothing said in this meeting backs an answer.';
+  if (code === 'schema') return 'Anis could not write a proper answer. Ask again.';
+  if (code === 'model_unavailable') {
+    const lists = answer.uncovered.length || answer.covered.length ? ` ${anis_text({ ...answer, not_sure: [] })}` : '';
+    return `Anis cannot write an answer right now.${lists}`;
+  }
   if (answer.uncovered.length) return `Still open: ${answer.uncovered.map((goal) => `“${goal.title}”`).join(', ')}.`;
   if (answer.covered.length) return 'Every goal on the agenda has been discussed.';
   return answer.not_sure[0]?.reason ?? 'Anis is not sure.';

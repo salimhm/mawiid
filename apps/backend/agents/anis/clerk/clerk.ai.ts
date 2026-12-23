@@ -1,14 +1,17 @@
-// The Clerk: rules, no model (AI agents guideline §2.4, §6.1). A port of analyze(),
+// The Clerk: rules, no model (MAWIID-AI-BOOK §7.1, which wins over the MVP1 guideline). A port of analyze(),
 // dueNudges() and wakeQuery() from frontend/src/lib/anis.js, with the same thresholds, so the
 // server and the browser preview agree. It keeps working when the model is busy or down.
 //
 //   brief      = { goal, minutes, items: [{ key, title, hints, critical }] }
 //   segment    = { id, speaker_id, text, at }   (id: transcript_segment_id; at: meeting second)
-//   item state = 'open' (not heard yet), 'touched' (mentioned), 'covered' (discussed)
+//   hints      = the cues the host typed, separated by commas
+//   item state = 'covered' (a phrase has a cue), 'touched' (a phrase shares three words with the
+//                title), 'open' (neither)
 
 export type clerk_item = { key: string; title: string; hints: string; critical: boolean }
 export type clerk_brief = { goal: string; minutes: number; items: clerk_item[] }
-export type clerk_segment = { id: string; speaker_id: number; text: string; at: number }
+// confidence: how sure speech-to-text was (0 to 1); null or absent when it did not say.
+export type clerk_segment = { id: string; speaker_id: number; text: string; at: number; confidence?: number | null }
 export type clerk_state = 'open' | 'touched' | 'covered'
 
 export type clerk_item_analysis = clerk_item & {
@@ -31,9 +34,8 @@ export type clerk_analysis = {
   progress: number
 }
 
-export type clerk_alert_kind = 'halfway' | 'closing' | 'overtime'
-// The goals an alert is about, as the guideline's alert shape names them (§6.1): goal_id,
-// title and state (never covered: an alert is about what is still open).
+export type clerk_alert_kind = 'goal_open'
+// The goal an alert is about: always one, always open.
 export type clerk_alert_goal = { goal_id: string; title: string; state: 'open' | 'touched' }
 export type clerk_alert = {
   kind: clerk_alert_kind
@@ -45,12 +47,10 @@ export type clerk_alert = {
   minutes_left: number
 }
 
-const alert_goals = (items: clerk_item_analysis[]): clerk_alert_goal[] =>
-  items.map((item) => ({ goal_id: item.key, title: item.title, state: item.state === 'touched' ? 'touched' : 'open' }))
-
-// A point counts as discussed after this many phrases about it, or after two phrases by
-// two different people (a back and forth).
-export const clerk_covered_hits = 3
+// A phrase heard with less confidence than this is saved, and is not coverage.
+export const clerk_confidence_floor = 0.45
+// Without a cue, a phrase must share this many content words with the title to touch a point.
+export const clerk_touched_words = 3
 // "Now discussing": the point most talked about in this recent window.
 const clerk_current_window_s = 120
 
@@ -107,27 +107,36 @@ const same_word = (a: string, b: string) =>
 const words = (source: string, flags = 'u') => new RegExp(`(?<![\\p{L}\\p{N}])(?:${source})(?![\\p{L}\\p{N}])`, flags)
 
 const title_words = (item: clerk_item) => [...new Set(clerk_content_words(item.title))]
-const hint_words = (item: clerk_item) => [...new Set(String(item.hints || '').split(',').flatMap(clerk_content_words))]
+const hint_words = (item: clerk_item) => [...new Set(clerk_cues(item).flatMap(clerk_content_words))]
 
-// The words that stand for an agenda point: those of its title, and the hints written for
-// it (other words people may use for it).
+// A phrase or a cue as whole words, so "bridge" is not found in "bridges". Arabic words match
+// with or without their article.
+const whole_words = (text: unknown) =>
+  clerk_normalize(text)
+    .split(' ')
+    .map((word) => word.replace(/^ال(?=.{3,})/, ''))
+    .join(' ')
+
+const cue_separator = /[,،;\n]/
+
+// The cues the host typed for a point: "bridge, 75", "20 novembre". One is enough to cover it.
+export function clerk_cues(item: clerk_item) {
+  return [...new Set(String(item.hints || '').split(cue_separator).map(whole_words).filter(Boolean))]
+}
+
+// The cue, as typed, that a phrase contains: what the host sees next to it. Null without one.
+export function clerk_heard_cue(hints: string, text: string) {
+  const phrase = ` ${whole_words(text)} `
+  return String(hints || '').split(cue_separator).map((cue) => cue.trim()).find((cue) => whole_words(cue) && phrase.includes(` ${whole_words(cue)} `)) ?? null
+}
+
+// The words that stand for an agenda point: those of its title and of its cues.
 export function clerk_item_keywords(item: clerk_item) {
   return [...new Set([...title_words(item), ...hint_words(item)])]
 }
 
 function match_count(keywords: string[], phrase_words: string[]) {
   return keywords.filter((keyword) => phrase_words.some((word) => same_word(keyword, word))).length
-}
-
-// A long title needs two of its words in a phrase, so one common word ("date", "app")
-// does not count as the topic. A hint is chosen on purpose: one is enough.
-function needed(keywords: string[]) {
-  return keywords.length >= 3 ? 2 : 1
-}
-
-function mentions(item: clerk_item, phrase_words: string[]) {
-  const title = title_words(item)
-  return match_count(hint_words(item), phrase_words) > 0 || (title.length > 0 && match_count(title, phrase_words) >= needed(title))
 }
 
 // "Anis" and "أنيس" (the text has أ turned into ا first, so انيس covers both spellings).
@@ -175,10 +184,13 @@ export function clerk_agent_question(text: unknown) {
 }
 
 // What the Clerk counts for one agenda point, phrase by phrase. Kept between runs so a long
-// meeting is not re-read every 30 s: only the phrases saved since the last run are added
-// (clerk_tally with `from`). span_ids and hit_ats can be bounded: the run keeps what it saves.
+// meeting is not re-read every 15 s: only the phrases saved since the last run are added
+// (clerk_tally with `from`). span_ids and hit_ats can be bounded: the first span id (the one that
+// covered the point) and the latest are kept.
 export type clerk_tally = {
   hits: number
+  // A cue was heard: the point is covered, and span_ids are the phrases that had one.
+  cue: boolean
   speakers: number[]
   span_ids: string[]
   first_at: number | null
@@ -193,7 +205,7 @@ export function clerk_brief_signature(brief: clerk_brief) {
   return JSON.stringify(brief.items.map((item) => [item.key, item.title, item.hints]))
 }
 
-const empty_tally = (): clerk_tally => ({ hits: 0, speakers: [], span_ids: [], first_at: null, last_at: null, hit_ats: [] })
+const empty_tally = (): clerk_tally => ({ hits: 0, cue: false, speakers: [], span_ids: [], first_at: null, last_at: null, hit_ats: [] })
 
 // Adds phrases to the counts (from scratch without `from`, or when the brief's words changed).
 export function clerk_tally(
@@ -207,18 +219,26 @@ export function clerk_tally(
     from && from.signature === signature && from.tallies.length === brief.items.length
       ? from.tallies.map((tally) => ({ ...tally, speakers: [...tally.speakers], span_ids: [...tally.span_ids], hit_ats: [...tally.hit_ats] }))
       : brief.items.map(empty_tally)
-  const matchers = brief.items.map((item) => ({ item, any: clerk_item_keywords(item).length > 0 }))
+  const matchers = brief.items.map((item) => ({ cues: clerk_cues(item), title: title_words(item) }))
   for (const segment of transcript) {
     if (clerk_agent_question(segment.text)) continue
+    if (typeof segment.confidence === 'number' && segment.confidence < clerk_confidence_floor) continue
     const phrase_words = clerk_content_words(segment.text)
-    for (const [index, { item, any }] of matchers.entries()) {
-      if (!any || !mentions(item, phrase_words)) continue
+    const phrase = ` ${whole_words(segment.text)} `
+    for (const [index, { cues, title }] of matchers.entries()) {
+      const cue = cues.some((value) => phrase.includes(` ${value} `))
+      if (!cue && match_count(title, phrase_words) < clerk_touched_words) continue
       const tally = tallies[index]!
       tally.hits++
       if (!tally.speakers.includes(segment.speaker_id)) tally.speakers.push(segment.speaker_id)
-      tally.span_ids.push(segment.id)
+      // The first cue starts the evidence over: phrases that only touched the point do not cover it.
+      if (cue && !tally.cue) {
+        tally.cue = true
+        tally.span_ids = []
+      }
+      if (cue || !tally.cue) tally.span_ids.push(segment.id)
       tally.hit_ats.push(segment.at)
-      if (limits.span_ids !== undefined && tally.span_ids.length > limits.span_ids) tally.span_ids.splice(0, tally.span_ids.length - limits.span_ids)
+      if (limits.span_ids !== undefined && tally.span_ids.length > limits.span_ids) tally.span_ids.splice(1, tally.span_ids.length - limits.span_ids)
       if (limits.hit_ats !== undefined && tally.hit_ats.length > limits.hit_ats) tally.hit_ats.splice(0, tally.hit_ats.length - limits.hit_ats)
       tally.first_at = tally.first_at === null ? segment.at : Math.min(tally.first_at, segment.at)
       tally.last_at = tally.last_at === null ? segment.at : Math.max(tally.last_at, segment.at)
@@ -231,12 +251,7 @@ export function clerk_tally(
 export function clerk_result(brief: clerk_brief, progress: clerk_progress, now = 0): clerk_analysis {
   const items = brief.items.map((item, index) => {
     const tally = progress.tallies[index] ?? empty_tally()
-    const state: clerk_state =
-      tally.hits === 0
-        ? 'open'
-        : tally.hits >= clerk_covered_hits || (tally.hits >= 2 && tally.speakers.length >= 2)
-          ? 'covered'
-          : 'touched'
+    const state: clerk_state = tally.cue ? 'covered' : tally.hits > 0 ? 'touched' : 'open'
     return {
       ...item,
       keywords: clerk_item_keywords(item),
@@ -265,78 +280,38 @@ export function clerk_analyze(brief: clerk_brief, transcript: clerk_segment[], n
 }
 
 const minutes_text = (minutes: number) => `${minutes} minute${minutes === 1 ? '' : 's'}`
-const list = (titles: string[]) => (titles.length <= 1 ? titles.join('') : `${titles.slice(0, -1).join(', ')} and ${titles.at(-1)}`)
-const quoted = (items: clerk_item_analysis[]) => items.map((item) => `“${item.title}”`)
 
-// The time checks the Clerk makes by itself. Each fires once per meeting.
-//   halfway: half the planned time is gone and a critical point has not come up at all.
-//   closing: five minutes left (a fifth of a short meeting) and points are still open: names them all.
-//   overtime: the planned time is over and critical points are still open.
-// "Still open, time left" fires this long before the planned end: 5 minutes, or a fifth of a
-// short meeting (guideline §6.1). A tenant setting: ANIS_CLOSING_MINUTES, ANIS_CLOSING_FRACTION.
-export type clerk_closing = { minutes: number; fraction: number }
-
-export function clerk_closing_settings(env: Record<string, string | undefined> = process.env): clerk_closing {
-  const minutes = Number(env.ANIS_CLOSING_MINUTES)
-  const fraction = Number(env.ANIS_CLOSING_FRACTION)
-  return {
-    minutes: env.ANIS_CLOSING_MINUTES && Number.isFinite(minutes) && minutes > 0 && minutes <= 120 ? minutes : 5,
-    fraction: env.ANIS_CLOSING_FRACTION && Number.isFinite(fraction) && fraction > 0 && fraction < 1 ? fraction : 0.2,
-  }
+// How long before the planned end a goal still open is flagged (book §8: 420 seconds). Per
+// install: ANIS_WARN_SECONDS.
+export function clerk_warn_seconds(env: Record<string, string | undefined> = process.env) {
+  const seconds = Number(env.ANIS_WARN_SECONDS)
+  return env.ANIS_WARN_SECONDS && Number.isFinite(seconds) && seconds > 0 && seconds <= 7200 ? seconds : 420
 }
 
+// The one time alert: a card for each goal still open 7 minutes before the planned end or later,
+// critical first, once per goal and meeting (fired: the goals that had theirs). A touched goal
+// is not open.
 export function clerk_due_alerts(
   brief: clerk_brief,
   analysis: clerk_analysis,
   elapsed: number | null,
-  fired: Partial<Record<clerk_alert_kind, boolean>> = {},
-  closing: clerk_closing = clerk_closing_settings(),
+  fired: ReadonlySet<string> = new Set(),
+  warn_seconds = clerk_warn_seconds(),
 ): clerk_alert[] {
   const planned = (brief.minutes || 0) * 60
-  if (!planned || !analysis.items.length || elapsed == null) return []
-  const due: clerk_alert[] = []
-  const untouched_critical = analysis.items.filter((item) => item.critical && item.state === 'open')
-  const closing_at = planned - Math.min(closing.minutes * 60, planned * closing.fraction)
-  const minutes_left = Math.max(0, Math.round((planned - elapsed) / 60))
-
-  if (!fired.halfway && elapsed >= planned / 2 && elapsed < closing_at && untouched_critical.length)
-    due.push({
-      kind: 'halfway',
-      severity: 'warn',
-      title: 'Halfway through',
-      text: `${list(quoted(untouched_critical))} ${untouched_critical.length > 1 ? "haven't" : "hasn't"} come up yet.`,
-      item_keys: untouched_critical.map((item) => item.key),
-      goals: alert_goals(untouched_critical),
+  if (!planned || elapsed == null || elapsed < planned - warn_seconds) return []
+  const left = planned - elapsed
+  const minutes_left = left > 0 ? Math.max(1, Math.round(left / 60)) : 0
+  return analysis.items
+    .filter((item) => item.state === 'open' && !fired.has(item.key))
+    .sort((a, b) => Number(b.critical) - Number(a.critical))
+    .map((item) => ({
+      kind: 'goal_open' as const,
+      severity: item.critical ? ('alert' as const) : ('warn' as const),
+      title: minutes_left ? `${minutes_text(minutes_left)} left` : 'Planned time is over',
+      text: `“${item.title}” is still open.${item.critical ? ' It is marked critical.' : ''}`,
+      item_keys: [item.key],
+      goals: [{ goal_id: item.key, title: item.title, state: 'open' as const }],
       minutes_left,
-    })
-
-  if (!fired.closing && elapsed >= closing_at && elapsed < planned && analysis.open.length) {
-    // Every open goal is named (sprint: "flags every open goal before the end"), critical first.
-    const critical = analysis.open.filter((item) => item.critical)
-    const others = analysis.open.filter((item) => !item.critical)
-    const open = [...critical, ...others]
-    const left = Math.max(1, minutes_left)
-    due.push({
-      kind: 'closing',
-      severity: critical.length ? 'alert' : 'warn',
-      title: `${minutes_text(left)} left`,
-      text: `Still open: ${list(quoted(open))}.${critical.length ? ` Marked critical: ${list(quoted(critical))}.` : ''}`,
-      item_keys: open.map((item) => item.key),
-      goals: alert_goals(open),
-      minutes_left: left,
-    })
-  }
-
-  if (!fired.overtime && elapsed >= planned && analysis.critical_open.length)
-    due.push({
-      kind: 'overtime',
-      severity: 'alert',
-      title: 'Planned time is over',
-      text: `${list(quoted(analysis.critical_open))} ${analysis.critical_open.length > 1 ? 'are' : 'is'} critical and still open.`,
-      item_keys: analysis.critical_open.map((item) => item.key),
-      goals: alert_goals(analysis.critical_open),
-      minutes_left: 0,
-    })
-
-  return due
+    }))
 }

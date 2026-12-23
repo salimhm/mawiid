@@ -51,8 +51,8 @@ describe('ai_citation_check', () => {
     // SG_1 is real, so the text is kept with that citation only.
     expect(answer.answer).toBe('Hiring was agreed.')
     expect(answer.not_sure).toEqual([
-      { point: 'Budget review', reason: 'no phrase of this meeting backs it' },
-      { point: 'p9', reason: 'not a point of this meeting' },
+      { point: 'Budget review', reason: 'citation' },
+      { point: 'the answer', reason: 'citation' },
     ])
     expect(dropped).toBe(5)
   })
@@ -77,7 +77,7 @@ describe('ai_citation_check', () => {
       scope,
     )
     expect(invented.answer.answer).toBe('')
-    expect(invented.answer.not_sure[0]).toEqual({ point: 'the answer', reason: 'it cited phrases or points that are not in this meeting' })
+    expect(invented.answer.not_sure[0]).toEqual({ point: 'the answer', reason: 'citation' })
   })
 
   test('ids are taken out of the text people read (as Qwen3 wrote them)', () => {
@@ -95,6 +95,16 @@ describe('ai_citation_check', () => {
     expect(citation_clean_text("We said 'the traffic doesn't work.' This was covered in SG_f95a1d5141d0.", ids)).toBe("We said 'the traffic doesn't work.' This was covered.")
     expect(citation_clean_text('Le budget est validé dans SG_f95a1d5141d0.', ids)).toBe('Le budget est validé.')
     expect(citation_clean_text('Please come in.', ids)).toBe('Please come in.')
+  })
+
+  test('a sentence that only gave the source goes with its id (seen with Qwen3)', () => {
+    const clean = (text: string) => citation_clean_text(text, ['SG_1', 'p1'])
+    expect(clean('The training will cost 4000 euros. This information is cited in span_id SG_1.')).toBe('The training will cost 4000 euros.')
+    expect(clean('It starts on Monday. This is stated in SG_1. Bring a laptop.')).toBe('It starts on Monday. Bring a laptop.')
+    expect(clean('La formation coûte 4000 euros. Cette information est citée dans SG_1.')).toBe('La formation coûte 4000 euros.')
+    // Sentences that say something, or that the model wrote that way, stay.
+    expect(clean('The budget was confirmed in SG_1.')).toBe('The budget was confirmed.')
+    expect(clean('Karim agreed (SG_1). This was confirmed.')).toBe('Karim agreed. This was confirmed.')
   })
 
   test('the not_sure placeholder is not shown as an answer', () => {

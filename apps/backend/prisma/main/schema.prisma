@@ -52,6 +52,7 @@ model User {
   updated_at             DateTime  @default(now()) @updatedAt
   deleted_at             DateTime?
   members                Member[]
+  room_visits            RoomVisit[]
 
   @@unique([user_phone], map: "user_phone_idx", where: { deleted_at: null })
   @@unique([user_username], map: "user_username_idx", where: { deleted_at: null })
@@ -103,6 +104,23 @@ model RoomRoute {
   @@index([vault_id], map: "room_route_vault_id_idx")
   @@index([deleted_at], map: "room_route_deleted_at_idx")
   @@map("room_route")
+}
+
+// The meetings a user joined, across vaults, for "My meetings". Ids only: the title, the recap
+// and the private agenda stay in the room's vault and are read behind the membership check.
+model RoomVisit {
+  room_visit_id Int       @id @default(autoincrement())
+  user_id       Int
+  room_uid      String
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @default(now()) @updatedAt
+  deleted_at    DateTime?
+  user          User      @relation(fields: [user_id], references: [user_id])
+
+  @@unique([user_id, room_uid], map: "room_visit_user_id_room_uid_idx")
+  @@index([user_id, updated_at], map: "room_visit_user_id_updated_at_idx")
+  @@index([deleted_at], map: "room_visit_deleted_at_idx")
+  @@map("room_visit")
 }
 
 model AzimuthView {

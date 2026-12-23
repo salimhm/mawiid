@@ -7,6 +7,7 @@ import { textDirection } from '../lib/textDirection'
 import { createEventSocket } from '../services/eventSocket'
 import { createRoomSignal } from '../services/roomSignal'
 import { createRoomCaptions } from '../services/roomCaption'
+import { createPrivateQuestion, isQuestionTrack, meetingMicrophone, questionWorkers } from '../services/privateQuestion'
 import { createRoomTimer } from '../services/roomTimer'
 
 const CAPTIONS_KEY = 'mawiid.captions'
@@ -168,6 +169,18 @@ export function useRoom(roomUid, {
         anisListeners.current.add(listener)
         return () => anisListeners.current.delete(listener)
     }, [])
+    // Adel's flags (mawiid.adel.v1) go to whoever subscribed: useAdel on a host's or moderator's page.
+    const adelListeners = useRef(new Set())
+    const subscribeAdel = useCallback((listener) => {
+        adelListeners.current.add(listener)
+        return () => adelListeners.current.delete(listener)
+    }, [])
+    // Azimuth's answers (mawiid.azimuth.v1) to this person's own questions: useAzimuth.
+    const azimuthListeners = useRef(new Set())
+    const subscribeAzimuth = useCallback((listener) => {
+        azimuthListeners.current.add(listener)
+        return () => azimuthListeners.current.delete(listener)
+    }, [])
     const streamCache = useRef(new Map())
     // The caption language just picked, until the worker sees it: translations still on their
     // way in the previous language are dropped instead of mixed in.
@@ -184,6 +197,9 @@ export function useRoom(roomUid, {
     const [reactions, setReactions] = useState([])
     const [settings, setSettings] = useState({ locked: false, lobby: false })
     const [captions, setCaptions] = useState([])
+    const [captionWorker, setCaptionWorker] = useState(false)
+    const [canAskAloud, setCanAskAloud] = useState(false)
+    const questionRef = useRef(null)
     // The AI worker reduces captions when it cannot keep up: 0 normal, 1-2 fewer live
     // previews, 3 originals only (no translation). See services/ai agent/pipeline.py.
     const [captionLevel, setCaptionLevel] = useState(0)
@@ -245,7 +261,7 @@ export function useRoom(roomUid, {
     const toParticipant = useCallback((participant, isLocal) => {
         const screen = participant.getTrackPublication(Track.Source.ScreenShare)
         const camera = participant.getTrackPublication(Track.Source.Camera)
-        const microphone = participant.getTrackPublication(Track.Source.Microphone)
+        const microphone = meetingMicrophone(participant)
         const isScreenSharing = Boolean(screen?.track && !screen.isMuted)
         const attributes = participant.attributes || {}
 
@@ -269,7 +285,8 @@ export function useRoom(roomUid, {
             isCamPublished: Boolean(camera && !camera.isMuted),
             isMicOn: Boolean(microphone && !microphone.isMuted),
             isScreenSharing,
-            isSpeaking: Boolean(participant.isSpeaking),
+            // Someone asking Anis in private is not speaking to the meeting.
+            isSpeaking: Boolean(participant.isSpeaking && microphone && !microphone.isMuted),
             isLocal,
         }
     }, [streamFor])
@@ -285,6 +302,8 @@ export function useRoom(roomUid, {
             return
         setLocalUser(toParticipant(room.localParticipant, true))
         // The AI translation worker joins as a participant too; it has no tile.
+        setCaptionWorker([...room.remoteParticipants.values()].some((p) => p.isAgent))
+        setCanAskAloud(questionWorkers(room).length > 0)
         setParticipants([...room.remoteParticipants.values()].filter((p) => !p.isAgent).map((p) => toParticipant(p, false)))
     }, [toParticipant])
 
@@ -344,7 +363,12 @@ export function useRoom(roomUid, {
             onTimer: timer.update,
         })
 
-        const onTrackSubscribed = (track) => {
+        const onTrackSubscribed = (track, publication) => {
+            // The server never sends one; were it to, it would not be played.
+            if (isQuestionTrack(publication)) {
+                publication.setSubscribed(false)
+                return
+            }
             if (track.kind === Track.Kind.Audio) {
                 const element = track.attach()
                 element.hidden = true
@@ -371,6 +395,8 @@ export function useRoom(roomUid, {
             },
             onModeration: (event) => {
                 if (event.type === 'participant.muted') {
+                    if (event.track_source === 'microphone')
+                        questionRef.current?.forgetMicrophone()
                     const text = `Your ${event.track_source.replace(/_/g, ' ')} was muted by a moderator`
                     setNotice(text)
                     notify.warning(text, { title: 'Muted by moderator' })
@@ -398,6 +424,14 @@ export function useRoom(roomUid, {
                 if (event.room_uid === roomUid)
                     anisListeners.current.forEach((listener) => listener(event))
             },
+            onAdel: (event) => {
+                if (event.room_uid === roomUid)
+                    adelListeners.current.forEach((listener) => listener(event))
+            },
+            onAzimuth: (event) => {
+                if (event.room_uid === roomUid)
+                    azimuthListeners.current.forEach((listener) => listener(event))
+            },
         })
         signalRef.current = signal
         const captionFeed = createRoomCaptions(room, {
@@ -407,6 +441,8 @@ export function useRoom(roomUid, {
                     setCaptionLevel(level)
             },
         })
+
+        questionRef.current = createPrivateQuestion(room, { deviceId: audioDeviceId })
 
         const onMetadata = (metadata) => {
             const next = readSettings(metadata)
@@ -445,7 +481,7 @@ export function useRoom(roomUid, {
         let spotlightTimer = null
         const onActiveSpeakers = (speakers) => {
             refresh()
-            const next = speakers.find((participant) => !participant.isLocal && !participant.isAgent)?.identity
+            const next = speakers.find((participant) => !participant.isLocal && !participant.isAgent && meetingMicrophone(participant)?.isMuted === false)?.identity
             if (!next || next === spotlight) {
                 clearTimeout(spotlightTimer)
                 return
@@ -684,6 +720,8 @@ export function useRoom(roomUid, {
             timer.clear()
             signal.close()
             captionFeed.close()
+            questionRef.current?.close()
+            questionRef.current = null
             signalRef.current = null
             rejoinRef.current = null
             room.removeAllListeners()
@@ -709,10 +747,29 @@ export function useRoom(roomUid, {
         refresh()
     }, [refresh])
 
-    const toggleMic = useCallback(() => runLocal(
-        (local) => local.setMicrophoneEnabled(!local.isMicrophoneEnabled),
-        'Unable to access microphone',
-    ), [runLocal])
+    const toggleMic = useCallback(() => {
+        // During a private question the meeting's microphone stays shut; it comes back by itself.
+        if (questionRef.current?.active)
+            return
+        return runLocal(
+            (local) => {
+                const microphone = meetingMicrophone(local)
+                return local.setMicrophoneEnabled(!microphone || microphone.isMuted)
+            },
+            'Unable to access microphone',
+        )
+    }, [runLocal])
+
+    // Push-to-talk: a question only the caption worker hears (services/privateQuestion.js).
+    const voiceQuestion = useMemo(() => ({
+        start: async () => {
+            if (!questionRef.current)
+                throw new Error('unavailable')
+            await questionRef.current.start()
+        },
+        stop: async () => (questionRef.current ? await questionRef.current.stop() : null),
+        cancel: () => questionRef.current?.cancel(),
+    }), [])
 
     const toggleCam = useCallback(() => runLocal(
         (local) => local.setCameraEnabled(!local.isCameraEnabled),
@@ -903,12 +960,17 @@ export function useRoom(roomUid, {
         settings,
         captions,
         captionLevel,
+        captionWorker,
+        canAskAloud,
+        voiceQuestion,
         clearCaptions,
         spotlightId,
         isStaff: STAFF_ROLES.includes(localUser.role),
         roomCode: roomUid,
         timer,
         subscribeAnis,
+        subscribeAdel,
+        subscribeAzimuth,
         sendTyping,
         sendReaction,
         moderation,

@@ -24,8 +24,9 @@ export const anis_search_limit_max = 20
 const anis_rows_ttl_ms = 2_000
 const anis_rows = new WeakMap<anis_meeting_scope, { at: number; rows: ReturnType<typeof anis_read_rows> }>()
 
-function anis_read_rows(scope: anis_meeting_scope) {
-  return scope.vault.transcript.findMany({
+async function anis_read_rows(scope: anis_meeting_scope) {
+  const asked = await service_anis.asked_phrases(scope.vault, scope.room.room_id)
+  const rows = await scope.vault.transcript.findMany({
     where: { room_id: scope.room.room_id, deleted_at: null },
     orderBy: [{ created_at: 'asc' }, { transcript_started_ms: 'asc' }],
     select: {
@@ -38,6 +39,7 @@ function anis_read_rows(scope: anis_meeting_scope) {
       translations: { where: { deleted_at: null }, select: { translation_language: true, translation_text: true } },
     },
   })
+  return rows.filter((row) => !asked.has(`${row.user_id}:${row.transcript_segment_id}`))
 }
 
 function anis_transcript_rows(scope: anis_meeting_scope) {
@@ -55,6 +57,14 @@ function anis_ids(value: unknown): string[] {
   return Array.isArray(value) ? value.map(String) : []
 }
 
+// The asker's own private points are cited as mine:<key>. Host keys are [A-Za-z0-9_-] only,
+// so the two can never be confused.
+export const anis_private_goal_prefix = 'mine:'
+
+// The asker: whose private agenda joins the meeting's (Voice answering a person's question).
+// Null or missing: the meeting's brief only (the Scribe, the workflow, any shared read).
+type anis_asker = number | null | undefined
+
 const same_word = (a: string, b: string) => a === b || (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a)))
 
 export const service_anis_meeting = {
@@ -62,40 +72,66 @@ export const service_anis_meeting = {
     return await service_anis.load(scope.vault, scope.room.room_id)
   },
 
-  // Points with the Clerk's state: one source of truth for alerts, answers and the recap.
-  async agenda(scope: anis_meeting_scope) {
-    const found = await service_anis_meeting.brief(scope)
+  // The asker's private agenda (never anyone else's). Null without an asker or an agenda.
+  async private_brief(scope: anis_meeting_scope, asker: anis_asker) {
+    if (asker === null || asker === undefined) return null
+    return await service_anis.private_load(scope.vault, scope.room.room_id, asker)
+  },
+
+  // Points with the Clerk's state: one source of truth for alerts, answers and the recap. With
+  // an asker, their own private points follow the meeting's, marked private.
+  async agenda(scope: anis_meeting_scope, asker?: anis_asker) {
+    const [found, own] = await Promise.all([service_anis_meeting.brief(scope), service_anis_meeting.private_brief(scope, asker)])
     return {
-      items: (found?.items ?? []).map((item) => ({
-        item_id: item.room_agenda_item_key,
-        title: item.room_agenda_item_title,
-        hints: item.room_agenda_item_hints,
-        critical: item.room_agenda_item_critical,
-        state: item.room_agenda_item_state,
-        covered_span_ids: anis_ids(item.room_agenda_item_covered_span_ids),
-      })),
+      items: [
+        ...(found?.items ?? []).map((item) => ({
+          item_id: item.room_agenda_item_key,
+          title: item.room_agenda_item_title,
+          hints: item.room_agenda_item_hints,
+          critical: item.room_agenda_item_critical,
+          state: item.room_agenda_item_state,
+          covered_span_ids: anis_ids(item.room_agenda_item_covered_span_ids),
+        })),
+        ...(own?.items ?? []).map((item) => ({
+          item_id: `${anis_private_goal_prefix}${item.room_private_item_key}`,
+          title: item.room_private_item_title,
+          hints: item.room_private_item_hints,
+          critical: item.room_private_item_critical,
+          state: item.room_private_item_state,
+          covered_span_ids: anis_ids(item.room_private_item_covered_span_ids),
+          private: true as const,
+        })),
+      ],
     }
   },
 
-  // Goals are the points marked critical (the musts); with none marked, every point.
-  async goals(scope: anis_meeting_scope) {
-    const { items } = await service_anis_meeting.agenda(scope)
-    const critical = items.filter((item) => item.critical)
+  // Goals are the points marked critical (the musts); with none marked, every point. The
+  // meeting's and the asker's private agenda each by this rule.
+  async goals(scope: anis_meeting_scope, asker?: anis_asker) {
+    const { items } = await service_anis_meeting.agenda(scope, asker)
+    const pick = (list: typeof items) => {
+      const critical = list.filter((item) => item.critical)
+      return critical.length ? critical : list
+    }
+    const shared = items.filter((item) => !('private' in item))
+    const own = items.filter((item) => 'private' in item)
     return {
-      goals: (critical.length ? critical : items).map((item) => ({
+      goals: [...pick(shared), ...pick(own)].map((item) => ({
         goal_id: item.item_id,
         title: item.title,
         critical: item.critical,
         state: item.state,
+        ...('private' in item ? { private: true as const } : {}),
       })),
     }
   },
 
-  async briefing(scope: anis_meeting_scope) {
-    const found = await service_anis_meeting.brief(scope)
-    return found
+  async briefing(scope: anis_meeting_scope, asker?: anis_asker) {
+    const [found, own] = await Promise.all([service_anis_meeting.brief(scope), service_anis_meeting.private_brief(scope, asker)])
+    const shared = found
       ? { goal: found.brief.room_brief_goal, planned_minutes: found.brief.room_brief_minutes, has_brief: true }
       : { goal: '', planned_minutes: null, has_brief: false }
+    return own ? { ...shared, private_goal: own.brief.room_private_brief_goal, private_planned_minutes: own.brief.room_private_brief_minutes } : shared
   },
 
   // Meeting time from the backend clock (the room timer); the browser clock is not trusted.
@@ -179,15 +215,20 @@ export const service_anis_meeting = {
     }
   },
 
-  // For the Citation Check: the ids that exist in this meeting.
-  async citable(scope: anis_meeting_scope) {
-    const [rows, found] = await Promise.all([
+  // For the Citation Check: the ids that exist in this meeting, and the asker's own private
+  // points (another person's private points are never citable).
+  async citable(scope: anis_meeting_scope, asker?: anis_asker) {
+    const [rows, found, own] = await Promise.all([
       scope.vault.transcript.findMany({ where: { room_id: scope.room.room_id, deleted_at: null }, select: { transcript_segment_id: true } }),
       service_anis_meeting.brief(scope),
+      service_anis_meeting.private_brief(scope, asker),
     ])
     return {
       span_ids: new Set(rows.map((row) => row.transcript_segment_id)),
-      goals: new Map((found?.items ?? []).map((item) => [item.room_agenda_item_key, item.room_agenda_item_title])),
+      goals: new Map([
+        ...(found?.items ?? []).map((item) => [item.room_agenda_item_key, item.room_agenda_item_title] as const),
+        ...(own?.items ?? []).map((item) => [`${anis_private_goal_prefix}${item.room_private_item_key}`, item.room_private_item_title] as const),
+      ]),
     }
   },
 }

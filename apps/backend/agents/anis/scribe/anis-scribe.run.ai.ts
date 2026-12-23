@@ -6,6 +6,7 @@ import { lib_tenant_id } from '@lib/tenant.lib'
 import type { type_anis_recap } from '@contracts/room'
 import { service_room_route } from '@module/main/participants/room-route.service'
 import { service_vault_migration } from '@module/main/vault/vault-migration.service'
+import { service_anis } from '@module/tenant/anis/anis.service'
 import { service_anis_meeting } from '@module/tenant/anis/anis-meeting.service'
 import { ai_model_id } from '@agents/registery'
 import { clerk_agent_question, clerk_normalize } from '@agents/anis/clerk/clerk.ai'
@@ -80,7 +81,8 @@ export async function anis_scribe_draft(
         translations: { where: { deleted_at: null }, select: { translation_language: true, translation_text: true } },
       },
     })
-    const spoken = rows.filter((row) => !clerk_agent_question(row.transcript_text))
+    const asked = await service_anis.asked_phrases(vault, room.room_id)
+    const spoken = rows.filter((row) => !clerk_agent_question(row.transcript_text) && !asked.has(`${row.user_id}:${row.transcript_segment_id}`))
     if (!spoken.length) return { status: 'empty' as const }
 
     const [brief, roster] = await Promise.all([service_anis_meeting.brief(scope), service_anis_meeting.roster(scope)])
@@ -108,6 +110,8 @@ export async function anis_scribe_draft(
     }
     const usage: { tokens_in: number; tokens_out: number; latency_ms: number }[] = []
     let dropped = 0
+    // Whole lines left out because no phrase backs them: the host sees this count.
+    let dropped_lines = 0
 
     // The chunks run side by side, at most scribe_chunk_parallel at a time, all within one
     // deadline (the profile's timeout covers the whole draft: recap within 60 s of the end).
@@ -166,18 +170,23 @@ export async function anis_scribe_draft(
       // Fails closed: a line without a phrase of this chunk behind it is not kept (check 6).
       for (const line of result.data.summary) {
         const span_ids = cite(line.span_ids)
-        if (!span_ids.length) dropped++
-        else if (fresh('summary', line.text)) recap.summary.push({ text: line.text.trim(), span_ids })
+        if (!span_ids.length) {
+          dropped++
+          dropped_lines++
+        } else if (fresh('summary', line.text)) recap.summary.push({ text: line.text.trim(), span_ids })
       }
       for (const line of result.data.decisions) {
         const span_ids = cite(line.span_ids)
-        if (!span_ids.length) dropped++
-        else if (fresh('decision', line.text)) recap.decisions.push({ text: line.text.trim(), span_ids, status: 'proposed' })
+        if (!span_ids.length) {
+          dropped++
+          dropped_lines++
+        } else if (fresh('decision', line.text)) recap.decisions.push({ text: line.text.trim(), span_ids, status: 'proposed' })
       }
       for (const line of result.data.action_items) {
         const span_ids = cite(line.span_ids)
         if (!span_ids.length) {
           dropped++
+          dropped_lines++
           continue
         }
         if (!fresh('action', line.text)) continue
@@ -201,7 +210,7 @@ export async function anis_scribe_draft(
       .map((item) => ({ goal_id: item.room_agenda_item_key, title: item.room_agenda_item_title }))
     const speakers = [...new Set(spoken.map((row) => row.user_id))]
     const contributors = speakers.filter((user_id) => roster_ids.has(user_id)).map((user_id) => ({ speaker_label: `user_${user_id}`, roster_user_id: user_id }))
-    const body: type_anis_recap = { ...recap, uncovered_goals, contributors }
+    const body: type_anis_recap = { ...recap, uncovered_goals, contributors, dropped_lines }
 
     const model_id = options.model_id ?? ai_model_id()
     const draft = await vault.$transaction(async (transaction) => {

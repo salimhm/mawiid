@@ -34,8 +34,8 @@ const french: meeting = {
   name: 'French',
   question: 'Est-ce qu’on a validé le budget 2027 ?',
   goals: [
-    { key: 'g1', title: 'Budget 2027', hints: 'coûts', critical: true },
-    { key: 'g2', title: 'Recrutement', hints: 'embaucher', critical: false },
+    { key: 'g1', title: 'Budget 2027', hints: 'coûts, budget', critical: true },
+    { key: 'g2', title: 'Recrutement', hints: 'entretiens', critical: false },
     { key: 'g3', title: 'Date de lancement', hints: '', critical: false },
   ],
   phrases: [
@@ -45,7 +45,7 @@ const french: meeting = {
     ['FR_4', 2, 5, 'fr-FR', 'Pour le recrutement, il faut embaucher deux développeurs.', null],
     ['FR_5', 1, 6, 'fr-FR', 'Anis, est-ce qu’on a parlé de la date de lancement ?', null],
   ],
-  states: { g1: 'covered', g2: 'touched', g3: 'open' },
+  states: { g1: 'covered', g2: 'open', g3: 'open' },
   decision_span: 'FR_3',
 }
 
@@ -55,8 +55,8 @@ const darija: meeting = {
   name: 'Darija',
   question: 'واش صادقنا على الميزانية ديال 2027؟',
   goals: [
-    { key: 'g1', title: 'Budget 2027', hints: 'الميزانية', critical: true },
-    { key: 'g2', title: 'Recrutement', hints: 'التوظيف', critical: true },
+    { key: 'g1', title: 'Budget 2027', hints: 'الميزانية, budget', critical: true },
+    { key: 'g2', title: 'Recrutement', hints: 'candidats', critical: true },
     { key: 'g3', title: 'Date de lancement', hints: '', critical: false },
   ],
   phrases: [
@@ -66,7 +66,7 @@ const darija: meeting = {
     ['DA_4', 2, 5, 'ar-MA', 'من بعد خاصنا نهضرو على التوظيف', 'Ensuite nous devons parler du recrutement'],
     ['DA_5', 1, 6, 'ar-MA', 'أنيس واش هضرنا على date de lancement؟', 'Anis, avons-nous parlé de la date de lancement ?'],
   ],
-  states: { g1: 'covered', g2: 'touched', g3: 'open' },
+  states: { g1: 'covered', g2: 'open', g3: 'open' },
   decision_span: 'DA_3',
 }
 
@@ -229,7 +229,7 @@ afterEach(async () => {
 
 for (const meeting of [french, darija])
   describe(`test meeting in ${meeting.name}`, () => {
-    test('Clerk: coverage during the meeting, and the closing alert names every open goal', async () => {
+    test('Clerk: coverage during the meeting, and each open goal gets its card', async () => {
       await hold(meeting)
 
       await clerk_room.run(room_uid, database, send(), at(10))
@@ -241,26 +241,26 @@ for (const meeting of [french, darija])
       expect(covered.room_agenda_item_covered_span_ids).not.toContain(meeting.phrases.at(-1)![0])
       expect(await fixture.vault.anisAlert.count()).toBe(0)
 
-      // Five minutes before the planned end: one alert, to the host, naming every open goal.
+      // Five minutes before the planned end: one card for each open goal, critical first.
       const run = await clerk_room.run(room_uid, database, send(), at(25))
       expect(run.ran).toBe(true)
-      const alerts = await fixture.vault.anisAlert.findMany()
-      expect(alerts).toHaveLength(1)
+      const alerts = await fixture.vault.anisAlert.findMany({ orderBy: { anis_alert_id: 'asc' } })
+      expect(alerts).toHaveLength(2)
       const critical_open = meeting.goals.filter((goal) => goal.critical && meeting.states[goal.key] !== 'covered').map((goal) => goal.key)
       expect(alerts[0]).toMatchObject({
-        anis_alert_kind: 'closing',
+        anis_alert_kind: 'goal_open',
         anis_alert_title: '5 minutes left',
         recipient_user_id: 1,
         tenant_id: 'acme',
         anis_alert_severity: critical_open.length ? 'alert' : 'warn',
       })
-      expect([...(alerts[0]!.anis_alert_item_keys as string[])].sort()).toEqual(['g2', 'g3'])
+      expect(alerts.flatMap((alert) => alert.anis_alert_item_keys as string[]).sort()).toEqual(['g2', 'g3'])
       expect(alerts[0]!.anis_alert_text).toContain('“Recrutement”')
-      expect(alerts[0]!.anis_alert_text).toContain('“Date de lancement”')
+      expect(alerts[1]!.anis_alert_text).toContain('“Date de lancement”')
 
-      // Once per kind; and none of it needed the model.
+      // Once per goal; and none of it needed the model.
       await clerk_room.run(room_uid, database, send(), at(26))
-      expect(await fixture.vault.anisAlert.count()).toBe(1)
+      expect(await fixture.vault.anisAlert.count()).toBe(2)
       expect(requests).toHaveLength(0)
     })
 

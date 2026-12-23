@@ -1,4 +1,5 @@
 import asyncio
+import json
 import time
 from dataclasses import dataclass
 
@@ -10,6 +11,7 @@ from mawiid_ai.agent.pipeline import (
     stable_words,
     FINAL_ATTRIBUTE,
     LANGUAGE_ATTRIBUTE,
+    QUESTION_TOPIC,
     SEGMENT_ATTRIBUTE,
     TRACK_ATTRIBUTE,
     TRANSCRIPTION_TOPIC,
@@ -683,3 +685,57 @@ def test_stage_timings_ride_on_final_translations_only_when_switched_on():
             assert has == [enabled and final] * 3
             if enabled and final:
                 assert all(int(sent.attributes[key]) >= 0 for key in timing)
+
+
+def ask_in_private(router, chunks, translator=None):
+    """One private question while Sara reads captions, with everything the pipeline does recorded."""
+    sent, saved = [], []
+
+    async def publish(text, topic, attributes, identities):
+        sent.append((text, topic, attributes, identities))
+
+    async def audio():
+        for _ in range(chunks):
+            yield np.zeros(CHUNK, dtype=np.int16)
+
+    room = RoomPipeline(router, translator, publish, saved.append, agents=True)
+    room.set_language("omar", "en")
+    room.set_language("sara", "fr")
+    room.set_captions("omar", True)
+    room.set_captions("sara", True)
+    asyncio.run(room.run_question("omar", "TR_q", audio()))
+    return sent, saved
+
+
+def test_a_private_question_reaches_its_asker_only_and_is_never_saved():
+    sent, saved = ask_in_private(FakeRouter(), PHRASE_CHUNKS + 2)
+    [(text, topic, attributes, identities)] = sent
+    assert identities == ["omar"] and topic == QUESTION_TOPIC and attributes == {TRACK_ATTRIBUTE: "TR_q"}
+    words = json.loads(text)["text"]
+    # Both phrases, the one cut short by the button too, and no unfinished guess.
+    assert "final" in words and "flushed" in words and "partial" not in words
+    assert saved == []
+
+
+def test_a_private_question_always_gets_an_answer():
+    assert json.loads(ask_in_private(FakeRouter(), 0)[0][0][0]) == {"text": ""}
+    router = FakeRouter()
+    router.crash = True
+    sent, saved = ask_in_private(router, PHRASE_CHUNKS)
+    assert json.loads(sent[0][0]) == {"text": ""} and saved == []
+
+
+def test_the_meeting_gets_no_draft_captions_while_a_question_is_written():
+    async def publish(*_):
+        pass
+
+    room = RoomPipeline(FakeRouter(), None, publish)
+    room.set_captions("sara", True)
+    seen = []
+
+    async def audio():
+        seen.append(room._stream_level())
+        yield np.zeros(CHUNK, dtype=np.int16)
+
+    asyncio.run(room.run_question("omar", "TR_q", audio()))
+    assert seen == [1] and room._stream_level() == 0

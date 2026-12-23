@@ -5,6 +5,7 @@ import type { Room } from '@db/generated/tenant/client.ts'
 import { create_test_redis, create_test_vault } from '@db/test-vault.db'
 import { MockLanguageModelV3 } from 'ai/test'
 import { service_room_route } from '@module/main/participants/room-route.service'
+import * as catalog from '@agents/azimuth/catalog/catalog.ai'
 import { anis_voice_answer } from '@agents/anis/voice/anis-voice.run.ai'
 
 // A stand-in for vLLM's OpenAI-compatible API, as the real one behaves: with a JSON schema
@@ -162,6 +163,38 @@ describe('Anis Voice through the local OpenAI-compatible server', () => {
     expect(outcome?.answer).toMatchObject({ answer: 'Not covered yet: Budget review.', covered: [], uncovered: [{ goal_id: 'p1' }] })
   })
 
+  test('the model reads at most 12 phrases: the best matches, then the latest', async () => {
+    for (let n = 2; n <= 40; n++)
+      await fixture.vault.transcript.create({
+        data: { room_id: room.room_id, user_id: 1, transcript_segment_id: `SG_${n}`, transcript_language: 'en-US', transcript_text: `Line number ${n}.`, transcript_started_ms: n * 1000, transcript_ended_ms: n * 1000 + 900, created_at: new Date(Date.now() + n * 1000) },
+      })
+    await anis_voice_answer(room_uid, await question('What about the budget?'), database, send())
+    const ids = [...new Set(JSON.stringify(requests[0]!.messages).match(/SG_\d+/g))]
+    expect(ids).toEqual(['SG_1', ...Array.from({ length: 11 }, (_, index) => `SG_${index + 30}`)])
+  })
+
+  test('red line 7: a claim without a phrase is not shown, and the gap is named', async () => {
+    final_answer = { answer: 'Karim agreed to the plan.', span_ids: [], covered: [], uncovered: [], not_sure: [] }
+    const claim = await anis_voice_answer(room_uid, await question('What did Karim agree to?'), database, send())
+    expect(claim).toMatchObject({ status: 'failed', answer: { answer: '', not_sure: [{ point: 'the question', reason: 'citation' }] } })
+    final_answer = { ...final_answer, answer: '' }
+    expect((await anis_voice_answer(room_uid, await question('Did Karim agree?'), database, send()))?.answer.not_sure).toEqual([{ point: 'the question', reason: 'citation' }])
+    // The clock and the people come from the platform.
+    final_answer = { ...final_answer, answer: 'You have four minutes.' }
+    expect((await anis_voice_answer(room_uid, await question('How many minutes are left?'), database, send()))?.answer.answer).toBe('You have four minutes.')
+  })
+
+  test('a phrase of the meeting that was not given to this answer cannot be cited', async () => {
+    for (let n = 2; n <= 40; n++)
+      await fixture.vault.transcript.create({
+        data: { room_id: room.room_id, user_id: 1, transcript_segment_id: `SG_${n}`, transcript_language: 'en-US', transcript_text: `Line number ${n}.`, transcript_started_ms: n * 1000, transcript_ended_ms: n * 1000 + 900, created_at: new Date(Date.now() + n * 1000) },
+      })
+    final_answer = { answer: 'Costs are fine.', span_ids: ['SG_1', 'SG_5'], covered: [], uncovered: [], not_sure: [] }
+    // SG_5 exists in the meeting, but neither matches the question nor is recent.
+    const outcome = await anis_voice_answer(room_uid, await question('What about the budget?'), database, send())
+    expect(outcome?.answer).toMatchObject({ answer: 'Costs are fine.', span_ids: ['SG_1'] })
+  })
+
   test('answers a question once', async () => {
     const uid = await question()
     await anis_voice_answer(room_uid, uid, database, send())
@@ -171,7 +204,7 @@ describe('Anis Voice through the local OpenAI-compatible server', () => {
 })
 
 describe('Anis Voice when the model fails', () => {
-  test('a timeout gives not_sure with the reason, never a guess', async () => {
+  test('a timeout gives model_unavailable with the open points, never a guess', async () => {
     const uid = await question()
     const slow = new MockLanguageModelV3({
       doGenerate: async (options: { abortSignal?: AbortSignal }) =>
@@ -186,10 +219,41 @@ describe('Anis Voice when the model fails', () => {
       answer: '',
       span_ids: [],
       covered: [],
-      uncovered: [],
-      not_sure: [{ point: 'the question', reason: 'Anis took too long to answer. Ask again in a moment.' }],
+      uncovered: [{ goal_id: 'p1', title: 'Budget review', evidence: 'no covering span' }],
+      not_sure: [{ point: 'the question', reason: 'model_unavailable' }],
     })
     expect((await fixture.vault.aiUsage.findFirst())?.ai_usage_outcome).toBe('timeout')
+  })
+
+  test('the model is down: the Clerk lists, critical first, with the asker\'s own private points only', async () => {
+    await fixture.vault.roomAgendaItem.updateMany({ data: { room_agenda_item_state: 'covered', room_agenda_item_covered_span_ids: ['SG_1'] } })
+    await fixture.vault.roomAgendaItem.create({
+      data: { room_id: room.room_id, room_agenda_item_key: 'p2', room_agenda_item_title: 'Venue', room_agenda_item_position: 1, room_agenda_item_state: 'touched', room_agenda_item_covered_span_ids: [] },
+    })
+    for (const [user_id, title] of [[2, 'Hiring'], [3, 'Secret of user 3']] as const) {
+      await fixture.vault.roomPrivateBrief.create({ data: { room_id: room.room_id, user_id, room_private_brief_goal: '', room_private_brief_minutes: 30 } })
+      await fixture.vault.roomPrivateItem.create({
+        data: { room_id: room.room_id, user_id, room_private_item_key: 'x', room_private_item_title: title, room_private_item_critical: true, room_private_item_position: 0, room_private_item_covered_span_ids: [] },
+      })
+    }
+    const uid = await question('What did Karim say?')
+    const down = new MockLanguageModelV3({ doGenerate: async () => { throw new Error('connect ECONNREFUSED') } } as never)
+
+    const outcome = await anis_voice_answer(room_uid, uid, database, send(), { model: down, model_id: 'test' })
+
+    expect(outcome?.status).toBe('failed')
+    expect(outcome?.answer).toEqual({
+      question_id: uid,
+      answer: '',
+      span_ids: [],
+      covered: [{ goal_id: 'p1', span_ids: ['SG_1'] }],
+      uncovered: [
+        { goal_id: 'mine:x', title: 'Hiring', evidence: 'no covering span' },
+        { goal_id: 'p2', title: 'Venue', evidence: 'no covering span' },
+      ],
+      not_sure: [{ point: 'the question', reason: 'model_unavailable' }],
+    })
+    expect((await fixture.vault.aiUsage.findFirst())?.ai_usage_outcome).toBe('error')
   })
 
   test('the 8 s budget counts from the question: time spent waiting for a model slot is part of it', async () => {
@@ -225,9 +289,44 @@ describe('Anis Voice when the model fails', () => {
     const outcome = await anis_voice_answer(room_uid, uid, database, send())
 
     expect(outcome?.status).toBe('failed')
-    expect(outcome?.answer.not_sure).toEqual([{ point: 'the question', reason: 'Anis could not give an answer in the expected form.' }])
+    expect(outcome?.answer.not_sure).toEqual([{ point: 'the question', reason: 'schema' }])
     expect((await fixture.vault.aiUsage.findFirst())?.ai_usage_outcome).toBe('invalid')
     // One retry, then not_sure.
     expect(requests.length).toBeLessThanOrEqual(2)
+  })
+})
+
+describe('questions that need company data', () => {
+  const none = { answer: '', span_ids: [], covered: [], uncovered: [], not_sure: [] }
+  const needs = [{ point: 'the question', reason: 'needs_azimuth' }]
+  const ask = async (text: string, answer: Record<string, unknown>) => {
+    final_answer = { ...none, ...answer }
+    return await anis_voice_answer(room_uid, await question(text), database, send())
+  }
+
+  test('the model says so: the code, and no figure that nothing backs', async () => {
+    const outcome = await ask('What was our revenue last year?', { answer: 'About 5 million.', not_sure: [{ point: 'revenue', reason: 'Needs Azimuth: company data' }] })
+    expect(outcome).toMatchObject({ status: 'answered', answer: { ...none, not_sure: needs } })
+    expect((await fixture.vault.aiUsage.findFirst())?.ai_usage_outcome).toBe('needs_azimuth')
+  })
+
+  test('a question named for Azimuth, or a data question on a catalog term, gets the code even when the model guesses', async () => {
+    expect((await ask('Azimuth, what is the approved bridge?', { answer: 'It is 75.' }))?.answer).toMatchObject({ answer: '', not_sure: needs })
+    const terms = spyOn(catalog, 'azimuth_catalog_terms').mockResolvedValue(['sales'])
+    try {
+      expect((await ask('Anis, how much were Q3 sales?', { answer: 'They were 5 million.' }))?.answer).toMatchObject({ answer: '', not_sure: needs })
+    } finally {
+      terms.mockRestore()
+    }
+  })
+
+  test('a figure said in the meeting is answered, with its phrase', async () => {
+    const outcome = await ask('Azimuth, how are the costs?', { answer: 'Costs are fine.', span_ids: ['SG_1'] })
+    expect(outcome?.answer).toMatchObject({ answer: 'Costs are fine.', span_ids: ['SG_1'], not_sure: [] })
+  })
+
+  test('other questions are left alone', async () => {
+    const outcome = await ask('When does the meeting end?', { answer: 'In four minutes.' })
+    expect(outcome).toMatchObject({ status: 'answered', answer: { answer: 'In four minutes.', not_sure: [] } })
   })
 })
