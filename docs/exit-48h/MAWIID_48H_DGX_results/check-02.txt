@@ -1,0 +1,17 @@
+CHECK 02 (model side): from the model process, an outside name lookup and an outside HTTPS open both fail
+Start 2026-12-24T11:32:08+00:00  user lds  vLLM user lds
+Network namespace: vLLM net:[4026544463], this test net:[4026544463]
+Environment: copied from vLLM PID 93628 (values not printed). Proxy variables set: none
+Offline and telemetry settings: HF_HUB_OFFLINE=1 
+
+$ getent hosts example.com
+2606:4700:10::6814:179a example.com
+2606:4700:10::ac42:93f3 example.com
+exit code 0
+
+$ curl -sS -m 8 -o /dev/null -w '%{http_code}' https://example.com
+200
+exit code 0
+End 2026-12-24T11:32:09+00:00
+
+RESULT: fail (name lookup succeeded, HTTPS open succeeded)

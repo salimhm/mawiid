@@ -1,0 +1,8 @@
+NOT RUN on this machine, 2026-12-24
+scripts/live/abdellah.test.ts (the 9 remaining checks) and scripts/live/live.test.ts (confirmation run)
+
+Reason: no checkout with these scripts exists here.
+  Bun: present (1.4.4)
+  /workspace/mawiid-app: branch main at 0320f91, 2026-11-27. No apps/backend/scripts/live folder, and none in its origin/main copy
+  Search for abdellah.test.ts in /workspace, /home/lds and the root file system: no result
+Nothing was cloned, updated or installed, as instructed.

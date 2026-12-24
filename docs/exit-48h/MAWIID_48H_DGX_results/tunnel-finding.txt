@@ -1,0 +1,7 @@
+Staging tunnel (DGX to lds staging server, port 18001 to the Qwen3 port 8001)
+Source: /workspace/mawiid-run/logs/qwen-staging-tunnel.log, read-only. Addresses left out.
+Reconnect-failure periods on 2026-12-24:
+  down 10:35:27 to 10:57:31 UTC
+Error repeated during them: remote port forwarding failed for listen port 18001
+Current tunnel process running for 35:19 at 11:33:00 UTC
+Qwen3 process running without interruption since 2026-12-09 (see preflight.txt)

@@ -1,0 +1,44 @@
+PREFLIGHT 2026-12-24T11:31:46+00:00
+
+$ ps (vllm serve)
+    929 lds      29-08:02:56 /workspace/mawiid-voxtral/vllm-env/bin/python /workspace/mawiid-voxtral/vllm-env/bin/vllm serve /workspace/mawiid-voxtral/hf-cache/hub/models--mistralai--Voxtral-Mini-4B-Realtime-Arabic/snapshots/7c60cf2acb1ceb823efe937ddbc88e5e7b6e7dc2 --host 127.0.0.1 --port 8000 --served-model-name mistralai/Voxtral-Mini-4B-Realtime-Arabic --tokenizer-mode mistral --config-format mistral --load-format mistral --enforce-eager --gpu-memory-utilization 0.45 --max-model-len 4096 --max-num-seqs 8
+  93628 lds      14-23:31:26 /workspace/venvs/qwen/bin/python /workspace/venvs/qwen/bin/vllm serve /workspace/models/qwen3-30b-a3b-instruct-2507-awq --served-model-name qwen3-30b-a3b --host 127.0.0.1 --port 8001 --gpu-memory-utilization 0.50 --max-model-len 16384 --max-num-seqs 4 --enable-prefix-caching --enable-auto-tool-choice --tool-call-parser hermes --no-enable-log-requests
+1122729 lds       1-18:31:43 /workspace/venvs/qwen/bin/python /workspace/venvs/qwen/bin/vllm serve /workspace/models/qwen2.5-7b-instruct-awq --served-model-name qwen2.5-7b-instruct --host 127.0.0.1 --port 8002 --api-key <redacted> --gpu-memory-utilization 0.70 --max-model-len 8192 --max-num-seqs 4 --enable-prefix-caching --enable-auto-tool-choice --tool-call-parser hermes
+
+$ tmux ls
+caption-livekit-signaling: 1 windows (created Wed Dec  2 10:39:53 2026)
+caption-worker-mac: 1 windows (created Wed Dec 16 14:13:55 2026)
+caption-worker-staging: 1 windows (created Fri Dec  4 17:22:17 2026)
+caption-worker-vm: 1 windows (created Thu Dec 24 11:26:40 2026)
+mawiid-qwen25-pilot: 1 windows (created Tue Dec 22 16:59:54 2026)
+mawiid-qwen25-vm-forward: 1 windows (created Tue Dec 22 17:02:09 2026)
+qwen: 1 windows (created Wed Dec  9 12:00:19 2026)
+qwen-staging-tunnel: 1 windows (created Wed Dec  9 13:36:43 2026)
+voxtral-model: 1 windows (created Wed Nov 25 03:28:49 2026)
+
+$ curl http://127.0.0.1:8001/v1/models (Authorization: Bearer <redacted>)
+{"object":"list","data":[{"id":"qwen3-30b-a3b","object":"model","created":1798111906,"owned_by":"vllm","root":"/workspace/models/qwen3-30b-a3b-instruct-2507-awq","parent":null,"max_model_len":16384,"permission":[{"id":"modelperm-b9df3f458989b42f","object":"model_permission","created":1798111906,"allow_create_engine":false,"allow_sampling":true,"allow_logprobs":true,"allow_search_indices":false,"allow_view":true,"allow_fine_tuning":false,"organization":"*","group":null,"is_blocking":false}]}]}
+HTTP 200
+
+$ nvidia-smi
+index, name, memory.used [MiB], memory.total [MiB], utilization.gpu [%]
+0, NVIDIA A100-SXM4-40GB, 11718 MiB, 40960 MiB, 0 %
+1, NVIDIA A100-SXM4-40GB, 11360 MiB, 40960 MiB, 0 %
+2, NVIDIA A100-SXM4-40GB, 35636 MiB, 40960 MiB, 0 %
+3, NVIDIA A100-SXM4-40GB, 39311 MiB, 40960 MiB, 0 %
+pid, process_name, used_gpu_memory [MiB]
+1394546, .venv/bin/python, 5068 MiB
+1395384, .venv/bin/python, 4256 MiB
+1395587, .venv/bin/python, 2368 MiB
+1394546, .venv/bin/python, 4684 MiB
+1395384, .venv/bin/python, 4256 MiB
+1395587, .venv/bin/python, 2400 MiB
+1123250, VLLM::EngineCore, 28166 MiB
+1394546, .venv/bin/python, 3738 MiB
+1395384, .venv/bin/python, 3712 MiB
+1147, VLLM::EngineCore, 18548 MiB
+94119, VLLM::EngineCore, 20748 MiB
+
+Qwen3 main PID 93628, children 94118 94119 , GPU 3
+1147, VLLM::EngineCore, 18548 MiB
+94119, VLLM::EngineCore, 20748 MiB

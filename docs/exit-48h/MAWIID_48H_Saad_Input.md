@@ -62,6 +62,17 @@ Contents:
 
 These use a stand-in model, not Qwen3.
 
+### Book §16 checks on Anis (24 Dec)
+
+- **Abdellah's checks on Anis, live on Qwen3 from the laptop: 12 of 13 PASS.** The details are in `MAWIID_48H_Anis_live_checks/SUMMARY.md` (run 7c).
+  - **The one FAIL:** "Azimuth, what is the approved bridge?" is answered by Anis from the meeting, instead of going to Azimuth as the book's §11 says.
+- **Model-side checks, run on the DGX** (`MAWIID_48H_DGX_results/REPORT.md`):
+  - **Check 10 PASS:** no prompt text in any vLLM log, and request logging is off (`--no-enable-log-requests`).
+  - **Check 2 FAIL:** the model process can resolve internet names and open HTTPS. That matters for section H, "No external calls for the AI processes tested": the model was not observed calling out, but nothing on the DGX stops it.
+- **Also seen on the DGX:**
+  - Qwen3 runs on GPU 3 (A100 40 GB) using 20.7 GB, beside Voxtral (18.5 GB).
+  - A Qwen2.5-7B (the book's model) also runs, on port 8002.
+
 ### J. Evidence register rows (Anis)
 
 | Reference | Feature tested | Date | Evidence type | Link or file |
@@ -74,6 +85,8 @@ These use a stand-in model, not Qwen3.
 | TEST-ANIS-006 | Private push-to-talk question | 21 Dec 2026 | Real LiveKit end-to-end test: second participant heard nothing, nothing saved | `frontend/src/services/privateQuestion.js`, `services/ai` tests |
 | TEST-ANIS-007 | Cue suggestions | 21 Dec 2026 | Live Qwen3 check | commit `b5435b4` |
 | TEST-ANIS-008 | Automated suites | 24 Dec 2026 | Test run | table above |
+| TEST-ANIS-010 | Book §16 checks on Anis: §11 replay, checks 3, 7, 8, 10 (app side), prompt injection | 24 Dec 2026 | Live Qwen3 run, raw output saved | `MAWIID_48H_Anis_live_checks/7c-abdellah-checks/` |
+| TEST-ANIS-011 | Checks 2 and 10 on the model process (DGX) | 24 Dec 2026 | Run on the DGX, raw output saved | `MAWIID_48H_DGX_results/` |
 | TEST-ANIS-009 | Live reruns, before and after the language and wording fixes (6 runs): 9 questions (FR/Darija/EN), 2 recaps, 60-min recap timing, 5 and 10 questions at once, model off | 24 Dec 2026 | Live Qwen3 runs, raw output saved for each | `MAWIID_48H_Anis_live_checks/` (SUMMARY.md, console.log, results.json, script) |
 
 Note on evidence: the raw logs of the 9–21 Dec checks were lost when the laptop restarted; only the figures recorded at the time remain. The **24 Dec rerun (TEST-ANIS-009) has full raw output**, saved in `MAWIID_48H_Anis_live_checks/` next to this file. The scripts are in `apps/backend/scripts/live/`.

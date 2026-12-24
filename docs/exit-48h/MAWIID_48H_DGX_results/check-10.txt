@@ -1,0 +1,66 @@
+CHECK 10 (model side): a question containing CANARY_PROMPT does not appear in the model process logs
+Start 2026-12-24T11:31:46+00:00  user lds  canary CANARY_PROMPT_a7f4267f
+
+## Version and command line
+vllm 0.17.1
+/workspace/venvs/qwen/bin/python /workspace/venvs/qwen/bin/vllm serve /workspace/models/qwen3-30b-a3b-instruct-2507-awq --served-model-name qwen3-30b-a3b --host 127.0.0.1 --port 8001 --gpu-memory-utilization 0.50 --max-model-len 16384 --max-num-seqs 4 --enable-prefix-caching --enable-auto-tool-choice --tool-call-parser hermes --no-enable-log-requests 
+
+## Request logging option in this version
+Arguments matching 'enable-log-requests':
+  --enable-log-requests, --no-enable-log-requests
+                        Enable logging request information, dependant on log
+                        level: - INFO: Request ID, parameters and LoRA
+                        request. - DEBUG: Prompt inputs (e.g: text, token
+                        IDs). You can set the minimum log level via
+
+## Where the process writes (stdout, stderr, open files that are logs)
+PID 93628 (vllm)
+  fd 1 -> /workspace/mawiid-run/logs/qwen.log
+  fd 2 -> /workspace/mawiid-run/logs/qwen.log
+  open: /workspace/mawiid-run/logs/qwen.log
+PID 94118 (python)
+  fd 1 -> /workspace/mawiid-run/logs/qwen.log
+  fd 2 -> /workspace/mawiid-run/logs/qwen.log
+  open: /workspace/mawiid-run/logs/qwen.log
+PID 94119 (VLLM::EngineCor)
+  fd 1 -> /workspace/mawiid-run/logs/qwen.log
+  fd 2 -> /workspace/mawiid-run/logs/qwen.log
+  open: /home/lds/.cache/flashinfer/0.6.4/80/flashinfer_jit.log
+  open: /workspace/mawiid-run/logs/qwen.log
+
+## Request
+qwen.log size before: 2203181
+$ curl http://127.0.0.1:8001/v1/chat/completions (Authorization: Bearer <redacted>), user message: "Reply with the single word OK. CANARY_PROMPT_a7f4267f", max_tokens 8, temperature 0
+HTTP 200
+{"id":"chatcmpl-93cfbb2b3cc1e22c","object":"chat.completion","created":1798111914,"model":"qwen3-30b-a3b","choices":[{"index":0,"message":{"role":"assistant","content":"OK","refusal":null,"annotations":null,"audio":null,"function_call":null,"tool_calls":[],"reasoning":null},"logprobs":null,"finish_reason":"stop","stop_reason":null,"token_ids":null}],"service_tier":null,"system_fingerprint":null,"usage":{"prompt_tokens":27,"total_tokens":29,"completion_tokens":2,"prompt_tokens_details":null},"prompt_logprobs":null,"prompt_token_ids":null,"kv_transfer_params":null}
+
+qwen.log size after: 2203751
+New lines in qwen.log since the request (shows the log is live):
+(APIServer pid=93628) INFO:     127.0.0.1:59424 - "POST /v1/chat/completions HTTP/1.1" 200 OK
+(APIServer pid=93628) INFO 12-24 11:31:58 [loggers.py:259] Engine 000: Avg prompt throughput: 2.7 tokens/s, Avg generation throughput: 0.2 tokens/s, Running: 0 reqs, Waiting: 0 reqs, GPU KV cache usage: 0.0%, Prefix cache hit rate: 40.7%
+(APIServer pid=93628) INFO 12-24 11:32:08 [loggers.py:259] Engine 000: Avg prompt throughput: 0.0 tokens/s, Avg generation throughput: 0.0 tokens/s, Running: 0 reqs, Waiting: 0 reqs, GPU KV cache usage: 0.0%, Prefix cache hit rate: 40.7%
+
+## Search for CANARY_PROMPT_a7f4267f
+tmux pane history of qwen (24 lines): 0 match(es)
+/workspace/mawiid-run/logs/worker.log (1292709 bytes): 0 match(es)
+/workspace/mawiid-run/logs/qwen.log (2203751 bytes): 0 match(es)
+/workspace/mawiid-run/logs/worker.log.1 (52428734 bytes): 0 match(es)
+/workspace/mawiid-run/logs/qwen-staging-tunnel.log (1071243 bytes): 0 match(es)
+/workspace/mawiid-run/logs/qwen-supervisor.log (45 bytes): 0 match(es)
+/workspace/mawiid-run/logs/qwen-download.log (1163 bytes): 0 match(es)
+/workspace/mawiid-run/logs/qwen-venv-install.log (51111 bytes): 0 match(es)
+$ journalctl --user
+No journal files were found.
+-- No entries --
+user journal: 0 match(es)
+$ docker logs
+failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory
+Total matches: 0
+End 2026-12-24T11:32:08+00:00
+
+## Extra search, 11:33:00 UTC
+/home/lds/.cache/flashinfer/0.6.4/80/flashinfer_jit.log (open in the engine process, 0 bytes): 0 match(es)
+/home/lds/.config/vllm/usage_stats.json (vLLM usage file): 0 match(es)
+Log level: VLLM_LOGGING_LEVEL is not set, so the default (INFO) applies. Prompts are only logged at DEBUG with request logging on.
+
+RESULT: pass
