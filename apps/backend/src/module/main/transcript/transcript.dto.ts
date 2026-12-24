@@ -20,6 +20,15 @@ export const dto_schema_transcript_segment = t.Object({
     description: 'Milliseconds since the translator joined the live.',
   }),
   transcript_ended_ms: t.Integer({ minimum: 0, maximum: 2147483647 }),
+  transcript_confidence: t.Optional(
+    t.Nullable(
+      t.Number({
+        minimum: 0,
+        maximum: 1,
+        description: 'How sure speech-to-text was of the phrase. Below 0.45 it is saved, and is not agenda coverage.',
+      }),
+    ),
+  ),
   translations: t.Array(
     t.Object({
       translation_language: transcript_language,

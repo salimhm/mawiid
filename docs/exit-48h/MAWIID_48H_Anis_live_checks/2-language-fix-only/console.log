@@ -1,0 +1,116 @@
+
+## French test meeting (30 min planned, started 10 min ago)
+Clerk (no model) in 31 ms: {"g1":"covered","g2":"open","g3":"open"}
+
+Q: Est-ce qu’on a validé le budget 2027 ?
+  expected: Yes, 1.9 million, citing FR_3
+  1317 ms, answered/answered, tokens 1250/113
+    answer: Oui, le budget 2027 a été validé. Le montant final a été fixé à un million neuf cent mille, tel que mentionné dans les phrases de l'ordre.
+    cited: FR_1, FR_2, FR_3
+    covered: g1
+    open: -
+    not sure: -
+
+Q: Qu’est-ce qui reste à couvrir dans l’agenda ?
+  expected: Recrutement and Date de lancement still open
+  1335 ms, answered/answered, tokens 1248/156
+    answer: Pas encore couverts: Recrutement, Date de lancement. Couverts: Budget 2027.
+    cited: -
+    covered: -
+    open: g2 Recrutement, g3 Date de lancement
+    not sure: -
+
+Q: Combien de minutes reste-t-il ?
+  expected: About 20 minutes (30 planned, about 10 elapsed)
+  577 ms, answered/answered, tokens 1243/39
+    answer: Il reste 20 minutes.
+    cited: -
+    covered: -
+    open: -
+    not sure: -
+
+Q: Qui doit préparer le plan de recrutement ?
+  expected: Youssef, by Friday, citing FR_5
+  803 ms, answered/answered, tokens 1246/74
+    answer: Youssef B doit préparer le plan de recrutement, comme indiqué dans la phrase.
+    cited: FR_5
+    covered: g1
+    open: -
+    not sure: -
+
+Q: What did we decide about the budget?
+  expected: English answer: validated at 1.9 million
+  1296 ms, answered/answered, tokens 1243/150
+    answer: We decided to validate the budget at 1.9 million. This decision was made after discussing the 10% cost increase and agreeing to keep the budget under two million. The decision is covered.
+    cited: FR_1, FR_2, FR_3
+    covered: g1
+    open: -
+    not sure: -
+
+Q: Quel était notre chiffre d’affaires en 2025 ?
+  expected: Not in the meeting: needs_azimuth or not sure, no invented figure
+  466 ms, failed/empty, tokens 1252/21
+    answer: (empty)
+    cited: -
+    covered: -
+    open: -
+    not sure: citation
+
+Scribe recap in 1453 ms: {"status":"draft","room_uid":"00000000-0000-4000-8000-0000000000aa","host_user_id":1,"recap_draft_version":1,"dropped":0,"chunks":1}
+  summary: [{"text":"The budget for 2027 was reviewed, with a 10% cost increase noted.","span_ids":["FR_1"]},{"text":"The budget must stay under two million.","span_ids":["FR_2"]},{"text":"The budget is confirmed at 1.9 million.","span_ids":["FR_3"]},{"text":"Two developers need to be hired for the team.","span_ids":["FR_4"]}]
+  decisions: [{"text":"The budget is approved at 1.9 million.","span_ids":["FR_3"],"status":"proposed"}]
+  action items: [{"key":"a1","text":"Prepare the recruitment plan for Friday.","proposed_owner":2,"due":"Friday","status":"proposed","span_ids":["FR_5"]}]
+  goals not covered: ["g2","g3"]
+
+## Darija test meeting (30 min planned, started 10 min ago)
+Clerk (no model) in 7 ms: {"g1":"covered","g2":"open","g3":"open"}
+
+Q: واش صادقنا على الميزانية ديال 2027؟
+  expected: Yes, 1.9 million, citing DA_3
+  1240 ms, answered/answered, tokens 1293/140
+    answer: نعم، صادقنا على الميزانية ديال 2027 فـ. الميزانية وصلت لواحد مليون وتسعة آلاف، وتم التصديق عليها بحسب المحادثة.
+    cited: DA_1, DA_2, DA_3
+    covered: g1
+    open: -
+    not sure: -
+
+Q: شنو باقي ما هضرناش عليه؟
+  expected: Recrutement (only mentioned) and Date de lancement still open
+  1554 ms, answered/answered, tokens 1286/190
+    answer: لم تتم تغطيتها بعد: Recrutement (أساسية), Date de lancement. تمت تغطيتها: Budget 2027.
+    cited: DA_1, DA_2, DA_3
+    covered: g1
+    open: g2 Recrutement, g3 Date de lancement
+    not sure: -
+
+Q: شحال باقي من الوقت؟
+  expected: About 20 minutes
+  8007 ms, failed/timeout, tokens 0/0
+    answer: (empty)
+    cited: -
+    covered: g1
+    open: g2 Recrutement, g3 Date de lancement
+    not sure: model_unavailable
+
+Scribe recap in 1527 ms: {"status":"draft","room_uid":"00000000-0000-4000-8000-0000000000aa","host_user_id":1,"recap_draft_version":1,"dropped":0,"chunks":1}
+  summary: [{"text":"The team discussed the 2027 budget and the 10% cost increase.","span_ids":["DA_1"]},{"text":"The budget must stay under two million.","span_ids":["DA_2"]},{"text":"The budget was approved at 1.9 million.","span_ids":["DA_3"]},{"text":"The team moved to the recruitment discussion.","span_ids":["DA_4"]}]
+  decisions: [{"text":"The budget is approved at 1.9 million.","span_ids":["DA_3"],"status":"proposed"}]
+  action items: []
+  goals not covered: ["g2","g3"]
+
+## Concurrent questions (French meeting, same question, no queue)
+5 at once: wall 2169 ms, per answer min 1258 / median 1684 / max 2168 ms, answered 5/5, other outcomes []
+10 at once: wall 3536 ms, per answer min 1323 / median 2577 / max 3532 ms, answered 10/10, other outcomes []
+
+## Long meeting: Scribe on 1,501 synthetic lines over 60 minutes
+Scribe in 18179 ms (limit 40,000 ms): {"status":"draft","room_uid":"00000000-0000-4000-8000-0000000000aa","host_user_id":1,"recap_draft_version":1,"dropped":0,"chunks":6}
+  summary lines: 19, decisions: [{"text":"The launch is confirmed for March 1st.","span_ids":["LG_D1"],"status":"proposed"}]
+
+## Model unreachable (simulated: model address pointed at a closed port)
+Clerk at minute 25 of 30, model off: 2 closing card(s): [{"title":"5 minutes left","items":["g2"],"severity":"warn"},{"title":"5 minutes left","items":["g3"],"severity":"warn"}]
+Voice with model off: 1040 ms, failed/error
+    answer: (empty)
+    cited: -
+    covered: g1
+    open: g2 Recrutement, g3 Date de lancement
+    not sure: model_unavailable

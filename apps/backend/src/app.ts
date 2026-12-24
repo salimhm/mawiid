@@ -17,9 +17,13 @@ import { controller_presence } from '@module/main/presence/presence.controller';
 import { service_presence } from '@module/main/presence/presence.service';
 import { controller_transcript } from '@module/main/transcript/transcript.controller';
 import { controller_feedback } from '@module/main/feedback/feedback.controller';
+import { controller_worker } from '@module/main/worker/worker.controller';
+import { service_worker } from '@module/main/worker/worker.service';
+import { controller_user } from '@module/main/user/user.controller';
 import { controller_room as controller_tenant_room } from '@module/tenant/room/room.controller';
 import { controller_anis } from '@module/tenant/anis/anis.controller';
 import { controller_adel } from '@module/tenant/adel/adel.controller';
+import { controller_azimuth } from '@module/tenant/azimuth/azimuth.controller';
 import { cors } from '@elysia/cors';
 
 if (import.meta.main) {
@@ -45,11 +49,15 @@ if (import.meta.main) {
       .use(controller_message)
       .use(controller_presence)
       .use(controller_transcript)
+      .use(controller_worker)
       .use(controller_feedback)
+      .use(controller_user)
       .use(controller_anis)
       .use(controller_adel)
+      .use(controller_azimuth)
       .onStop(async () => {
         stop_presence();
+        stop_worker_monitor();
         redis.close();
         await database.close();
       })
@@ -57,6 +65,7 @@ if (import.meta.main) {
       .get('/health', () => {
         return { message: 'hello world' };
       });
+    const stop_worker_monitor = service_worker.monitor(redis);
     const stop_presence = await service_presence.start(
       app.server!,
       database,

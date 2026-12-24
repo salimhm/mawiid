@@ -21,7 +21,8 @@ export const service_adel = {
     const { vault, room, member } = await service_room.authorize(query.room_uid, payload, database, redis)
     if (member.room_member_status !== 'active' || !adel_flag_roles.includes(member.room_member_role)) throw lib_error.forbidden
     const flags = await service_vault_migration.run(room.room_uid, database, () =>
-      vault.adelFlag.findMany({ where: { room_id: room.room_id }, orderBy: { adel_flag_id: 'asc' } }),
+      // A flag on someone's own question is theirs alone.
+      vault.adelFlag.findMany({ where: { room_id: room.room_id, adel_flag_user_id: null }, orderBy: { adel_flag_id: 'asc' } }),
     )
     return { data: flags.map((flag) => adel_flag_view(room.room_uid, flag)) }
   },

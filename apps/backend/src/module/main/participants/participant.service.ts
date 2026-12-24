@@ -8,6 +8,7 @@ import { lib_error } from '@lib/error.lib'
 import {
   lib_livekit_call,
   lib_livekit_identity,
+  lib_livekit_is_agent,
   lib_livekit_participant,
   lib_livekit_remove,
   lib_livekit_role,
@@ -16,6 +17,7 @@ import {
   lib_livekit_user_id,
   lib_livekit_webhook,
 } from '@lib/livekit.lib'
+import { lib_room_presence_join, lib_room_presence_leave } from '@lib/room-stream.lib'
 import { room_attribute } from '@contracts/room'
 import { service_audit } from '@module/main/participants/audit.service'
 import { dto_participant } from '@module/main/participants/participant.dto'
@@ -59,7 +61,21 @@ export const service_participant = {
     )
     if (!info) throw lib_error.participant_not_found
     // The worker stays in the room once started and only works while someone has captions on.
-    if (body.participant_translation_enabled) await service_room.translate(room)
+    if (body.participant_translation_enabled) {
+      try {
+        await service_room.translate(room, redis)
+      } catch (error) {
+        // No worker took the job: do not leave this person's captions switched on with nothing coming.
+        if (error === lib_error.translator_unavailable) {
+          await lib_livekit_call(() =>
+            lib_livekit_room.updateParticipant(room.room_uid, lib_livekit_identity(payload.user_id), {
+              attributes: { [room_attribute.translation_enabled]: '' },
+            }),
+          ).catch(() => console.error('Could not switch captions off', room.room_uid, payload.user_id))
+        }
+        throw error
+      }
+    }
     return { data: participant_data(room, member, info.attributes) }
   },
 
@@ -231,6 +247,18 @@ export const service_participant = {
       // LiveKit ends the room after everyone left (departureTimeout) or nobody came (emptyTimeout).
       if (event.event === 'room_finished' && event.room) await service_room_close.finish(event.room.name, 'empty', database, redis)
       const removed = event.event === 'participant_joined' ? await service_participant.join(event, database, redis) : false
+      // Who is in the room now, for Anis's roster (guideline §8.2). People only: agents have no user id.
+      const user_id = event.participant?.identity ? lib_livekit_user_id(event.participant.identity) : null
+      if (event.room && event.participant?.sid && user_id) {
+        if (event.event === 'participant_joined' && !removed) await lib_room_presence_join(redis, event.room.name, event.participant.sid, user_id)
+        if (event.event === 'participant_left') await lib_room_presence_leave(redis, event.room.name, event.participant.sid)
+      }
+      // The caption agent left: send a new one if someone still has captions on. Not awaited:
+      // recovery can wait several seconds for a worker, longer than LiveKit should wait for this answer.
+      if (event.event === 'participant_left' && lib_livekit_is_agent(event.participant) && event.room?.name) {
+        const room_uid = event.room.name
+        service_room.recover(room_uid, redis).catch((error) => console.error('Could not recover the translator', room_uid, error))
+      }
       return { data: { duplicate: false, removed } }
     } catch (error) {
       await redis.del(key)

@@ -11,6 +11,8 @@ Grafana and Prometheus publish their UI ports only on `127.0.0.1` on the app VM.
 
 ## Start Prometheus and Grafana on the app VM
 
+From the repository root, `make grafana` starts both (once `.env` is set), `make grafana-stop` stops them and `make grafana-logs` follows their logs. When the caption worker runs on a GPU server reached by SSH (`DGX_SSH` in the root `.env`), `make grafana` also tunnels its metrics port to Docker's bridge on this machine; set `GPU_VM_PRIVATE_IP` to that bridge's address (`172.17.0.1` by default). By hand:
+
 ```sh
 cd infra/compose/observability
 cp .env.example .env

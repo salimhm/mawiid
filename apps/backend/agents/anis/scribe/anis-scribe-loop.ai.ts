@@ -7,10 +7,11 @@ import { room_topic, type type_room_event_anis_recap } from '@contracts/room'
 import { anis_scribe_draft, type anis_scribe_outcome } from '@agents/anis/scribe/anis-scribe.run.ai'
 import type { ai_slots } from '@ai/slots.ai'
 import { ai_error_name } from '@ai/log.ai'
-import { ai_metrics } from '@ai/metrics.ai'
+import { ai_metrics, ai_model_probe } from '@ai/metrics.ai'
 
 // The recap waits for the person (guideline §5.5: Scribe runs last), so failures are retried
-// a few times, a minute apart.
+// a few times, a minute apart. While the model is down Scribe waits, however long, and none of
+// its tries are used up (book §13).
 export const scribe_retry_ms = 60_000
 export const scribe_attempts_max = 5
 const scribe_lock_ttl_ms = 15 * 60_000
@@ -39,8 +40,11 @@ export function create_scribe_loop(
     model_id?: string
     notify?: (outcome: Extract<anis_scribe_outcome, { status: 'draft' }>) => Promise<unknown>
     slots?: ai_slots
+    // Is the model there? False is down; null is not known, and Scribe tries.
+    model_up?: () => Promise<boolean | null>
   } = {},
 ) {
+  const model_up = options.model_up ?? (() => ai_model_probe())
   const notify = options.notify ?? anis_scribe_notify
 
   return {
@@ -60,6 +64,10 @@ export function create_scribe_loop(
         }
         ai_metrics.scribe_run(outcome.status)
         if (outcome.status === 'failed') {
+          if (outcome.reason !== 'invalid' && (await model_up()) === false) {
+            await redis.send('ZADD', [lib_scribe_due_key, String(now_ms + scribe_retry_ms), room_uid])
+            return { room_uid, outcome }
+          }
           const attempts = Number(await redis.send('HINCRBY', [scribe_attempts_key, room_uid, '1']))
           if (attempts < scribe_attempts_max) {
             await redis.send('ZADD', [lib_scribe_due_key, String(now_ms + scribe_retry_ms), room_uid])

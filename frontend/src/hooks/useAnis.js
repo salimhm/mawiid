@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../services/api'
 import { logger } from '../services/notifications'
+import { questionWarning } from '../lib/adel'
+import { azimuthWakeQuery } from '../lib/azimuth'
 import {
   EMPTY_BRIEF,
   analyze,
@@ -12,10 +14,12 @@ import {
   dueNudges,
   loadBrief,
   loadMemory,
+  nudgeKey,
   nudgeFromServer,
   saveBrief,
   saveMemory,
   wakeQuery,
+  withEvidence,
   withServerStates,
 } from '../lib/anis'
 
@@ -32,6 +36,16 @@ const BRIEF_SAVE_MS = 800
 // Anis Voice answers within 8 s (not_sure past that); past this, the page reads the answer once
 // more, then answers from what it heard.
 const SERVER_ANSWER_MS = 10000
+// How long the caption worker may take to join before voice capture is called unavailable.
+const CAPTURE_WAIT_MS = 15000
+// A question held this long ends by itself.
+const TALK_MAX_MS = 30000
+// Never a fallback to the meeting's microphone: the person types instead.
+const TALK_ERROR = {
+  cancelled: 'Hold the button while you talk.',
+  microphone: "I can't use your microphone. Type your question.",
+  unavailable: 'Private voice questions are not available right now. Type your question.',
+}
 
 // Point states from GET /anis/brief (room_agenda_item_*) or an anis.items event (key, state, hits).
 const statesFromServer = (items) =>
@@ -48,10 +62,15 @@ const feedId = () => `f${Date.now().toString(36)}${(feedCounter++).toString(36)}
 //   captions:  room.captions (turns of final segments, in this person's caption language)
 //   timer:     room.timer (meeting clock from the backend; may be null before it starts)
 //   listening: whether captions are switched on, so phrases reach this page at all
-//   isHost:    the host's brief is saved on the server (PUT /anis/brief) for the server Clerk;
-//              other people's briefs stay on their device
-//   subscribeAnis: room.subscribeAnis, the server Clerk's alerts and point states for the host
-export function useAnis({ roomCode, captions, timer, listening, initialBrief, isHost = false, subscribeAnis }) {
+//   isHost:    the host's brief is the meeting's (PUT /anis/brief, members can read it); anyone
+//              else's is their private agenda (PUT /anis/brief/private, only they can read it).
+//              Both are followed by the server Clerk; this page's analysis is an instant preview.
+//   subscribeAnis: room.subscribeAnis, the server Clerk's alerts and point states: the host's
+//              brief for the host, each person's private agenda for that person
+//   voice: room.voiceQuestion, push-to-talk that only the caption worker hears
+//   onAzimuthQuestion: takes a question that turns out to be for Azimuth
+//   captureUp: the caption worker is in the room (null while not connected)
+export function useAnis({ roomCode, captions, timer, listening, initialBrief, isHost = false, subscribeAnis, subscribeAdel, voice, onAzimuthQuestion, captureUp = null }) {
   const [brief, setBriefState] = useState(() => {
     const saved = roomCode ? loadBrief(roomCode) : null
     if (saved)
@@ -102,26 +121,30 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
     })
   }, [roomCode])
 
-  // Host: the server brief wins when there is one (another device may have written it);
-  // otherwise the brief written here is sent up. Then every edit is saved after a pause.
-  // A failed save keeps the brief on this device; the next edit tries again.
+  // The server copy wins when there is one (another device may have written it); otherwise the
+  // brief written here is sent up. Then every edit is saved after a pause. A failed save keeps
+  // the brief on this device; the next edit tries again. The host saves the meeting's brief,
+  // everyone else their private agenda.
   const [briefSynced, setBriefSynced] = useState(false)
   const [serverStates, setServerStates] = useState({})
+  const [evidence, setEvidence] = useState([])
   const lastSentRef = useRef(null)
   useEffect(() => {
-    if (!isHost || !roomCode)
+    if (!roomCode)
       return
     let cancelled = false
     setBriefSynced(false)
-    api.getAnisBrief(roomCode)
+    lastSentRef.current = null
+    ;(isHost ? api.getAnisBrief : api.getAnisPrivateBrief)(roomCode)
       .then((data) => {
         if (cancelled)
           return
         const server = briefFromServer(data)
         setServerStates(statesFromServer(data?.items))
+        setEvidence(data?.evidence || [])
         // Alerts already sent count as fired here too, so this page does not repeat them.
         for (const alert of data?.alerts || [])
-          firedRef.current = { ...firedRef.current, [alert.kind]: true }
+          firedRef.current = { ...firedRef.current, [nudgeKey(alert.item_keys?.[0])]: true }
         if (server && (server.items.length || server.goal)) {
           lastSentRef.current = JSON.stringify(briefToServer(roomCode, server))
           setBriefState(server)
@@ -138,7 +161,7 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
     }
   }, [isHost, roomCode])
   useEffect(() => {
-    if (!isHost || !roomCode || !briefSynced)
+    if (!roomCode || !briefSynced)
       return
     const body = briefToServer(roomCode, brief)
     const key = JSON.stringify(body)
@@ -148,7 +171,7 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
     if (lastSentRef.current === null && !body.items.length && !body.room_brief_goal)
       return
     const save = setTimeout(() => {
-      api.saveAnisBrief(body)
+      ;(isHost ? api.saveAnisBrief : api.saveAnisPrivateBrief)(body)
         .then(() => {
           lastSentRef.current = key
         })
@@ -157,9 +180,26 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
     return () => clearTimeout(save)
   }, [isHost, roomCode, brief, briefSynced])
 
+  // A point the server just saw covered: read which phrase and cue did it.
+  const coveredKeys = Object.keys(serverStates).filter((key) => serverStates[key].state === 'covered').sort().join(',')
+  useEffect(() => {
+    if (!roomCode || !coveredKeys)
+      return
+    let cancelled = false
+    ;(isHost ? api.getAnisBrief : api.getAnisPrivateBrief)(roomCode)
+      .then((data) => {
+        if (!cancelled)
+          setEvidence(data?.evidence || [])
+      })
+      .catch((error) => logger.warn('Anis', `Could not load what covered the points: ${error.code || error}`))
+    return () => {
+      cancelled = true
+    }
+  }, [isHost, roomCode, coveredKeys])
+
   const analysis = useMemo(
-    () => withServerStates(analyze(brief, transcript, manual, getElapsed()), serverStates, manual),
-    [brief, transcript, manual, getElapsed, serverStates],
+    () => withEvidence(withServerStates(analyze(brief, transcript, manual, getElapsed()), serverStates, manual), evidence),
+    [brief, transcript, manual, getElapsed, serverStates, evidence],
   )
   const analysisRef = useRef(analysis)
   analysisRef.current = analysis
@@ -171,6 +211,17 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
   const pushFeed = useCallback((entries) => {
     setFeed((prev) => [...prev, ...entries].slice(-FEED_MAX))
   }, [])
+
+  // Every card goes in the conversation; the floating one shows a critical point first, and a
+  // lesser one does not take its place.
+  const showNudges = useCallback((entries) => {
+    pushFeed(entries)
+    if (panelVisibleRef.current)
+      return
+    const first = entries.find((entry) => entry.tone === 'alert') || entries[0]
+    setNudge((shown) => (shown?.tone === 'alert' && first.tone !== 'alert' ? shown : first))
+    setUnseen(true)
+  }, [pushFeed])
 
   // The answer from what this page heard (no server, or the server did not answer in time).
   const answerLocally = useCallback((text) => {
@@ -208,8 +259,9 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
 
   // source: 'typed' or 'voice'. Anis Voice answers from the whole saved meeting; when it is
   // not running (503) or does not answer in time, the page answers from what it heard.
-  const ask = useCallback((question, source = 'typed') => {
-    const text = String(question || '').trim()
+  // segmentIds: the phrases a spoken question was said in.
+  const ask = useCallback((question, source = 'typed', segmentIds = []) => {
+    const text = String(question || '').trim().slice(0, 500)
     if (!text)
       return
     pushFeed([{ id: feedId(), kind: 'question', text, source, at: getElapsed() }])
@@ -222,7 +274,7 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
       setTimeout(fallback, 650)
       return
     }
-    api.askAnis(roomCode, text)
+    api.askAnis(roomCode, text, segmentIds)
       .then((asked) => {
         const uid = asked.anis_question_uid
         const timer = setTimeout(async () => {
@@ -249,6 +301,78 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
       })
   }, [getElapsed, pushFeed, roomCode, answerLocally, showServerAnswer])
 
+  // Push-to-talk, in private: only the caption worker hears it (services/privateQuestion.js).
+  // 'off', 'opening' (not worth speaking yet), 'hold' (speak) or 'wait' (the words are on their way).
+  const [talk, setTalk] = useState('off')
+  const [talkError, setTalkError] = useState('')
+  const talkRef = useRef(null)
+  const stopTalk = useCallback(async () => {
+    const current = talkRef.current
+    if (!current || current.released)
+      return
+    current.released = true
+    clearTimeout(current.limit)
+    if (!current.open) {
+      // Let go before anyone was listening: startTalk ends it.
+      await voice?.cancel()
+      return
+    }
+    setTalk('wait')
+    let said = null
+    try {
+      said = await voice.stop()
+    } catch (error) {
+      logger.warn('Anis', `Private question lost: ${error?.message || error}`)
+    }
+    talkRef.current = null
+    setTalk('off')
+    if (!said) {
+      setTalkError(said === null ? 'That took too long to write down. Try again, or type your question.' : "I didn't hear anything. Try again, or type your question.")
+      return
+    }
+    // "Azimuth, …": his question, asked in the same private way.
+    if (azimuthWakeQuery(said) !== null && onAzimuthQuestion)
+      onAzimuthQuestion(said)
+    else
+      ask(wakeQuery(said) || said, 'voice')
+  }, [ask, onAzimuthQuestion, voice])
+  const stopTalkRef = useRef(stopTalk)
+  stopTalkRef.current = stopTalk
+  const startTalk = useCallback(async () => {
+    if (talkRef.current || !voice)
+      return
+    const current = { open: false, released: false }
+    talkRef.current = current
+    setTalkError('')
+    setTalk('opening')
+    try {
+      await voice.start()
+      if (current.released)
+        throw new Error('cancelled')
+      current.open = true
+      setTalk('hold')
+      current.limit = setTimeout(() => stopTalkRef.current(), TALK_MAX_MS)
+    } catch (error) {
+      if (current.released)
+        await voice.cancel()
+      talkRef.current = null
+      setTalk('off')
+      setTalkError(TALK_ERROR[error?.message] || TALK_ERROR.unavailable)
+    }
+  }, [voice])
+
+  // Captions are on but nothing is there to write them: say so, the text box still works.
+  const [captureDown, setCaptureDown] = useState(false)
+  useEffect(() => {
+    if (!listening || captureUp !== false) {
+      setCaptureDown(false)
+      return
+    }
+    // The worker joins a few seconds after the meeting starts.
+    const wait = setTimeout(() => setCaptureDown(true), CAPTURE_WAIT_MS)
+    return () => clearTimeout(wait)
+  }, [listening, captureUp])
+
   // New phrases from the captions. A translation that arrives later replaces the phrase.
   useEffect(() => {
     const added = []
@@ -273,7 +397,7 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
           if (query !== null) {
             entry.wake = true
             if (query.length >= 3) {
-              ask(query, 'voice')
+              ask(query, 'voice', [entry.id])
               setOpenSignal((n) => n + 1)
             } else {
               wakeUntilRef.current = Date.now() + WAKE_FOLLOW_MS
@@ -282,7 +406,7 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
           } else if (Date.now() < wakeUntilRef.current) {
             wakeUntilRef.current = 0
             entry.wake = true
-            ask(text, 'voice')
+            ask(text, 'voice', [entry.id])
           }
         }
         added.push(entry)
@@ -312,23 +436,18 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
       if (!due.length)
         return
       for (const entry of due)
-        firedRef.current = { ...firedRef.current, [entry.kind]: true }
-      // Several due at once (a late join): the latest one says it all.
-      const latest = { ...due.at(-1), id: feedId(), kind: 'nudge', nudge: due.at(-1).kind, at: elapsed }
-      pushFeed([latest])
-      if (!panelVisibleRef.current) {
-        setNudge(latest)
-        setUnseen(true)
-      }
+        firedRef.current = { ...firedRef.current, [nudgeKey(entry.items[0])]: true }
+      showNudges(due.map((entry) => ({ ...entry, id: feedId(), kind: 'nudge', nudge: entry.kind, at: elapsed })))
     }
     check()
     const interval = setInterval(check, NUDGE_CHECK_MS)
     return () => clearInterval(interval)
-  }, [getElapsed, pushFeed, brief.minutes, brief.items.length])
+  }, [getElapsed, showNudges, brief.minutes, brief.items.length])
 
-  // mawiid.anis.v1. Anyone: answers to their own questions. Host: the server Clerk's point
-  // states (from the saved transcript) and time alerts; each kind of alert shows once,
-  // whichever of this page or the server is first.
+  // mawiid.anis.v1. Anyone: answers to their own questions, and the goal cards of the meeting's
+  // brief. The point states (from the saved transcript) are the meeting's for the host, and those
+  // of their private agenda (private: true, with its own cards) for anyone else. Each goal's card
+  // shows once, whichever of this page or the server is first.
   useEffect(() => {
     if (!subscribeAnis)
       return
@@ -337,23 +456,37 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
         showServerAnswer(event)
         return
       }
-      if (!isHost)
-        return
+      // The points on this page are this person's own: the meeting's for the host, private otherwise.
+      const own = Boolean(event.private) !== isHost
       if (event.type === 'anis.items') {
-        setServerStates(statesFromServer(event.items))
+        if (own)
+          setServerStates(statesFromServer(event.items))
         return
       }
-      if (event.type !== 'anis.alert' || firedRef.current[event.kind])
+      if (event.type !== 'anis.alert')
         return
-      firedRef.current = { ...firedRef.current, [event.kind]: true }
-      const entry = { ...nudgeFromServer(event), id: feedId(), kind: 'nudge', nudge: event.kind, at: getElapsed() }
-      pushFeed([entry])
-      if (!panelVisibleRef.current) {
-        setNudge(entry)
-        setUnseen(true)
-      }
+      const key = own ? nudgeKey(event.item_keys[0]) : `meeting:${nudgeKey(event.item_keys[0])}`
+      if (firedRef.current[key])
+        return
+      firedRef.current = { ...firedRef.current, [key]: true }
+      const card = nudgeFromServer(event)
+      showNudges([{ ...card, text: own ? card.text : `Meeting agenda: ${card.text}`, id: feedId(), kind: 'nudge', nudge: event.kind, at: getElapsed() }])
     })
-  }, [isHost, subscribeAnis, getElapsed, pushFeed, showServerAnswer])
+  }, [isHost, subscribeAnis, getElapsed, showNudges, showServerAnswer])
+
+  // Adel read this person's own question, typed or by voice: the warning is for them alone.
+  useEffect(() => {
+    if (!subscribeAdel)
+      return
+    return subscribeAdel((flag) => {
+      // One warning for one thing found, even when several packs have a clause for it.
+      const key = `adel:${flag.evidence.span_ids[0]}:${flag.detector_id}`
+      if (!flag.private || firedRef.current[key])
+        return
+      firedRef.current = { ...firedRef.current, [key]: true }
+      showNudges([{ id: feedId(), kind: 'nudge', nudge: 'adel', from: 'Adel', tone: flag.severity === 'high' ? 'alert' : 'warn', title: 'Private warning', text: questionWarning(flag), items: [], at: getElapsed() }])
+    })
+  }, [subscribeAdel, getElapsed, showNudges])
 
   useEffect(() => {
     if (!nudge)
@@ -395,6 +528,8 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
   }, [])
 
   return {
+    roomCode,
+    isHost,
     brief,
     setBrief,
     analysis,
@@ -404,6 +539,11 @@ export function useAnis({ roomCode, captions, timer, listening, initialBrief, is
     thinking: thinking > 0,
     feed,
     ask,
+    talk,
+    talkError,
+    startTalk,
+    stopTalk,
+    captureDown,
     markItem,
     nudge,
     dismissNudge: useCallback(() => setNudge(null), []),

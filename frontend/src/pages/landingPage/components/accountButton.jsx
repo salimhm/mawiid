@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { ApiError, auth, errorMessage } from '../../../services/api'
 import { useAuth } from '../../../hooks/useAuth'
 import { notify } from '../../../services/notifications'
+import UserMenu from '../../../components/navbar/UserMenu'
 
 const USERNAME_PATTERN = /^[A-Za-z0-9_]{3,32}$/
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -170,7 +171,7 @@ function ForgotPasswordStep({ on_back }) {
 }
 
 export default function AccountButton({ isOpen: controlled_open, onOpenChange }) {
-  const { isLoading, isSignedIn, user, logout } = useAuth()
+  const { isLoading, isSignedIn } = useAuth()
   const [internal_open, set_internal_open] = useState(false)
   const is_controlled = controlled_open !== undefined
   const open = is_controlled ? controlled_open : internal_open
@@ -222,31 +223,7 @@ export default function AccountButton({ isOpen: controlled_open, onOpenChange })
     return null
 
   if (isSignedIn)
-    return (
-      <div className='flex items-center gap-3'>
-        {user && (
-          <span className='hidden sm:inline text-primary-white/80 font-inter text-sm'>
-            {user.user_username ? `@${user.user_username}` : `${user.user_first_name} ${user.user_last_name}`}
-          </span>
-        )}
-        <button
-          type='button'
-          onClick={async () => {
-            try {
-              await logout()
-              notify.info('You have been signed out.')
-            } catch {
-              notify.error('Could not sign out completely.')
-            }
-          }}
-          className={button_class}
-        >
-          <span className='text-primary-black font-montserrat font-bold text-sm md:text-base lg:text-[16px] whitespace-nowrap flex items-center gap-2'>
-            Sign out
-          </span>
-        </button>
-      </div>
-    )
+    return <UserMenu />
 
   const reset = () => {
     set_error('')

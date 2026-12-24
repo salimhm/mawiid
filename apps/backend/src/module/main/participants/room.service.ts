@@ -5,18 +5,23 @@ import type { Room, RoomMember } from '@db/generated/tenant/client.ts'
 import type { lib_dto_payload } from '@lib/dto.lib'
 import { lib_error } from '@lib/error.lib'
 import {
+  lib_livekit_broadcast,
   lib_livekit_call,
+  lib_livekit_captioned,
   lib_livekit_ensure,
   lib_livekit_room,
   lib_livekit_token,
   lib_livekit_translator_start,
+  lib_livekit_translator_stop,
 } from '@lib/livekit.lib'
-import { room_socket_event } from '@contracts/room'
+import { room_attribute, room_socket_event, room_topic, type type_room_event_moderation } from '@contracts/room'
 import { service_audit } from '@module/main/participants/audit.service'
 import { service_event } from '@module/main/participants/event.service'
 import { service_room_route } from '@module/main/participants/room-route.service'
 import { service_room_timer } from '@module/main/participants/room-timer.service'
+import { service_room_visit } from '@module/main/participants/room-visit.service'
 import { dto_room } from '@module/main/participants/room.dto'
+import { service_worker } from '@module/main/worker/worker.service'
 
 export type room_vault = ReturnType<ReturnType<typeof create_database_client>['vault_db']>
 type room_knock_user = { user_id: number; user_first_name: string; user_last_name: string }
@@ -155,11 +160,54 @@ export const service_room = {
     return { data }
   },
 
-  async translate(room: Room) {
+  async translate(room: Room, redis: RedisClient) {
+    // A matching worker reported before and has gone quiet: no need to wait for LiveKit to say so.
+    if ((await service_worker.availability(redis)) === 'down') {
+      console.error('Captions requested but no caption worker is reporting', room.room_uid)
+      throw lib_error.translator_unavailable
+    }
     try {
       await lib_livekit_translator_start(room.room_uid)
-    } catch {
+    } catch (error) {
+      // No worker took the job: tell the caller, so the app can show that captions are unavailable.
+      if (error === lib_error.translator_unavailable) throw error
       console.error('Could not update the translator agent in LiveKit', room.room_uid)
+    }
+  },
+
+  // Captions cannot run: switch them off for these people and tell them why, so their
+  // captions toggle does not stay on with nothing coming.
+  async captions_off(room_uid: string, identities: string[]) {
+    if (identities.length === 0) return
+    await Promise.all(
+      identities.map((identity) =>
+        lib_livekit_call(() =>
+          lib_livekit_room.updateParticipant(room_uid, identity, { attributes: { [room_attribute.translation_enabled]: '' } }),
+        ).catch(() => console.error('Could not switch captions off', room_uid, identity)),
+      ),
+    )
+    const event: type_room_event_moderation = { type: 'captions.unavailable', room_uid }
+    await lib_livekit_broadcast(room_uid, room_topic.moderation, event, identities).catch(() =>
+      console.error('Could not send the captions notice', room_uid),
+    )
+  },
+
+  // The translator agent left the room (its worker crashed or was stopped). If anyone still has
+  // captions on, send a new agent; if no worker takes it, switch their captions off and tell them.
+  async recover(room_uid: string, redis: RedisClient) {
+    const captioned = await lib_livekit_captioned(room_uid)
+    if (captioned.length === 0) return
+    // The agent is gone, so its dispatch is spent even if LiveKit has not marked the job ended yet.
+    await lib_livekit_translator_stop(room_uid)
+    try {
+      if ((await service_worker.availability(redis)) === 'down') throw lib_error.translator_unavailable
+      await lib_livekit_translator_start(room_uid)
+    } catch (error) {
+      if (error !== lib_error.translator_unavailable) throw error
+      await service_room.captions_off(
+        room_uid,
+        captioned.map((participant) => participant.identity),
+      )
     }
   },
 
@@ -195,7 +243,6 @@ export const service_room = {
             room_uid: room.room_uid,
             room_max_participants: room.room_max_participants,
             room_metadata: service_room.metadata(room),
-            room_translation_enabled: room.room_translation_enabled,
           })
           if (!live) throw lib_error.livekit_unavailable
           return live
@@ -240,6 +287,7 @@ export const service_room = {
         data: { room_member_status: 'active' },
       })
     }
+    await service_room_visit.record(database, user.user_id, room.room_uid)
     const live = await service_room.ensure(room, redis)
     const started = await service_room_timer.update(vault, room, live, redis)
     const participant_token = await lib_livekit_token(

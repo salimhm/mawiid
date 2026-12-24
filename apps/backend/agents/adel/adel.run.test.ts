@@ -13,7 +13,7 @@ import { service_adel } from '@module/tenant/adel/adel.service'
 import { ai_audit_verify } from '@ai/audit.ai'
 import { adel_statement, schema_adel_flag } from '@agents/constant/types'
 import { adel_pack_selection, type adel_pack_loaded } from '@agents/adel/pack/pack.ai'
-import { adel_room_run } from '@agents/adel/adel.run.ai'
+import { adel_question_run, adel_room_run } from '@agents/adel/adel.run.ai'
 import { adel_deliver, create_adel_loop } from '@agents/adel/adel-loop.ai'
 import { adel_watch_span, agent_adel_answer } from '@agents/adel'
 import { adel_answer, adel_answer_fixed_line } from '@agents/adel/adel.answer.ai'
@@ -317,6 +317,36 @@ describe('the loop and delivery', () => {
     expect(loaded.audit_metadata).toMatchObject({ packs: [{ pack_id: 'pack.gdpr', pack_version: '0.0.0-test' }], model: false })
   })
 
+  test("a password in someone's question warns them alone: not the host, not the list, not the audit", async () => {
+    const ask = async (text: string, span_ids: string[] = []) => {
+      const uid = crypto.randomUUID()
+      await fixture.vault.anisQuestion.create({ data: { anis_question_uid: uid, room_id: room.room_id, user_id: 2, anis_question_text: text, anis_question_span_ids: span_ids } })
+      return { type: room_stream_event.anis_question, data: { room_uid, anis_question_uid: uid, user_id: 2 } }
+    }
+    const azimuth_uid = crypto.randomUUID()
+    await fixture.vault.azimuthQuery.create({ data: { azimuth_query_uid: azimuth_uid, room_id: room.room_id, tenant_id: 't', user_id: 3, azimuth_query_question: 'Sales for card 4111 1111 1111 1111', azimuth_query_language: 'en' } })
+    await redis.redis.send('SADD', [lib_room_stream_active_key, room_uid])
+    const fake = streams([
+      await ask('Did I say the password is Sun2024! to them?'),
+      await ask('Did we cover the budget?'),
+      // Said aloud: the phrase itself is watched, for the host.
+      await ask('the password is Sun2024!', ['SG_x']),
+      { type: room_stream_event.azimuth_question, data: { room_uid, azimuth_query_uid: azimuth_uid } },
+    ])
+    const loop = create_adel_loop(database, fake.redis, { consumer: 'test', packs, use_model: false })
+    expect(await loop.tick()).toBeGreaterThanOrEqual(2)
+
+    // A flag for each pack with a clause for it; the page shows the person one warning.
+    const sent = broadcast.mock.calls.map(([, , event, identities]) => [(event as { detector_id: string }).detector_id, (event as { private?: true }).private, identities].join())
+    expect([...new Set(sent)]).toEqual(['secret,true,user_2', 'card,true,user_3'])
+    expect(JSON.stringify(broadcast.mock.calls)).not.toMatch(/Sun2024|4111/)
+    // The audit, which the host can read, does not say whose or why.
+    expect(await fixture.vault.adelFlag.count({ where: { adel_flag_user_id: null } })).toBe(0)
+    const audits = await fixture.vault.audit.findMany({ where: { audit_action: { startsWith: 'adel.flag' } } })
+    expect([...new Set(audits.map((row) => `${row.audit_action} ${row.user_id}`))]).toEqual(['adel.flag.private null'])
+    expect(JSON.stringify(audits)).not.toMatch(/secret|card|gdpr|user_2/)
+  })
+
   test('no pack loaded: nothing is flagged, the room gets one adel.pack.rejected row, the host sees "pack not loaded"', async () => {
     const span = await say('My card is 4111 1111 1111 1111')
     await redis.redis.send('SADD', [lib_room_stream_active_key, room_uid])
@@ -385,6 +415,15 @@ describe('GET /adel/flag', () => {
     expect(host.data.map((flag) => flag.detector_id)).toEqual(['phone', 'card'])
     expect(host.data[1]).toMatchObject({ statement: adel_statement, certification: false, pack_id: 'pack.gdpr' })
     expect((await as('moderator')).data).toHaveLength(2)
+  })
+
+  test("a flag on someone's own question is not in the list, even for the host", async () => {
+    await run([await say('Call me on 06 12 34 56 78')], { use_model: false })
+    const uid = crypto.randomUUID()
+    await fixture.vault.anisQuestion.create({ data: { anis_question_uid: uid, room_id: room.room_id, user_id: 2, anis_question_text: 'the password is Sun2024!' } })
+    const own = await adel_question_run(room_uid, [{ agent: 'anis', uid }], database, redis.redis as unknown as RedisClient, { packs, use_model: false })
+    expect(own[0]!.flags.length).toBeGreaterThan(0)
+    expect((await as('host')).data.map((flag) => flag.detector_id)).toEqual(['phone'])
   })
 
   test('members, viewers and people still waiting cannot', async () => {

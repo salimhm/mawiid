@@ -35,7 +35,9 @@ if (!room_uid) {
     tenant_id: lib_tenant_id(),
     meeting_id: room_uid,
     text: 'Anis, did we cover the agenda?',
-    catalog_term: [],
+    user_id: null,
+    addressed: null,
+    request_uid: null,
   })
   console.log('[llm]', execution.status, execution.result)
 }

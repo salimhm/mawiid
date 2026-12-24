@@ -4,11 +4,20 @@ import { api, ApiError, errorMessage } from '../services/api'
 import { notify } from '../services/notifications'
 import { randomId, reachableUrl } from '../lib/utils'
 import { textDirection } from '../lib/textDirection'
+import { createRoomSounds } from '../lib/roomSounds'
+import { createMeetingOutput } from '../lib/meetingOutput'
+import { DEVICE_KINDS } from '../lib/devices'
 import { createEventSocket } from '../services/eventSocket'
 import { createRoomSignal } from '../services/roomSignal'
 import { createRoomCaptions } from '../services/roomCaption'
+import { createPrivateQuestion, isQuestionTrack, meetingMicrophone, questionWorkers } from '../services/privateQuestion'
 import { createRoomTimer } from '../services/roomTimer'
 
+const DEVICE_FAILURE = {
+    audioinput: 'Unable to use that microphone',
+    videoinput: 'Unable to use that camera',
+    audiooutput: 'Unable to use that speaker',
+}
 const CAPTIONS_KEY = 'mawiid.captions'
 
 // Keep in sync with packages/contracts/src/room.ts
@@ -156,17 +165,35 @@ function mergeCaption(turns, caption) {
 export function useRoom(roomUid, {
     initialCamOn = false,
     initialMicOn = false,
+    initialDeafened = false,
     videoDeviceId = '',
     audioDeviceId = '',
     speakerDeviceId = '',
 } = {}) {
     const roomRef = useRef(null)
     const signalRef = useRef(null)
+    // Deafened: this person hears nothing from the meeting. Their microphone is separate.
+    const [deafened, setDeafened] = useState(initialDeafened)
+    const outputRef = useRef(null)
+    const soundsRef = useRef(null)
+    const [activeDevices, setActiveDevices] = useState({})
     // Anis events (mawiid.anis.v1) go to whoever subscribed: useAnis on the host's page.
     const anisListeners = useRef(new Set())
     const subscribeAnis = useCallback((listener) => {
         anisListeners.current.add(listener)
         return () => anisListeners.current.delete(listener)
+    }, [])
+    // Adel's flags (mawiid.adel.v1) go to whoever subscribed: useAdel on a host's or moderator's page.
+    const adelListeners = useRef(new Set())
+    const subscribeAdel = useCallback((listener) => {
+        adelListeners.current.add(listener)
+        return () => adelListeners.current.delete(listener)
+    }, [])
+    // Azimuth's answers (mawiid.azimuth.v1) to this person's own questions: useAzimuth.
+    const azimuthListeners = useRef(new Set())
+    const subscribeAzimuth = useCallback((listener) => {
+        azimuthListeners.current.add(listener)
+        return () => azimuthListeners.current.delete(listener)
     }, [])
     const streamCache = useRef(new Map())
     // The caption language just picked, until the worker sees it: translations still on their
@@ -184,6 +211,9 @@ export function useRoom(roomUid, {
     const [reactions, setReactions] = useState([])
     const [settings, setSettings] = useState({ locked: false, lobby: false })
     const [captions, setCaptions] = useState([])
+    const [captionWorker, setCaptionWorker] = useState(false)
+    const [canAskAloud, setCanAskAloud] = useState(false)
+    const questionRef = useRef(null)
     // The AI worker reduces captions when it cannot keep up: 0 normal, 1-2 fewer live
     // previews, 3 originals only (no translation). See services/ai agent/pipeline.py.
     const [captionLevel, setCaptionLevel] = useState(0)
@@ -206,6 +236,16 @@ export function useRoom(roomUid, {
     const addRoomEvent = useCallback((text) => {
         const event = { key: `event:${randomId()}`, text, createdAt: new Date().toISOString() }
         setRoomEvents((prev) => [...prev, event].slice(-ROOM_EVENT_MAX))
+    }, [])
+
+    // No AI worker could run captions (the backend answered translator-unavailable, or told us the
+    // worker was lost). The backend has switched our captions off; don't switch them back on at
+    // the next reconnect either.
+    const captionsUnavailable = useCallback(() => {
+        localStorage.setItem(CAPTIONS_KEY, 'false')
+        const text = errorMessage({ code: 'translator-unavailable' })
+        setNotice(text)
+        notify.warning(text, { title: 'Captions unavailable' })
     }, [])
 
     const addMessages = useCallback((incoming) => {
@@ -245,7 +285,7 @@ export function useRoom(roomUid, {
     const toParticipant = useCallback((participant, isLocal) => {
         const screen = participant.getTrackPublication(Track.Source.ScreenShare)
         const camera = participant.getTrackPublication(Track.Source.Camera)
-        const microphone = participant.getTrackPublication(Track.Source.Microphone)
+        const microphone = meetingMicrophone(participant)
         const isScreenSharing = Boolean(screen?.track && !screen.isMuted)
         const attributes = participant.attributes || {}
 
@@ -269,7 +309,8 @@ export function useRoom(roomUid, {
             isCamPublished: Boolean(camera && !camera.isMuted),
             isMicOn: Boolean(microphone && !microphone.isMuted),
             isScreenSharing,
-            isSpeaking: Boolean(participant.isSpeaking),
+            // Someone asking Anis in private is not speaking to the meeting.
+            isSpeaking: Boolean(participant.isSpeaking && microphone && !microphone.isMuted),
             isLocal,
         }
     }, [streamFor])
@@ -285,6 +326,8 @@ export function useRoom(roomUid, {
             return
         setLocalUser(toParticipant(room.localParticipant, true))
         // The AI translation worker joins as a participant too; it has no tile.
+        setCaptionWorker([...room.remoteParticipants.values()].some((p) => p.isAgent))
+        setCanAskAloud(questionWorkers(room).length > 0)
         setParticipants([...room.remoteParticipants.values()].filter((p) => !p.isAgent).map((p) => toParticipant(p, false)))
     }, [toParticipant])
 
@@ -319,7 +362,12 @@ export function useRoom(roomUid, {
             return
 
         let cancelled = false
-        const audioElements = new Set()
+        const output = createMeetingOutput({ deafened: initialDeafened })
+        outputRef.current = output
+        const sounds = createRoomSounds({ speakerDeviceId })
+        sounds.setMuted(initialDeafened)
+        soundsRef.current = sounds
+        setDeafened(initialDeafened)
         const room = new Room({
             adaptiveStream: true,
             dynacast: true,
@@ -344,21 +392,23 @@ export function useRoom(roomUid, {
             onTimer: timer.update,
         })
 
-        const onTrackSubscribed = (track) => {
+        const onTrackSubscribed = (track, publication) => {
+            // The server never sends one; were it to, it would not be played.
+            if (isQuestionTrack(publication)) {
+                publication.setSubscribed(false)
+                return
+            }
             if (track.kind === Track.Kind.Audio) {
                 const element = track.attach()
                 element.hidden = true
                 document.body.appendChild(element)
-                audioElements.add(element)
+                output.add(element)
             }
             refresh()
         }
 
         const onTrackUnsubscribed = (track) => {
-            track.detach().forEach((element) => {
-                element.remove()
-                audioElements.delete(element)
-            })
+            track.detach().forEach(output.remove)
             if (track.mediaStreamTrack)
                 streamCache.current.delete(track.mediaStreamTrack.id)
             refresh()
@@ -371,6 +421,8 @@ export function useRoom(roomUid, {
             },
             onModeration: (event) => {
                 if (event.type === 'participant.muted') {
+                    if (event.track_source === 'microphone')
+                        questionRef.current?.forgetMicrophone()
                     const text = `Your ${event.track_source.replace(/_/g, ' ')} was muted by a moderator`
                     setNotice(text)
                     notify.warning(text, { title: 'Muted by moderator' })
@@ -380,6 +432,8 @@ export function useRoom(roomUid, {
                     setNotice(text)
                     notify.info(text, { title: 'Moderator request' })
                 }
+                if (event.type === 'captions.unavailable')
+                    captionsUnavailable()
                 if (event.type === 'participant.role_changed') {
                     const text = `Your role is now ${event.room_member_role}`
                     setNotice(text)
@@ -398,6 +452,14 @@ export function useRoom(roomUid, {
                 if (event.room_uid === roomUid)
                     anisListeners.current.forEach((listener) => listener(event))
             },
+            onAdel: (event) => {
+                if (event.room_uid === roomUid)
+                    adelListeners.current.forEach((listener) => listener(event))
+            },
+            onAzimuth: (event) => {
+                if (event.room_uid === roomUid)
+                    azimuthListeners.current.forEach((listener) => listener(event))
+            },
         })
         signalRef.current = signal
         const captionFeed = createRoomCaptions(room, {
@@ -407,6 +469,14 @@ export function useRoom(roomUid, {
                     setCaptionLevel(level)
             },
         })
+
+        const onDeviceChanged = () => {
+            setActiveDevices(Object.fromEntries(DEVICE_KINDS.map((kind) => [kind, room.getActiveDevice(kind) || ''])))
+            refresh()
+        }
+        onDeviceChanged()
+
+        questionRef.current = createPrivateQuestion(room, { deviceId: audioDeviceId })
 
         const onMetadata = (metadata) => {
             const next = readSettings(metadata)
@@ -426,6 +496,7 @@ export function useRoom(roomUid, {
             if (!participant.isAgent) {
                 const pName = nameOf(participant)
                 addRoomEvent(`${pName} joined`)
+                sounds.play('joined')
                 notify.info(`${pName} joined the meeting`, { dedupKey: `joined:${participant.identity}` })
             }
             refresh()
@@ -435,6 +506,7 @@ export function useRoom(roomUid, {
                 const pName = nameOf(participant)
                 const text = `${pName} ${leftText(reason)}`
                 addRoomEvent(text)
+                sounds.play('left')
                 notify.info(text, { dedupKey: `left:${participant.identity}` })
             }
             refresh()
@@ -445,7 +517,7 @@ export function useRoom(roomUid, {
         let spotlightTimer = null
         const onActiveSpeakers = (speakers) => {
             refresh()
-            const next = speakers.find((participant) => !participant.isLocal && !participant.isAgent)?.identity
+            const next = speakers.find((participant) => !participant.isLocal && !participant.isAgent && meetingMicrophone(participant)?.isMuted === false)?.identity
             if (!next || next === spotlight) {
                 clearTimeout(spotlightTimer)
                 return
@@ -463,6 +535,9 @@ export function useRoom(roomUid, {
             const role = changed[ATTRIBUTE.role]
             if (role && !participant.isAgent)
                 addRoomEvent(participant.isLocal ? `You are now ${role}` : `${nameOf(participant)} is now ${role}`)
+            // Heard by everyone, the person raising it included. Lowering it is silent.
+            if (changed[ATTRIBUTE.handRaised] === 'true' && !participant.isAgent && room.state === 'connected')
+                sounds.play('hand')
             refresh()
         }
 
@@ -544,6 +619,7 @@ export function useRoom(roomUid, {
             .on(RoomEvent.TrackUnsubscribed, onTrackUnsubscribed)
             .on(RoomEvent.TrackMuted, refresh)
             .on(RoomEvent.TrackUnmuted, refresh)
+            .on(RoomEvent.ActiveDeviceChanged, onDeviceChanged)
             .on(RoomEvent.LocalTrackPublished, refresh)
             .on(RoomEvent.LocalTrackUnpublished, refresh)
             .on(RoomEvent.ParticipantAttributesChanged, onAttributesChanged)
@@ -552,6 +628,7 @@ export function useRoom(roomUid, {
             .on(RoomEvent.RoomMetadataChanged, onMetadata)
             .on(RoomEvent.ActiveSpeakersChanged, onActiveSpeakers)
             .on(RoomEvent.Reconnecting, () => {
+                sounds.pause()
                 setStatus('reconnecting')
                 addRoomEvent('Connection lost, reconnecting…')
                 notify.warning({
@@ -564,6 +641,7 @@ export function useRoom(roomUid, {
                 })
             })
             .on(RoomEvent.Reconnected, () => {
+                sounds.resume()
                 setStatus('connected')
                 addRoomEvent('Reconnected')
                 notify.update('room-connection-state', {
@@ -584,6 +662,8 @@ export function useRoom(roomUid, {
                 notify.dismiss('room-connection-state')
                 onDisconnected(reason)
             })
+            // Also after a full rejoin, which connects anew instead of reconnecting.
+            .on(RoomEvent.Connected, sounds.resume)
             .on(RoomEvent.Connected, rememberMedia)
             .on(RoomEvent.LocalTrackPublished, rememberMedia)
             .on(RoomEvent.TrackMuted, rememberMedia)
@@ -641,7 +721,10 @@ export function useRoom(roomUid, {
             setSettings(readSettings(room.metadata) || toSettings(joined.room || {}))
             // A new connection starts with captions off: bring back this person's own choice.
             if (localStorage.getItem(CAPTIONS_KEY) === 'true')
-                api.updateParticipant(roomUid, { participant_translation_enabled: true }).catch(() => {})
+                api.updateParticipant(roomUid, { participant_translation_enabled: true }).catch((err) => {
+                    if (err instanceof ApiError && err.code === 'translator-unavailable')
+                        captionsUnavailable()
+                })
             refresh()
 
             if (room.localParticipant.permissions?.canPublish === false)
@@ -684,11 +767,16 @@ export function useRoom(roomUid, {
             timer.clear()
             signal.close()
             captionFeed.close()
+            questionRef.current?.close()
+            questionRef.current = null
+            sounds.close()
             signalRef.current = null
             rejoinRef.current = null
             room.removeAllListeners()
             room.disconnect()
-            audioElements.forEach((element) => element.remove())
+            output.close()
+            outputRef.current = null
+            soundsRef.current = null
             streamCache.current.clear()
             if (roomRef.current === room)
                 roomRef.current = null
@@ -709,14 +797,53 @@ export function useRoom(roomUid, {
         refresh()
     }, [refresh])
 
-    const toggleMic = useCallback(() => runLocal(
-        (local) => local.setMicrophoneEnabled(!local.isMicrophoneEnabled),
-        'Unable to access microphone',
-    ), [runLocal])
+    const toggleMic = useCallback(() => {
+        // During a private question the meeting's microphone stays shut; it comes back by itself.
+        if (questionRef.current?.active)
+            return
+        return runLocal(
+            (local) => {
+                const microphone = meetingMicrophone(local)
+                return local.setMicrophoneEnabled(!microphone || microphone.isMuted)
+            },
+            'Unable to access microphone',
+        )
+    }, [runLocal])
+
+    // Push-to-talk: a question only the caption worker hears (services/privateQuestion.js).
+    const voiceQuestion = useMemo(() => ({
+        start: async () => {
+            if (!questionRef.current)
+                throw new Error('unavailable')
+            await questionRef.current.start()
+        },
+        stop: async () => (questionRef.current ? await questionRef.current.stop() : null),
+        cancel: () => questionRef.current?.cancel(),
+    }), [])
 
     const toggleCam = useCallback(() => runLocal(
         (local) => local.setCameraEnabled(!local.isCameraEnabled),
         'Unable to access camera',
+    ), [runLocal])
+
+    const toggleDeafen = useCallback(() => {
+        const next = !deafened
+        setDeafened(next)
+        outputRef.current?.setDeafened(next)
+        soundsRef.current?.setMuted(next)
+    }, [deafened])
+
+    // Another microphone, camera or speaker, at once. For one that is off, it is the one that
+    // will be used when it is turned on.
+    const selectDevice = useCallback((kind, deviceId) => runLocal(
+        async () => {
+            await roomRef.current.switchActiveDevice(kind, deviceId)
+            if (kind === 'audioinput')
+                questionRef.current?.setDevice(deviceId)
+            if (kind === 'audiooutput')
+                await soundsRef.current?.setSpeaker(deviceId)
+        },
+        DEVICE_FAILURE[kind],
     ), [runLocal])
 
     const toggleScreenShare = useCallback(() => runLocal(
@@ -728,9 +855,11 @@ export function useRoom(roomUid, {
         try {
             await api.updateParticipant(roomUid, changes)
         } catch (err) {
+            if (err instanceof ApiError && err.code === 'translator-unavailable')
+                return captionsUnavailable()
             setNotice(errorMessage(err))
         }
-    }, [roomUid])
+    }, [roomUid, captionsUnavailable])
 
     const toggleHand = useCallback(
         () => updateSelf({ participant_hand_raised: !localUser.handRaised }),
@@ -903,18 +1032,27 @@ export function useRoom(roomUid, {
         settings,
         captions,
         captionLevel,
+        captionWorker,
+        canAskAloud,
+        voiceQuestion,
         clearCaptions,
         spotlightId,
         isStaff: STAFF_ROLES.includes(localUser.role),
         roomCode: roomUid,
         timer,
         subscribeAnis,
+        subscribeAdel,
+        subscribeAzimuth,
         sendTyping,
         sendReaction,
         moderation,
         updateSettings,
         toggleMic,
         toggleCam,
+        deafened,
+        toggleDeafen,
+        activeDevices,
+        selectDevice,
         toggleScreenShare,
         toggleHand,
         setLanguage,

@@ -12,6 +12,8 @@ const timer_notify = spyOn(service_room_timer, 'notify').mockResolvedValue(undef
 
 afterAll(() => {
   route_find.mockRestore()
+  // Unfreeze the clock: later test files wait on real time.
+  setSystemTime()
   timer_notify.mockRestore()
 })
 

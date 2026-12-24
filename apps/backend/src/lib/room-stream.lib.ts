@@ -2,6 +2,7 @@ import type { RedisClient } from 'bun';
 import {
   room_stream_event,
   type type_room_stream_anis_question,
+  type type_room_stream_azimuth_question,
   type type_room_stream_room_closed,
   type type_room_stream_room_sealed,
   type type_room_stream_transcript_segment,
@@ -27,7 +28,8 @@ type room_stream_entry =
   | { type: typeof room_stream_event.transcript_segment; data: type_room_stream_transcript_segment }
   | { type: typeof room_stream_event.room_closed; data: type_room_stream_room_closed }
   | { type: typeof room_stream_event.room_sealed; data: type_room_stream_room_sealed }
-  | { type: typeof room_stream_event.anis_question; data: type_room_stream_anis_question };
+  | { type: typeof room_stream_event.anis_question; data: type_room_stream_anis_question }
+  | { type: typeof room_stream_event.azimuth_question; data: type_room_stream_azimuth_question };
 
 // Appends events in order. Errors are thrown, so the caller can fail the request and the
 // sender retries (the transcript save is idempotent; consumers dedupe). `activate: false` for
@@ -71,6 +73,7 @@ export function lib_room_transcript_sealed_at(room_closed_at: Date) {
 // calls (3 × 15 s); without it, POST /anis/ask answers 503 at once instead of a silent wait.
 export const lib_agents_alive_key = 'agents:voice:alive';
 export const lib_agents_alive_ttl_seconds = 60;
+export const lib_azimuth_alive_key = 'agents:azimuth:alive';
 
 // room.sealed goes on the stream once per room, whichever agents process sees the seal first.
 export function lib_room_sealed_marker_key(room_uid: string) {
@@ -83,4 +86,28 @@ export const lib_scribe_due_key = 'anis:scribe:due';
 
 export async function lib_scribe_schedule(redis: RedisClient, room_uid: string, at: Date) {
   await redis.send('ZADD', [lib_scribe_due_key, String(at.getTime()), room_uid]);
+}
+
+// Who is in the room right now, from the LiveKit webhook (guideline §8.2: participant_joined and
+// participant_left for the roster). One field per LiveKit participant sid, so someone in two tabs
+// stays present until both have left. Read by meeting_get_roster; removed when the room closes.
+const room_presence_ttl_seconds = 2 * 24 * 60 * 60;
+
+export function lib_room_presence_key(room_uid: string) {
+  return `room:${room_uid}:present`;
+}
+
+export async function lib_room_presence_join(redis: RedisClient, room_uid: string, participant_sid: string, user_id: number) {
+  const key = lib_room_presence_key(room_uid);
+  await redis.send('HSET', [key, participant_sid, String(user_id)]);
+  await redis.send('EXPIRE', [key, String(room_presence_ttl_seconds)]);
+}
+
+export async function lib_room_presence_leave(redis: RedisClient, room_uid: string, participant_sid: string) {
+  await redis.send('HDEL', [lib_room_presence_key(room_uid), participant_sid]);
+}
+
+export async function lib_room_presence(redis: RedisClient, room_uid: string): Promise<Set<number>> {
+  const values = ((await redis.send('HVALS', [lib_room_presence_key(room_uid)])) ?? []) as string[];
+  return new Set(values.map(Number).filter((user_id) => Number.isInteger(user_id) && user_id > 0));
 }

@@ -1,51 +1,34 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import ParticipantTile from './ParticipantTile'
 import ScreenShareStage from './ScreenShareStage'
 import { participantColor } from '../../../lib/participantColor'
+import { tileLayout } from '../../../lib/tileLayout'
 
-function compute_grid(count, container_w, container_h, gap) {
-  if (count === 0) return { cols: 1, rows: 1 }
-  if (count === 1) return { cols: 1, rows: 1 }
-
-  let best = { cols: 1, rows: count, area: 0 }
-
-  for (let cols = 1; cols <= count; cols++) {
-    const rows = Math.ceil(count / cols)
-    const tile_w = (container_w - gap * (cols - 1)) / cols
-    const tile_h = (container_h - gap * (rows - 1)) / rows
-    const scale = Math.min(tile_w, tile_h * (16 / 9))
-    const area = scale * (scale * 9 / 16)
-    if (area > best.area) {
-      best = { cols, rows, area }
-    }
-  }
-
-  return best
-}
-
-function useContainerSize(ref) {
+// The size of an element that comes and goes: the grid is not there in speaker view or while
+// someone presents, and each time it comes back it is a new element. A callback ref follows
+// each one. A plain ref, read once on mount, never measured the grid for someone who joined
+// in speaker view: its size stayed 0 and everyone was stacked in a single column.
+function useElementSize() {
+  const [element, setElement] = useState(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
 
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
+  useLayoutEffect(() => {
+    if (!element) return
 
-    const observer = new ResizeObserver((entries) => {
-      const entry = entries[0]
-      if (!entry) return
-      const { width, height } = entry.contentRect
-      setSize((prev) =>
-        prev.width === Math.round(width) && prev.height === Math.round(height)
-          ? prev
-          : { width: Math.round(width), height: Math.round(height) }
-      )
-    })
+    const measure = () => {
+      const width = element.clientWidth
+      const height = element.clientHeight
+      setSize((prev) => (prev.width === width && prev.height === height ? prev : { width, height }))
+    }
 
-    observer.observe(el)
+    // Once now, so the first paint already has the right tiles.
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
     return () => observer.disconnect()
-  }, [ref])
+  }, [element])
 
-  return size
+  return [setElement, size]
 }
 
 export default function MeetMain({
@@ -58,8 +41,7 @@ export default function MeetMain({
   onStopScreenShare,
 }) {
   const [pinnedScreenId, setPinnedScreenId] = useState(null)
-  const gridRef = useRef(null)
-  const container_size = useContainerSize(gridRef)
+  const [gridRef, stageSize] = useElementSize()
 
   const users = [
     { ...localUser, isLocal: true },
@@ -168,42 +150,29 @@ export default function MeetMain({
     )
   }
 
-  const count = users.length
-  const gap = container_size.width >= 768 ? 12 : 8
-  const { cols, rows } = compute_grid(count, container_size.width, container_size.height, gap)
+  const gap = stageSize.width >= 768 ? 12 : 8
+  const grid = tileLayout(users.length, stageSize.width, stageSize.height, gap)
 
-  const grid_style = {
-    display: 'grid',
-    gridTemplateColumns: `repeat(${cols}, 1fr)`,
-    gridTemplateRows: `repeat(${rows}, 1fr)`,
-    gap: `${gap}px`,
-    width: '100%',
-    height: '100%',
-    minHeight: 0,
-  }
-
-  const last_row_count = count % cols || cols
-  const last_row_start = count - last_row_count
-  const center_last_row = last_row_count < cols
-
+  // Rows wrap inside a box exactly as wide as the columns, so a last row that is not full is
+  // centered. my-auto (not align-center) keeps the first row reachable when the grid scrolls.
   return (
     <main className={stage_class}>
-      <div ref={gridRef} style={grid_style}>
-        {users.map((user, index) => {
-          const is_last_row = index >= last_row_start
-          const style = is_last_row && center_last_row
-            ? {
-              gridColumn: index === last_row_start
-                ? `${Math.floor((cols - last_row_count) / 2) + 1} / span 1`
-                : undefined,
-            }
-            : undefined
-          return (
-            <div key={user.id || user.userId || index} className='min-h-0 min-w-0' style={style}>
-              {tile(user, index)}
-            </div>
-          )
-        })}
+      <div
+        ref={gridRef}
+        className={`meet-scrollbar flex-1 min-w-0 min-h-0 flex ${grid?.scroll ? 'overflow-y-auto overscroll-contain' : 'overflow-hidden'}`}
+      >
+        {grid && (
+          <div
+            className='m-auto flex flex-wrap justify-center'
+            style={{ gap, width: grid.cols * grid.tileWidth + (grid.cols - 1) * gap }}
+          >
+            {users.map((user, index) => (
+              <div key={user.id || user.userId || index} style={{ width: grid.tileWidth, height: grid.tileHeight }}>
+                {tile(user, index)}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </main>
   )

@@ -4,10 +4,14 @@ import MeetControls from './components/MeetControls'
 import MeetCaptions from './components/MeetCaptions'
 import MeetTimer from './components/MeetTimer'
 import { AnisNudge, AnisLeaveCheck } from './components/AnisNudge'
-import { useEffect, useMemo, useState } from 'react'
+import AdelAlert from './components/AdelAlert'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useRoom } from '../../hooks/useRoom'
 import { useAnis } from '../../hooks/useAnis'
+import { useAdel } from '../../hooks/useAdel'
+import { useAzimuth } from '../../hooks/useAzimuth'
+import { ADEL_ROLES } from '../../lib/adel'
 import { createColorAllocator } from '../../lib/participantColor'
 
 // The layout someone picked (grid or speaker), kept for their next meetings.
@@ -41,11 +45,13 @@ export default function MeetRoomPage() {
     const room = useRoom(urlRoomCode, {
         initialCamOn: initialMediaState?.isCamActive ?? false,
         initialMicOn: initialMediaState?.isMicActive ?? false,
+        initialDeafened: initialMediaState?.isDeafened ?? false,
         videoDeviceId: initialMediaState?.selectedDevices?.video || '',
         audioDeviceId: initialMediaState?.selectedDevices?.audio || '',
         speakerDeviceId: initialMediaState?.selectedDevices?.speaker || '',
     })
 
+    const azimuthRef = useRef(null)
     const anis = useAnis({
         roomCode: urlRoomCode,
         captions: room.captions,
@@ -54,7 +60,31 @@ export default function MeetRoomPage() {
         initialBrief: location.state?.anisBrief,
         isHost: room.localUser.role === 'host',
         subscribeAnis: room.subscribeAnis,
+        subscribeAdel: room.subscribeAdel,
+        voice: room.voiceQuestion,
+        onAzimuthQuestion: useCallback((text) => {
+            azimuthRef.current?.ask(text, { source: 'voice' })
+            azimuthRef.current?.requestOpen()
+        }, []),
+        captureUp: room.status === 'connected' ? room.captionWorker : null,
     })
+    // Adel's flags: host and moderators only (architecture §8.5).
+    const adel = useAdel({
+        roomCode: urlRoomCode,
+        enabled: room.status === 'connected' && ADEL_ROLES.includes(room.localUser.role),
+        subscribeAdel: room.subscribeAdel,
+        captions: room.captions,
+        timer: room.timer,
+    })
+    // Azimuth: anyone in the meeting can ask; each person's answers are theirs only.
+    const azimuth = useAzimuth({
+        roomCode: urlRoomCode,
+        enabled: room.status === 'connected',
+        subscribeAzimuth: room.subscribeAzimuth,
+        captions: room.captions,
+        timer: room.timer,
+    })
+    azimuthRef.current = azimuth.enabled ? azimuth : null
     const [leaveCheck, setLeaveCheck] = useState(false)
 
     const [fullScreen, setFullScreen] = useState(false)
@@ -141,6 +171,9 @@ export default function MeetRoomPage() {
                 colorOf={colorOf}
                 roomCode={room.roomCode}
                 anis={anis}
+                adel={adel}
+                azimuth={azimuth}
+                listening={Boolean(room.localUser.translationEnabled)}
                 onEnableListening={room.localUser.translationEnabled ? undefined : room.toggleTranslation}
             />
             <MeetTimer timer={room.timer} />
@@ -165,6 +198,10 @@ export default function MeetRoomPage() {
                 language={room.localUser.language}
                 onMicToggle={room.toggleMic}
                 onCamToggle={room.toggleCam}
+                deafened={room.deafened}
+                onDeafenToggle={room.toggleDeafen}
+                activeDevices={room.activeDevices}
+                onDeviceSelect={room.selectDevice}
                 onScreenShareToggle={room.toggleScreenShare}
                 onHandToggle={room.toggleHand}
                 translationEnabled={room.localUser.translationEnabled}
@@ -173,6 +210,7 @@ export default function MeetRoomPage() {
                 onReaction={room.sendReaction}
                 onLeave={requestLeave}
                 roomCode={room.roomCode}
+                onAzimuth={azimuth.enabled && adel.enabled ? azimuth.requestOpen : undefined}
             />
 
             {overlayMessage && (
@@ -191,8 +229,18 @@ export default function MeetRoomPage() {
                 </div>
             )}
 
-            {(room.knocks.length > 0 || anis.nudge) && (
+            {(room.knocks.length > 0 || anis.nudge || (adel.enabled && adel.alert)) && (
                 <div className='fixed top-16 left-1/2 -translate-x-1/2 z-[60] flex flex-col gap-2 w-[calc(100vw-32px)] max-w-sm pointer-events-none [&>*]:pointer-events-auto'>
+                    {adel.enabled && (
+                        <AdelAlert
+                            flag={adel.alert}
+                            onOpen={() => {
+                                adel.dismissAlert()
+                                adel.requestOpen()
+                            }}
+                            onDismiss={adel.dismissAlert}
+                        />
+                    )}
                     <AnisNudge
                         nudge={anis.nudge}
                         onOpen={() => {

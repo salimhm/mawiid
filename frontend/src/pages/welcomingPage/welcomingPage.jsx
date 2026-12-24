@@ -1,155 +1,233 @@
-import { useMemo, useState, useEffect } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, ApiError, errorMessage } from '../../services/api'
 import { useAuth } from '../../hooks/useAuth'
-import { notify } from '../../services/notifications'
 import * as icons from '../../assets/icons'
-import ControlsButtons from '../../components/controlButtons'
-import DeviceSelect from './components/DeviceSelect'
+import dark_logo from '../../assets/logo/mawiid_logo_dark_header.png'
+import { ControlButton, DeviceArrow, GROUP } from '../meetRoomPage/components/MeetControls'
+import DeviceMenu from '../meetRoomPage/components/DeviceMenu'
+import VoiceWave from './components/VoiceWave'
 import { useMediaDevices } from './hooks/useMediaDevices'
 import AnisMark from '../../components/anis/AnisMark'
 import AnisBriefDialog from '../../components/anis/AnisBriefDialog'
 import { EMPTY_BRIEF, cleanBrief, loadBrief, saveBrief } from '../../lib/anis'
 
+const TITLE_MAX = 80
+
+const VOICE_HINT = {
+    waiting: 'Say hello. The wave moves with your voice.',
+    heard: 'We hear you. You’re ready.',
+    silent: 'We can’t hear you yet. Try another microphone.',
+}
+
+const createError = (err) => err instanceof ApiError && err.code === 'forbidden'
+    ? 'Your account is not allowed to create a mawiid. Join an existing one with its code.'
+    : errorMessage(err)
+
+function briefSummary({ items, minutes }) {
+    if (!items.length)
+        return 'Your private meeting copilot'
+    const critical = items.filter((item) => item.critical).length
+    return `${items.length} point${items.length > 1 ? 's' : ''}, ${minutes} min${critical ? `, ${critical} critical` : ''}`
+}
+
 export default function WelcomingPage() {
     const location = useLocation()
     const navigate = useNavigate()
-    const [actionError, setActionError] = useState('')
-    const [creating, setCreating] = useState(false)
+    const [params] = useSearchParams()
     const { user } = useAuth()
-    const isCreator = useMemo(() => location.state?.isCreator === true, [location.state])
+    const roomCode = location.state?.roomCode || ''
+    // Without a code there is nothing to join, so the page offers to create.
+    const isCreator = location.state?.isCreator === true || params.get('creator') === '1' || !roomCode
+
+    const [title, setTitle] = useState('')
+    const [creating, setCreating] = useState(false)
+    const [actionError, setActionError] = useState('')
     // The brief for Anis, the meeting copilot. A known meeting may already have one.
-    const [anisBrief, setAnisBrief] = useState(() => (!isCreator && location.state?.roomCode && loadBrief(location.state.roomCode)) || EMPTY_BRIEF)
+    const [anisBrief, setAnisBrief] = useState(() => (!isCreator && loadBrief(roomCode)) || EMPTY_BRIEF)
     const [briefOpen, setBriefOpen] = useState(false)
+    const [voice, setVoice] = useState('waiting')
+    // { kind, x, y } of the open device list.
+    const [deviceMenu, setDeviceMenu] = useState(null)
+    const closeDeviceMenu = useCallback(() => setDeviceMenu(null), [])
+    const closeBrief = useCallback(() => setBriefOpen(false), [])
+    const videoRef = useRef(null)
 
     const {
-        videoRef,
-        isCamActive,
-        isMicActive,
-        micPermission,
-        camPermission,
-        devices,
-        selectedDevices,
-        handleCamClick,
-        handleMicClick,
-        handleVideoChange,
-        handleAudioChange,
-        handleSpeakerChange,
+        micTrack, camTrack, isDeafened,
+        devices, selectedDevices, activeDevices,
+        toggleMic, toggleCam, toggleDeafen, selectDevice, refreshDevices,
         mediaError,
     } = useMediaDevices()
+    const micOn = Boolean(micTrack)
+    const camOn = Boolean(camTrack)
+    // The microphone is on: the page fills with blue, unless your camera fills it.
+    const flooded = micOn && !camOn
 
-    const meetingMediaState = useMemo(() => ({
-        micPermission,
-        camPermission,
-        isMicActive,
-        isCamActive,
-        selectedDevices,
-    }), [micPermission, camPermission, isMicActive, isCamActive, selectedDevices])
+    const defaultTitle = user?.user_first_name ? `${user.user_first_name}'s mawiid` : 'New mawiid'
+    const error = actionError || mediaError
+    const hint = micOn ? VOICE_HINT[voice] : 'Turn on your mic to test it, or join as you are.'
 
     useEffect(() => {
-        if (!mediaError) return
-        notify.warning(mediaError, { dedupKey: `media-err:${mediaError}` })
-    }, [mediaError])
+        if (videoRef.current)
+            videoRef.current.srcObject = camTrack ? new MediaStream([camTrack]) : null
+    }, [camTrack])
 
-    const handleJoinMeet = async () => {
+    const handleDeviceClick = (kind, event) => {
+        const rect = event.currentTarget.getBoundingClientRect()
+        refreshDevices()
+        setDeviceMenu(deviceMenu?.kind === kind ? null : { kind, x: rect.left + rect.width / 2, y: rect.top })
+    }
+
+    const handleSubmit = async (event) => {
+        event.preventDefault()
+        if (creating)
+            return
         setActionError('')
 
-        if (isCreator) {
-            setCreating(true)
-            try {
-                const room = await notify.promise(
-                    api.createRoom(user?.user_first_name ? `${user.user_first_name}'s mawiid` : 'New mawiid'),
-                    {
-                        loading: 'Creating your mawiid…',
-                        success: 'Mawiid created successfully!',
-                        error: (err) => err instanceof ApiError && err.code === 'forbidden'
-                            ? 'Your account is not allowed to create a mawiid. Join an existing one with its code.'
-                            : errorMessage(err),
-                    }
-                )
-                navigate(`/meet/${room.room_uid}`, { state: { mediaState: meetingMediaState, anisBrief } })
-            } catch (err) {
-                setActionError(err instanceof ApiError && err.code === 'forbidden'
-                    ? 'Your account is not allowed to create a mawiid. Join an existing one with its code.'
-                    : errorMessage(err))
-                setCreating(false)
-            }
+        const state = {
+            mediaState: { isMicActive: micOn, isCamActive: camOn, isDeafened, selectedDevices },
+            anisBrief,
+        }
+        if (!isCreator) {
+            if (anisBrief.items.length)
+                saveBrief(roomCode, anisBrief)
+            navigate(`/meet/${roomCode}`, { state })
             return
         }
 
-        const joinedRoomCode = location.state?.roomCode
-        if (!joinedRoomCode) {
-            const msg = 'Missing room code. Please join from the landing page.'
-            setActionError(msg)
-            notify.warning(msg)
-            return
+        setCreating(true)
+        try {
+            const room = await api.createRoom(title.trim() || defaultTitle)
+            navigate(`/meet/${room.room_uid}`, { state })
+        } catch (err) {
+            setActionError(createError(err))
+            setCreating(false)
         }
-
-        if (anisBrief.items.length)
-            saveBrief(joinedRoomCode, anisBrief)
-        navigate(`/meet/${joinedRoomCode}`, { state: { mediaState: meetingMediaState, anisBrief } })
     }
 
     return (
-        <div className='relative min-h-screen w-full flex flex-col bg-black items-center justify-center px-4 sm:px-6 py-12 gap-8 overflow-x-hidden'>
-            <h1 className='absolute top-2 sm:top-6 lg:top-8 w-full text-center text-5xl sm:text-7xl md:text-[110px] lg:text-[160px] xl:text-[200px] font-bold text-white/20 select-none pointer-events-none leading-none tracking-wider'>
-                MAWIID
-            </h1>
-            <div className='relative z-10 flex flex-col lg:flex-row items-center justify-center gap-8 lg:gap-14 w-full max-w-6xl mt-12 sm:mt-16 lg:mt-24'>
-                <div className='flex flex-col items-center w-full max-w-[680px]'>
-                    <div className='relative w-full aspect-video rounded-2xl bg-gray-900 border border-white/20 overflow-hidden shadow-2xl flex items-center justify-center'>
-                        <video ref={videoRef} autoPlay muted playsInline className='w-full h-full object-cover' />
-                        <div className='absolute bottom-4 left-0 right-0 flex justify-center'>
-                            <ControlsButtons
-                                buttons={[
-                                    { icon: isMicActive ? icons.micOnIcon() : icons.micOffIcon(), onClick: handleMicClick },
-                                    { icon: isCamActive ? icons.camOnIcon() : icons.camOffIcon(), onClick: handleCamClick },
-                                ]}
+        <div className='meet-room min-h-screen min-h-[100dvh] w-full flex bg-primary-black p-2 sm:p-3 text-white'>
+            <form
+                onSubmit={handleSubmit}
+                className='relative isolate flex-1 min-w-0 flex flex-col overflow-hidden rounded-[24px] sm:rounded-[32px] border border-white/10 bg-[#0b0b0b]'
+            >
+                <div aria-hidden='true' className={`lobby-flood absolute inset-0 -z-10 bg-primary-blue_accent ${flooded ? 'is-on' : ''}`} />
+                {/* Mirrored, as people know their own face. */}
+                <video
+                    ref={videoRef}
+                    autoPlay
+                    muted
+                    playsInline
+                    aria-label='Your camera'
+                    aria-hidden={!camOn}
+                    className={`absolute inset-0 -z-10 w-full h-full object-cover -scale-x-100 transition-opacity duration-500 ${camOn ? 'opacity-100' : 'opacity-0'}`}
+                />
+                <div aria-hidden='true' className={`absolute inset-0 -z-10 lobby-shade transition-opacity duration-500 ${camOn ? 'opacity-100' : 'opacity-0'}`} />
+
+                <header className='shrink-0 px-4 sm:px-6 pt-4 sm:pt-5 short:pt-3'>
+                    <button type='button' onClick={() => navigate('/')} aria-label='Go to Mawiid home'>
+                        <img src={dark_logo} alt='' className='h-7 sm:h-9 w-auto' />
+                    </button>
+                </header>
+
+                <div className='shrink-0 px-4 pt-6 sm:pt-2 short:-mt-8 short:pt-0 text-center'>
+                    {isCreator ? (
+                        <>
+                            <label htmlFor='mawiid-title' className='block font-inter text-sm sm:text-base text-white/80'>Name your mawiid</label>
+                            <input
+                                id='mawiid-title'
+                                value={title}
+                                onChange={(event) => setTitle(event.target.value)}
+                                placeholder={defaultTitle}
+                                maxLength={TITLE_MAX}
+                                disabled={creating}
+                                autoComplete='off'
+                                enterKeyHint='go'
+                                className={`mt-1 w-full max-w-[900px] bg-transparent border-b-2 border-white/20 hover:border-white/50 focus:border-white outline-none pb-1.5 text-center font-montserrat font-bold leading-tight text-white placeholder:text-white/60 text-ellipsis transition-colors ${title.length > 26 ? 'text-xl sm:text-3xl short:text-xl' : 'text-[28px] sm:text-5xl short:text-3xl'}`}
                             />
-                        </div>
-                    </div>
-                    <div className='mt-6 flex flex-wrap justify-center gap-3 w-full'>
-                        <DeviceSelect icon={icons.micOnIcon(20, 20)} placeholder='Audio Devices' value={selectedDevices.audio} onChange={handleAudioChange} disabled={!micPermission} deviceList={devices.audio} />
-                        <DeviceSelect icon={icons.speakerIcon(26, 20)} placeholder='Speaker Devices' value={selectedDevices.speaker} onChange={handleSpeakerChange} disabled={!micPermission} deviceList={devices.speakers} />
-                        <DeviceSelect icon={icons.camOnIcon(26, 20)} placeholder='Video Devices' value={selectedDevices.video} onChange={handleVideoChange} disabled={!camPermission} deviceList={devices.video} />
-                    </div>
+                        </>
+                    ) : (
+                        <>
+                            <h1 className='font-montserrat font-bold leading-tight text-[28px] sm:text-5xl short:text-3xl'>Ready to join?</h1>
+                            <p className='mt-2 font-inter text-[13px] sm:text-sm text-white/80 break-all'>{roomCode}</p>
+                        </>
+                    )}
                 </div>
-                <div className='flex flex-col items-center lg:items-start text-center lg:text-left max-w-md w-full px-2'>
-                    <p className='text-white text-base sm:text-lg lg:text-[20px] tracking-wide inter my-4 lg:my-6 leading-relaxed'>
-                        Welcome to your meeting in Mawiid! Let&apos;s get started and make this session productive.
+
+                {/* The wave rests in the middle, and makes room when your camera is on. */}
+                <div className='flex-1 min-h-0 flex flex-col items-center px-4 pt-10 pb-5 short:pt-6 short:pb-2'>
+                    <div className='flex-1' />
+                    <VoiceWave
+                        track={micTrack}
+                        busy={creating}
+                        onVoice={setVoice}
+                        className={`lobby-wave shrink-0 ${camOn ? 'is-small' : ''} ${camOn && !micOn && !creating ? 'opacity-0' : ''}`}
+                    />
+                    <div className={`lobby-space ${camOn ? 'is-closed' : ''}`} />
+                    <p role='status' className={`mt-5 short:mt-2 min-h-6 max-w-[440px] text-center font-inter text-sm sm:text-base ${error ? 'rounded-2xl bg-black/80 px-4 py-2 text-red-300' : 'text-white/85'}`}>
+                        {error || (creating ? 'Opening your mawiid…' : hint)}
                     </p>
-                    <button className='montserrat-500 border border-[#FFFFFF4D] bg-[#2346FA] hover:bg-blue-500 cursor-pointer px-8 rounded-full w-full sm:w-[250px] h-[55px] sm:h-[60px] flex justify-center items-center transition-all duration-200 mt-4 sm:mt-6 lg:mt-10 text-white text-base sm:text-[19px] font-semibold shadow-lg hover:shadow-blue-500/25 disabled:opacity-60 disabled:cursor-not-allowed' onClick={handleJoinMeet} disabled={creating}>
+                </div>
+
+                <div className='shrink-0 grid gap-4 wide:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center justify-items-center px-4 sm:px-6 pb-5 sm:pb-6 short:pb-3'>
+                    <div role='group' aria-label='Microphone, camera and sound' className={`${GROUP} wide:order-2`}>
+                        <ControlButton label={micOn ? 'Turn microphone off' : 'Turn microphone on'} onClick={toggleMic} tone={micOn ? 'normal' : 'off'}>
+                            {micOn ? icons.micOnIcon(22, 22, 2) : icons.micOffIcon(22, 22, 2)}
+                        </ControlButton>
+                        <DeviceArrow className='flex' kind='audioinput' open={deviceMenu?.kind === 'audioinput'} onClick={handleDeviceClick} />
+                        <ControlButton label={camOn ? 'Turn camera off' : 'Turn camera on'} onClick={toggleCam} tone={camOn ? 'normal' : 'off'}>
+                            {camOn ? icons.camOnIcon(22, 22, 2) : icons.camOffIcon(22, 22, 2)}
+                        </ControlButton>
+                        <DeviceArrow className='flex' kind='videoinput' open={deviceMenu?.kind === 'videoinput'} onClick={handleDeviceClick} />
+                        <ControlButton label={isDeafened ? 'Undeafen (join with sound)' : 'Deafen (join without sound)'} onClick={toggleDeafen} tone={isDeafened ? 'off' : 'normal'}>
+                            {isDeafened ? icons.speakerOffIcon(22, 22, 2) : icons.speakerIcon(22, 22, 2)}
+                        </ControlButton>
+                        <DeviceArrow className='flex' kind='audiooutput' open={deviceMenu?.kind === 'audiooutput'} onClick={handleDeviceClick} />
+                    </div>
+
+                    <button
+                        type='submit'
+                        disabled={creating}
+                        className={`wide:order-3 wide:justify-self-end h-14 short:h-12 w-full max-w-[360px] wide:w-auto wide:px-9 short:px-5 whitespace-nowrap rounded-full font-montserrat font-bold text-base short:text-sm transition-colors duration-300 active:scale-[0.98] disabled:cursor-wait ${flooded
+                            ? 'bg-white text-black hover:bg-white/90'
+                            : 'bg-primary-blue_accent text-white hover:bg-blue-500'}`}
+                    >
                         {creating ? 'Creating…' : isCreator ? 'Create the mawiid' : 'Join the mawiid'}
                     </button>
+
                     <button
                         type='button'
                         onClick={() => setBriefOpen(true)}
-                        className='mt-4 w-full sm:w-[250px] flex items-center gap-3 rounded-[20px] border border-white/15 hover:border-white/30 hover:bg-white/[0.04] px-4 py-3 text-left transition-colors cursor-pointer'
+                        className='wide:order-1 wide:justify-self-start max-w-full min-w-0 overflow-hidden flex items-center gap-3 rounded-full bg-black/35 hover:bg-black/55 py-2 short:py-1.5 pl-2 pr-5 text-left transition-colors'
                     >
-                        <AnisMark size={30} />
-                        <span className='flex-1 min-w-0'>
-                            <span className='block font-montserrat text-[13px] font-semibold text-white'>
-                                {anisBrief.items.length ? 'Anis is briefed' : 'Brief Anis'}
-                            </span>
-                            <span className='block font-inter text-[11px] text-white/45 truncate'>
-                                {anisBrief.items.length
-                                    ? `${anisBrief.items.length} point${anisBrief.items.length > 1 ? 's' : ''} · ${anisBrief.minutes} min${anisBrief.items.some((item) => item.critical) ? ` · ${anisBrief.items.filter((item) => item.critical).length} critical` : ''}`
-                                    : 'Optional · your live meeting copilot'}
-                            </span>
+                        <AnisMark size={38} />
+                        <span className='min-w-0'>
+                            <span className='block font-montserrat text-sm font-semibold truncate'>{anisBrief.items.length ? 'Anis is briefed' : <>Brief Anis<span className='short:hidden'> (optional)</span></>}</span>
+                            <span className='block short:hidden font-inter text-[13px] text-white/75 truncate'>{briefSummary(anisBrief)}</span>
                         </span>
-                        <span className='font-montserrat text-[11px] font-semibold text-white/50'>{anisBrief.items.length ? 'Edit' : 'Add'}</span>
                     </button>
-                    {mediaError && <p className='mt-4 text-red-400 text-sm'>{mediaError}</p>}
-                    {actionError && <p className='mt-2 text-red-400 text-sm'>{actionError}</p>}
                 </div>
-            </div>
+            </form>
+
+            {deviceMenu && (
+                <DeviceMenu
+                    key={deviceMenu.kind}
+                    kind={deviceMenu.kind}
+                    devices={devices[deviceMenu.kind]}
+                    activeId={activeDevices[deviceMenu.kind]}
+                    position={deviceMenu}
+                    onSelect={selectDevice}
+                    onClose={closeDeviceMenu}
+                />
+            )}
             {briefOpen && (
                 <AnisBriefDialog
                     value={anisBrief}
-                    onClose={() => setBriefOpen(false)}
+                    onClose={closeBrief}
                     onSave={(brief) => {
                         setAnisBrief(cleanBrief(brief))
-                        setBriefOpen(false)
+                        closeBrief()
                     }}
                 />
             )}

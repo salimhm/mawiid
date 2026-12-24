@@ -1,4 +1,4 @@
-import { describe, expect, mock, test } from 'bun:test';
+import { afterAll, describe, expect, mock, spyOn, test } from 'bun:test';
 import type { RedisClient } from 'bun';
 import type { create_database_client } from '@db/client.db';
 import { lib_error } from '@lib/error.lib';
@@ -6,13 +6,19 @@ import { lib_error } from '@lib/error.lib';
 const broadcast = mock(async () => null);
 const authorize = mock();
 
+// Only authorize is faked, on the real room service: replacing the whole module with mock.module
+// would leak into later test files (Bun keeps module mocks for the run), which then find no
+// service_room.translate or recover. Loaded before the LiveKit stub below.
+process.env.LIVEKIT_URL ||= 'http://localhost:7880';
+process.env.LIVEKIT_API_KEY ||= 'devkey';
+process.env.LIVEKIT_API_SECRET ||= 'secret';
+const { service_room } = await import('@module/main/participants/room.service');
+const authorize_spy = spyOn(service_room, 'authorize').mockImplementation(authorize as never);
+afterAll(() => authorize_spy.mockRestore());
+
 mock.module('@lib/livekit.lib', () => ({
   lib_livekit_broadcast: broadcast,
   lib_livekit_identity: (user_id: number) => `user_${user_id}`,
-}));
-
-mock.module('@module/main/participants/room.service', () => ({
-  service_room: { authorize },
 }));
 
 const { service_message } =

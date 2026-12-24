@@ -9,6 +9,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PrismaLibSql } from '@prisma/adapter-libsql'
+import { PrismaClient as MainClient } from '@db/generated/main/client.ts'
 import { PrismaClient as TenantClient } from '@db/generated/tenant/client.ts'
 import { apply_migration } from '@db/utils.db'
 
@@ -22,6 +23,20 @@ export async function create_test_vault() {
     vault,
     async close() {
       await vault.$disconnect()
+      await rm(directory, { recursive: true, force: true })
+    },
+  }
+}
+
+export async function create_test_main_db() {
+  const directory = await mkdtemp(join(tmpdir(), 'mawiid-main-'))
+  const url = `file:${join(directory, 'main.db')}`
+  await apply_migration(url, join(import.meta.dir, '../../prisma/main/migrations'), '')
+  const main_db = new MainClient({ adapter: new PrismaLibSql({ url }) })
+  return {
+    main_db,
+    async close() {
+      await main_db.$disconnect()
       await rm(directory, { recursive: true, force: true })
     },
   }
@@ -89,6 +104,15 @@ export function create_test_redis() {
         hashes.set(key, hash)
         return hash.get(field)
       }
+      case 'HSET': {
+        const [key, field, value] = args as [string, string, string]
+        const hash = hashes.get(key) ?? new Map<string, number>()
+        hash.set(field, Number(value))
+        hashes.set(key, hash)
+        return 1
+      }
+      case 'HVALS':
+        return [...(hashes.get(args[0]!)?.values() ?? [])].map(String)
       case 'HDEL':
         return Number(hashes.get(args[0]!)?.delete(args[1]!) ?? false)
       case 'DEL':
@@ -98,7 +122,11 @@ export function create_test_redis() {
     }
   }
   return {
-    redis: { send, del: async (key: string) => Number(strings.delete(key)), exists: async (key: string) => strings.has(key) },
+    redis: {
+      send,
+      del: async (key: string) => Number(strings.delete(key) || hashes.delete(key)),
+      exists: async (key: string) => strings.has(key),
+    },
     strings,
     sets,
     zsets,

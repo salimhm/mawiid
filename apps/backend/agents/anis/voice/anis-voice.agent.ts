@@ -5,16 +5,23 @@ import { ai_model } from '@agents/registery'
 import { ai_profile_settings } from '@ai/profile.ai'
 import { ai_tool_context_map, type ai_tool_context } from '@agents/tools/utils'
 import { prompt_agent_anis_voice } from '@agents/anis/voice/anis-voice.prompt.agent'
-import { schema_agent_anis_voice, type type_agent_anis_voice } from '@agents/constant/types'
+import { anis_answer_language, schema_agent_anis_voice, type type_agent_anis_voice } from '@agents/constant/types'
 import { ai_agent_logger } from '@ai/log.ai'
 
-// Phrases given to the model: the best matches for the question, then the latest ones.
-const anis_voice_matched_spans = 12
-const anis_voice_recent_spans = 20
-const anis_voice_spans_max = 30
+// Phrases given to the model, at most 12 (book §7.1): the best matches for the question first,
+// then the latest ones.
+const anis_voice_matched_spans = 8
+const anis_voice_spans_max = 12
 
 export type agent_anis_voice_result =
-  | { success: true; data: type_agent_anis_voice; tokens_in: number; tokens_out: number }
+  | {
+      success: true
+      data: type_agent_anis_voice
+      tokens_in: number
+      tokens_out: number
+      // What the model was given: the platform checks the answer against it afterwards.
+      meeting: Awaited<ReturnType<typeof anis_voice_meeting>>
+    }
   | { success: false; reason: 'timeout' | 'invalid' | 'error'; error: unknown }
 
 type voice_span = { span_id: string; at_seconds: number } & Record<string, unknown>
@@ -32,22 +39,30 @@ export async function anis_voice_meeting(question: string, context: Omit<ai_tool
     // A refused or failed read gives the model nothing, never an error text to repeat.
     return result && result.success !== false ? result : null
   }
-  const [agenda, briefing, clock, roster, matched, recent] = await Promise.all([
+  const [agenda, goals, briefing, clock, roster, matched, recent] = await Promise.all([
     read('meeting_get_agenda'),
+    // The goals the meeting must reach: its critical points (all points when none is critical).
+    read('meeting_get_goals'),
     read('meeting_get_briefing'),
     read('meeting_get_clock'),
     read('meeting_get_roster'),
     read('meeting_search_transcript', { query: question.slice(0, 200), limit: anis_voice_matched_spans }),
     // No words to match: the latest phrases.
-    read('meeting_search_transcript', { query: '', limit: anis_voice_recent_spans }),
+    read('meeting_search_transcript', { query: '', limit: anis_voice_spans_max }),
   ])
   const spans = new Map<string, voice_span>()
-  for (const span of [...((matched?.spans as voice_span[]) ?? []), ...((recent?.spans as voice_span[]) ?? [])]) spans.set(span.span_id, span)
-  const items = (agenda?.items as { item_id: string; title: string; critical: boolean; state: string; covered_span_ids: string[] }[]) ?? []
+  for (const span of (matched?.spans as voice_span[]) ?? []) spans.set(span.span_id, span)
+  for (const span of [...((recent?.spans as voice_span[]) ?? [])].reverse()) if (spans.size < anis_voice_spans_max) spans.set(span.span_id, span)
+  const items = (agenda?.items as { item_id: string; title: string; critical: boolean; state: string; covered_span_ids: string[]; private?: true }[]) ?? []
   return {
     brief: briefing,
     clock,
-    people: roster?.people ?? [],
+    people: (roster?.people as { user_id: number; display_name: string; role: string; in_room: boolean | null }[] | undefined) ?? [],
+    goals: ((goals?.goals as { goal_id: string; title: string; private?: true }[]) ?? []).map((goal) => ({
+      goal_id: goal.goal_id,
+      title: goal.title,
+      ...(goal.private ? { private: true as const } : {}),
+    })),
     // goal_id is what the answer cites; critical points are the goals that must be covered.
     agenda: items.map((item) => ({
       goal_id: item.item_id,
@@ -55,8 +70,10 @@ export async function anis_voice_meeting(question: string, context: Omit<ai_tool
       critical: item.critical,
       state: item.state,
       covered_span_ids: item.covered_span_ids,
+      // The asker's own private agenda, not the meeting's: only they see it.
+      ...(item.private ? { private: true as const } : {}),
     })),
-    transcript: [...spans.values()].sort((a, b) => a.at_seconds - b.at_seconds).slice(-anis_voice_spans_max),
+    transcript: [...spans.values()].sort((a, b) => a.at_seconds - b.at_seconds),
   }
 }
 
@@ -75,7 +92,7 @@ export async function agent_anis_voice(
     signal.throwIfAborted()
     const agent = new Agent({
       name: 'Anis',
-      instructions: prompt_agent_anis_voice(),
+      instructions: prompt_agent_anis_voice(anis_answer_language(question)),
       model: options.model ?? ai_model(),
       memory: false,
       // No meeting text in logs (red line 11): VoltAgent's default logger writes error messages.
@@ -99,6 +116,7 @@ export async function agent_anis_voice(
       data: parsed.data,
       tokens_in: result.usage?.inputTokens ?? 0,
       tokens_out: result.usage?.outputTokens ?? 0,
+      meeting,
     }
   } catch (error) {
     const name = (error as { name?: string })?.name

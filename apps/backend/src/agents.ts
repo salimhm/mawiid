@@ -2,15 +2,19 @@ import '@lib/env.lib'
 import { hostname } from 'node:os'
 import { create_database_client } from '@db/client.db'
 import { lib_tenant_id } from '@lib/tenant.lib'
-import { lib_agents_alive_key, lib_agents_alive_ttl_seconds } from '@lib/room-stream.lib'
+import { lib_agents_alive_key, lib_agents_alive_ttl_seconds, lib_azimuth_alive_key } from '@lib/room-stream.lib'
 import { create_redis_client } from '@storage/redis.storage'
 import { ai_model_id } from '@agents/registery'
-import { clerk_deliver, create_clerk_loop, create_scribe_loop, create_voice_loop } from '@agents/anis'
+import { clerk_deliver, create_clerk_loop, create_cues_loop, create_scribe_loop, create_voice_loop } from '@agents/anis'
 import { adel_pack_selection, create_adel_loop } from '@agents/adel'
+import { create_azimuth_loop } from '@agents/azimuth/azimuth-loop.ai'
+import { azimuth_gate_config } from '@agents/azimuth/gate/gate-client.ai'
 import { lib_error, type lib_error_value } from '@lib/error.lib'
 import { create_ai_slots } from '@ai/slots.ai'
 import { ai_agents_serve, ai_metrics, ai_model_probe } from '@ai/metrics.ai'
 import { ai_error_name } from '@ai/log.ai'
+import { lib_retention } from '@lib/retention.lib'
+import { service_retention } from '@module/main/retention/retention.service'
 
 // The agents service (guideline §5.1, §8.6): same image as the backend, its own process.
 //   bun run src/agents.ts
@@ -19,6 +23,9 @@ import { ai_error_name } from '@ai/log.ai'
 // LOCAL_LLM_* is set; the Clerk and Adel run either way (sign-off check 3; Adel then flags with
 // the default note).
 const agents_poll_ms = Number(process.env.AGENTS_POLL_MS) || 1000
+const agents_cues_poll_ms = 250
+// Looks this often whether the daily retention run is due.
+const agents_retention_poll_ms = 60_000
 // How often the local model is asked for its model list (health and mawiid_agents_model_up).
 const agents_model_probe_ms = 30_000
 
@@ -51,6 +58,7 @@ function agents_preflight() {
   // with these keys, so they must not be set for this process.
   const cloud = ['VOLTAGENT_PUBLIC_KEY', 'VOLTAGENT_SECRET_KEY'].filter((name) => process.env[name])
   if (cloud.length) throw new Error(`Unset ${cloud.join(' and ')}: agent telemetry must stay inside the install (red line 2)`)
+  if (process.env.AZIMUTH_WAREHOUSE_URL) throw new Error('Unset AZIMUTH_WAREHOUSE_URL: only the Purpose Gate holds the warehouse credential (red line 5)')
   // Every AI record carries tenant_id (architecture §8); missing outside dev is a hard stop.
   lib_tenant_id()
 }
@@ -80,6 +88,7 @@ if (import.meta.main) {
   const slots = create_ai_slots(3)
   const voice = voice_configured() ? create_voice_loop(database, redis, { consumer, slots }) : null
   const scribe = voice ? create_scribe_loop(database, redis, { slots }) : null
+  const cues = voice ? create_cues_loop(redis, { slots }) : null
   // Adel's packs, loaded once (guideline §6.2). A rejected file falls back to the previous good
   // pack (ADEL_PACK_GOOD_DIR, book §7.2). With none, Adel only stops: he flags nothing, audits
   // why in each room and tells the host "pack not loaded"; the other loops run.
@@ -89,6 +98,8 @@ if (import.meta.main) {
     return { error: known ? (error as lib_error_value) : lib_error.adel_pack_invalid }
   })
   const adel = create_adel_loop(database, redis, { consumer, packs: adel_packs, use_model: Boolean(voice), slots })
+  const gate = azimuth_gate_config()
+  const azimuth = voice && gate ? create_azimuth_loop(database, redis, { consumer, gate, slots }) : null
 
   let stopping = false
   const is_stopping = () => stopping
@@ -116,6 +127,16 @@ if (import.meta.main) {
       ? `adel off: packs not loaded (${adel_packs.error.code})`
       : `adel on: ${adel_packs.map((pack) => `${pack.pack_id} ${pack.pack_version}${pack.signature === 'verified' ? '' : ' (unsigned, dev)'}`).join(', ')}; explainer ${voice ? 'on Qwen3' : 'off, rules only'}`,
   )
+  console.log(azimuth ? `azimuth on: gate ${gate!.url}` : `azimuth off: ${voice ? 'MAWIID_GATE_URL or GATE_SERVICE_TOKEN not set' : 'LOCAL_LLM_* not set'}`)
+
+  const { meeting_days, audit_days } = lib_retention()
+  console.log(`retention on: meetings ${meeting_days} days after they end, audit ${audit_days} days`)
+
+  // Not awaited with the loops below: it sleeps longer than a stop should wait.
+  void every(agents_retention_poll_ms, is_stopping, 'Retention', async () => {
+    const result = await service_retention.tick(database, redis)
+    if (result) console.log(`[retention] ${result.meetings} meetings and ${result.audits} audits deleted in ${result.vaults} vaults, ${result.failed} failed`)
+  })
 
   await Promise.all([
     every(agents_poll_ms, is_stopping, 'Clerk', () => clerk.tick()),
@@ -126,8 +147,16 @@ if (import.meta.main) {
           await voice.tick()
         })
       : Promise.resolve(),
+    // Someone is writing an agenda and waiting: looked at more often.
+    cues ? every(agents_cues_poll_ms, is_stopping, 'Anis cues', () => cues.tick()) : Promise.resolve(),
     // Adel: detectors on every new phrase, the Explainer within the shared model slots.
     every(agents_poll_ms, is_stopping, 'Adel', () => adel.tick()),
+    azimuth
+      ? every(agents_poll_ms, is_stopping, 'Azimuth', async () => {
+          await redis.send('SET', [lib_azimuth_alive_key, consumer, 'EX', String(lib_agents_alive_ttl_seconds)])
+          await azimuth.tick()
+        })
+      : Promise.resolve(),
     // Last in priority (guideline §5.5): one recap at a time, checked every 5 s.
     scribe ? every(5000, is_stopping, 'Anis Scribe', () => scribe.tick()) : Promise.resolve(),
     // Is the model reachable through the tunnel? Shown in /health and /metrics.
@@ -137,4 +166,5 @@ if (import.meta.main) {
   redis.close()
   await database.close()
   console.log('agents service stopped')
+  process.exit(0)
 }

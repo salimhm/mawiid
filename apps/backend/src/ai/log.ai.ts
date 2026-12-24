@@ -12,6 +12,13 @@ export function ai_error_name(error: unknown) {
 // VoltAgent's own logger writes the error message and, at debug level, the input and output of
 // each call. The agents get this one instead: warnings and errors only, the message and a few
 // id and timing fields, and an error by its name. Nothing else of the context is written.
+export function ai_failure_reason(error: unknown): 'timeout' | 'invalid' | 'error' {
+  const name = (error as { name?: string })?.name
+  if (name === 'TimeoutError' || name === 'AbortError' || String(error).includes('aborted')) return 'timeout'
+  if (name === 'AI_NoObjectGeneratedError' || String(error).includes('did not match schema')) return 'invalid'
+  return 'error'
+}
+
 type agent_logger = NonNullable<ConstructorParameters<typeof import('@voltagent/core').Agent>[0]['logger']>
 const agent_log_fields = ['event', 'component', 'agentId', 'modelName', 'operationId', 'executionId', 'duration', 'toolName', 'status'] as const
 

@@ -6,13 +6,13 @@ import { ai_stream } from '@ai/stream.ai'
 import { clerk_room, type clerk_run_result } from '@agents/anis/clerk/clerk-room.ai'
 
 const clerk_group = 'anis'
-// New phrases trigger a run; without any, time is still checked this often (guideline §6.1).
-export const clerk_tick_ms = 30_000
+// New phrases trigger a run; without any, time is still checked this often (book §8).
+export const clerk_tick_ms = 15_000
 
 type clerk_room_state = { group_ready: boolean; last_run_ms: number | null; sealed_at_ms: number | null }
 
 // The Clerk's side of the agents service: reads each active room's stream, runs the rules
-// when phrases arrive or every 30 s, and stops following a room once its transcript is sealed.
+// when phrases arrive or every 15 s, and stops following a room once its transcript is sealed.
 export function create_clerk_loop(
   database: ReturnType<typeof create_database_client>,
   redis: RedisClient,

@@ -1,218 +1,132 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useDeviceList } from '../../../hooks/useDeviceList'
+import { createRoomSounds } from '../../../lib/roomSounds'
 
+// The names the meeting page uses for each kind of device.
+const FIELD = { audioinput: 'audio', videoinput: 'video', audiooutput: 'speaker' }
+const NAME = { audioinput: 'microphone', videoinput: 'camera' }
+
+const capture = async (kind, deviceId) => {
+    const picked = deviceId ? { deviceId: { exact: deviceId } } : {}
+    const stream = await navigator.mediaDevices.getUserMedia(kind === 'audioinput'
+        ? { audio: deviceId ? picked : true }
+        // The preview fills the page.
+        : { video: { width: { ideal: 1280 }, height: { ideal: 720 }, ...picked } })
+    return stream.getTracks()[0]
+}
+
+// The microphone and camera before joining. Each is asked for only when it is turned on, and
+// both are let go when leaving the page: the meeting opens its own.
 export function useMediaDevices() {
-    const videoRef = useRef(null)
-    const videoTrackRef = useRef(null)
-    const audioTrackRef = useRef(null)
-
-    const [micPermission, setMicPermission] = useState(false)
-    const [camPermission, setCamPermission] = useState(false)
-    const [isCamActive, setIsCamActive] = useState(false)
-    const [isMicActive, setIsMicActive] = useState(false)
-    const [mediaError, setMediaError] = useState('')
-    const [devicesLoaded, setDevicesLoaded] = useState(false)
-    const [devices, setDevices] = useState({ audio: [], video: [], speakers: [] })
+    const { devices, refresh } = useDeviceList()
+    const [tracks, setTracks] = useState({ audioinput: null, videoinput: null })
+    // Deafened: join without hearing the meeting.
+    const [isDeafened, setIsDeafened] = useState(false)
     const [selectedDevices, setSelectedDevices] = useState({ audio: '', video: '', speaker: '' })
+    const [mediaError, setMediaError] = useState('')
+    const tracksRef = useRef({ audioinput: null, videoinput: null })
+    const pendingRef = useRef({})
+    const aliveRef = useRef(true)
+    const soundsRef = useRef(null)
 
-    const stopAllMedia = () => {
-        videoTrackRef.current?.stop()
-        audioTrackRef.current?.stop()
-        videoTrackRef.current = null
-        audioTrackRef.current = null
-        updateVideoPreview(null)
-        setIsCamActive(false)
-        setIsMicActive(false)
-    }
+    const setTrack = useCallback((kind, track) => {
+        tracksRef.current[kind]?.stop()
+        tracksRef.current[kind] = track
+        if (aliveRef.current)
+            setTracks({ ...tracksRef.current })
+    }, [])
 
-    const syncPermissions = async () => {
-        if (!navigator.mediaDevices?.enumerateDevices)
-            return
-
-        let micGranted = false
-        let camGranted = false
-
-        if (navigator.permissions?.query) {
-            try {
-                const micStatus = await navigator.permissions.query({ name: 'microphone' })
-                micGranted = micStatus.state === 'granted'
-            } catch {
-                micGranted = false
+    // Turns the device on, or moves to another one. False if it could not be used.
+    const start = useCallback(async (kind, deviceId, failure) => {
+        // The browser is still asking about it.
+        if (pendingRef.current[kind])
+            return false
+        if (!navigator.mediaDevices?.getUserMedia) {
+            setMediaError(`This browser can’t use your ${NAME[kind]} here. You can still join.`)
+            return false
+        }
+        pendingRef.current[kind] = true
+        try {
+            const track = await capture(kind, deviceId)
+            // Left the page while the browser was asking.
+            if (!aliveRef.current) {
+                track.stop()
+                return false
             }
-
-            try {
-                const camStatus = await navigator.permissions.query({ name: 'camera' })
-                camGranted = camStatus.state === 'granted'
-            } catch {
-                camGranted = false
+            // Unplugged, or taken away in the browser's settings.
+            track.onended = () => {
+                if (tracksRef.current[kind] !== track)
+                    return
+                setTrack(kind, null)
+                setMediaError(`Your ${NAME[kind]} was disconnected.`)
             }
+            setTrack(kind, track)
+            refresh()
+            return true
+        } catch {
+            setMediaError(failure)
+            return false
+        } finally {
+            pendingRef.current[kind] = false
         }
+    }, [refresh, setTrack])
 
-        setMicPermission(micGranted)
-        setCamPermission(camGranted)
-
-        if (micGranted || camGranted)
-            loadDevices()
+    const toggle = (kind) => {
+        setMediaError('')
+        if (tracksRef.current[kind])
+            return setTrack(kind, null)
+        return start(kind, selectedDevices[FIELD[kind]], `We couldn’t open your ${NAME[kind]}. Allow it in your browser, or join with it off.`)
     }
 
-    const loadDevices = () => {
-        navigator.mediaDevices.enumerateDevices()
-            .then((all) => {
-                setDevices({
-                    audio: all.filter(d => d.kind === 'audioinput'),
-                    video: all.filter(d => d.kind === 'videoinput'),
-                    speakers: all.filter(d => d.kind === 'audiooutput'),
-                })
-                setDevicesLoaded(true)
-            })
-            .catch((error) => console.error('Error enumerating devices: ', error))
-    }
-
-    const updateVideoPreview = (track) => {
-        if (!videoRef.current)
+    const selectDevice = async (kind, deviceId) => {
+        setMediaError('')
+        if (tracksRef.current[kind] && !await start(kind, deviceId, `We couldn’t switch to that ${NAME[kind]}.`))
             return
-        videoRef.current.srcObject = track ? new MediaStream([track]) : null
-    }
-
-    const handleCamClick = () => {
-        setMediaError('')
-        if (!navigator.mediaDevices?.getUserMedia)
-            return setMediaError('Camera is not supported in this browser')
-
-        if (isCamActive) {
-            videoTrackRef.current?.stop()
-            videoTrackRef.current = null
-            updateVideoPreview(null)
-            setIsCamActive(false)
-        } else {
-            const videoConstraint = selectedDevices.video ? { deviceId: { exact: selectedDevices.video } } : true
-            navigator.mediaDevices.getUserMedia({ video: videoConstraint })
-                .then((stream) => {
-                    const track = stream.getVideoTracks()[0]
-                    videoTrackRef.current = track
-                    updateVideoPreview(track)
-                    setIsCamActive(true)
-                    setCamPermission(true)
-                    if (!devicesLoaded) loadDevices()
-                })
-                .catch(() => setMediaError('Unable to access camera. You can still join with it off.'))
+        setSelectedDevices((prev) => ({ ...prev, [FIELD[kind]]: deviceId }))
+        if (kind === 'audiooutput' && !isDeafened) {
+            // The meeting's own chime, so you hear which speaker it is.
+            soundsRef.current ??= createRoomSounds()
+            await soundsRef.current.setSpeaker(deviceId)
+            soundsRef.current.play('joined')
         }
-    }
-
-    const handleMicClick = () => {
-        setMediaError('')
-        if (!navigator.mediaDevices?.getUserMedia)
-            return setMediaError('Microphone is not supported in this browser')
-
-        if (isMicActive) {
-            audioTrackRef.current?.stop()
-            audioTrackRef.current = null
-            setIsMicActive(false)
-        } else {
-            const audioConstraint = selectedDevices.audio ? { deviceId: { exact: selectedDevices.audio } } : true
-            navigator.mediaDevices.getUserMedia({ audio: audioConstraint })
-                .then((stream) => {
-                    const track = stream.getAudioTracks()[0]
-                    audioTrackRef.current = track
-                    setIsMicActive(true)
-                    setMicPermission(true)
-                    if (!devicesLoaded) loadDevices()
-                })
-                .catch(() => setMediaError('Unable to access microphone. You can still join with it off.'))
-        }
-    }
-
-    const handleVideoChange = (e) => {
-        const deviceId = e.target.value
-        setSelectedDevices(prev => ({ ...prev, video: deviceId }))
-        if (!isCamActive || !deviceId) return
-        navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: deviceId } } })
-            .then((stream) => {
-                const newTrack = stream.getVideoTracks()[0]
-                videoTrackRef.current?.stop()
-                videoTrackRef.current = newTrack
-                updateVideoPreview(newTrack)
-            })
-            .catch((error) => console.error('Error switching camera: ', error))
-    }
-
-    const handleAudioChange = (e) => {
-        const deviceId = e.target.value
-        setSelectedDevices(prev => ({ ...prev, audio: deviceId }))
-        if (!isMicActive || !deviceId) return
-        navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: deviceId } } })
-            .then((stream) => {
-                const newTrack = stream.getAudioTracks()[0]
-                audioTrackRef.current?.stop()
-                audioTrackRef.current = newTrack
-            })
-            .catch((error) => console.error('Error switching microphone: ', error))
-    }
-
-    const handleSpeakerChange = (e) => {
-        const deviceId = e.target.value
-        setSelectedDevices(prev => ({ ...prev, speaker: deviceId }))
-        if (videoRef.current?.setSinkId && deviceId)
-            videoRef.current.setSinkId(deviceId)
-                .catch((error) => console.error('Error switching speaker: ', error))
     }
 
     useEffect(() => {
-        syncPermissions()
+        aliveRef.current = true
+        // Named already if the browser was allowed to use them before.
+        refresh()
 
-        if (!navigator.permissions?.query)
-            return
-
-        let micStatus
-        let camStatus
-
-        const watchPermissions = async () => {
-            try {
-                micStatus = await navigator.permissions.query({ name: 'microphone' })
-                micStatus.onchange = syncPermissions
-            } catch {
-                micStatus = null
-            }
-
-            try {
-                camStatus = await navigator.permissions.query({ name: 'camera' })
-                camStatus.onchange = syncPermissions
-            } catch {
-                camStatus = null
-            }
+        const stopAll = () => {
+            setTrack('audioinput', null)
+            setTrack('videoinput', null)
         }
-
-        watchPermissions()
-
+        window.addEventListener('pagehide', stopAll)
         return () => {
-            if (micStatus)
-                micStatus.onchange = null
-            if (camStatus)
-                camStatus.onchange = null
+            aliveRef.current = false
+            window.removeEventListener('pagehide', stopAll)
+            stopAll()
+            soundsRef.current?.close()
+            soundsRef.current = null
         }
-    }, [])
-
-    useEffect(() => {
-        const handlePageLeave = () => {
-            stopAllMedia()
-        }
-
-        window.addEventListener('pagehide', handlePageLeave)
-        window.addEventListener('beforeunload', handlePageLeave)
-
-        return () => {
-            window.removeEventListener('pagehide', handlePageLeave)
-            window.removeEventListener('beforeunload', handlePageLeave)
-            stopAllMedia()
-        }
-    }, [])
+    }, [refresh, setTrack])
 
     return {
-        videoRef,
-        isCamActive, isMicActive,
-        micPermission, camPermission,
-        devices, selectedDevices,
-        handleCamClick, handleMicClick,
-        handleVideoChange, handleAudioChange, handleSpeakerChange,
+        micTrack: tracks.audioinput,
+        camTrack: tracks.videoinput,
+        isDeafened,
+        devices,
+        selectedDevices,
+        // The one in use, also when nothing was picked.
+        activeDevices: {
+            audioinput: selectedDevices.audio || tracks.audioinput?.getSettings().deviceId,
+            videoinput: selectedDevices.video || tracks.videoinput?.getSettings().deviceId,
+            audiooutput: selectedDevices.speaker,
+        },
+        toggleMic: () => toggle('audioinput'),
+        toggleCam: () => toggle('videoinput'),
+        toggleDeafen: () => setIsDeafened((prev) => !prev),
+        selectDevice,
+        refreshDevices: refresh,
         mediaError,
     }
 }

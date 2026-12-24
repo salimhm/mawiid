@@ -9,13 +9,14 @@ import { ai_stream } from '@ai/stream.ai'
 import { ai_error_name } from '@ai/log.ai'
 import type { ai_slots } from '@ai/slots.ai'
 import type { adel_pack_loaded } from '@agents/adel/pack/pack.ai'
-import { adel_room_audit, adel_room_run, type adel_run_result } from '@agents/adel/adel.run.ai'
+import { adel_question_run, adel_room_audit, adel_room_run, type adel_question_ref, type adel_run_result } from '@agents/adel/adel.run.ai'
 
 const adel_group = 'adel'
 // A batch that failed (vault or model error) is tried again on the next passes, then given up.
 const adel_retry_max = 3
 
-// Sends each new flag on mawiid.adel.v1 to the host and the moderators only (guideline §8.5).
+// Sends each new flag on mawiid.adel.v1 to the host and the moderators only (guideline §8.5), or to
+// the person who asked when it is about their question.
 // The flags are saved first: a lost packet is not lost data, GET /adel/flag reads them again.
 // A failure is logged, never thrown.
 export async function adel_deliver(result: adel_run_result) {
@@ -70,7 +71,7 @@ export function create_adel_loop(
 ) {
   const ready = new Set<string>()
   // Phrases of a room still to look at after a failed pass, with the attempts made.
-  const retry = new Map<string, { ids: Set<string>; attempts: number }>()
+  const retry = new Map<string, { ids: Set<string>; questions: Map<string, adel_question_ref>; attempts: number }>()
   const deliver = options.deliver ?? adel_deliver
   const refused = 'error' in options.packs ? options.packs.error : null
 
@@ -111,9 +112,15 @@ export function create_adel_loop(
     const entries = await ai_stream.read(redis, room_uid, adel_group, options.consumer)
     const pending = retry.get(room_uid)
     const ids = new Set(pending?.ids ?? [])
-    for (const entry of entries)
+    const questions = new Map(pending?.questions ?? [])
+    for (const entry of entries) {
       if (entry.type === room_stream_event.transcript_segment && typeof entry.data.transcript_segment_id === 'string')
         ids.add(entry.data.transcript_segment_id)
+      if (entry.type === room_stream_event.anis_question && typeof entry.data.anis_question_uid === 'string')
+        questions.set(entry.data.anis_question_uid, { agent: 'anis', uid: entry.data.anis_question_uid })
+      if (entry.type === room_stream_event.azimuth_question && typeof entry.data.azimuth_query_uid === 'string')
+        questions.set(entry.data.azimuth_query_uid, { agent: 'azimuth', uid: entry.data.azimuth_query_uid })
+    }
     // Acknowledged at once: a failed pass keeps its phrases in memory and tries them again.
     await ai_stream.ack(
       redis,
@@ -121,29 +128,34 @@ export function create_adel_loop(
       adel_group,
       entries.map((entry) => entry.id),
     )
-    if (refused || !ids.size) {
+    if (refused || (!ids.size && !questions.size)) {
       retry.delete(room_uid)
       return null
     }
     try {
-      const result = await adel_room_run(room_uid, [...ids], database, redis, {
+      const run_options = {
         packs: options.packs as readonly adel_pack_loaded[],
         use_model: options.use_model,
         model: options.model,
         model_id: options.model_id,
         slots: options.slots,
         timeout_ms: options.timeout_ms,
-      })
-      retry.delete(room_uid)
+      }
+      const result = await adel_room_run(room_uid, [...ids], database, redis, run_options)
       if (result?.flags.length) await deliver(result)
-      return result
+      // Done with these, even if the questions below have to be tried again.
+      ids.clear()
+      const asked = await adel_question_run(room_uid, [...questions.values()], database, redis, run_options)
+      for (const own of asked) if (own.flags.length) await deliver(own)
+      retry.delete(room_uid)
+      return { flags: (result?.flags.length ?? 0) + asked.reduce((sum, own) => sum + own.flags.length, 0) }
     } catch (error) {
       const attempts = (pending?.attempts ?? 0) + 1
       if (attempts >= adel_retry_max) {
         retry.delete(room_uid)
-        console.error('Adel gave up on phrases of a room', room_uid, ids.size, ai_error_name(error))
+        console.error('Adel gave up on phrases of a room', room_uid, ids.size + questions.size, ai_error_name(error))
       } else {
-        retry.set(room_uid, { ids, attempts })
+        retry.set(room_uid, { ids, questions, attempts })
         console.error('Adel pass failed, will retry', room_uid, ai_error_name(error))
       }
       return null
@@ -160,7 +172,7 @@ export function create_adel_loop(
       let flags = 0
       for (const room_uid of active) {
         try {
-          flags += (await step(room_uid))?.flags.length ?? 0
+          flags += (await step(room_uid))?.flags ?? 0
         } catch (error) {
           console.error('Adel could not read room', room_uid, ai_error_name(error))
         }

@@ -1,4 +1,4 @@
-// The five profiles on the one local model (guideline §5.2). A profile is a prompt, the tools
+// The six profiles on the one local model (guideline §5.2). A profile is a prompt, the tools
 // the model may see, an output schema and these limits. Writes (recap, action, flag) are not
 // model tools: the platform runs them after the schema and Citation Check (§5.2, §7).
 
@@ -39,11 +39,21 @@ export const ai_profile = {
       'meeting_get_roster',
       'meeting_get_clock',
     ],
-    temperature: 0.2,
-    max_tokens: 600,
+    // Sampling: book §7.1.
+    temperature: 0.1,
+    max_tokens: 800,
     // The whole answer, queue and retry included: "Anis answers within 8 s" (sprint plan).
     timeout_ms: 8_000,
     priority: 0,
+  },
+  // Cue words proposed while someone writes an agenda. A person is waiting, a live question first.
+  anis_cues: {
+    agent: 'anis',
+    tools: [],
+    temperature: 0.1,
+    max_tokens: 200,
+    timeout_ms: 8_000,
+    priority: 1,
   },
   adel_explainer: {
     agent: 'adel',
@@ -72,8 +82,8 @@ export const ai_profile = {
   anis_scribe: {
     agent: 'anis',
     tools: ['meeting_search_transcript', 'meeting_get_goals', 'meeting_get_roster'],
-    temperature: 0.2,
-    max_tokens: 1_500,
+    temperature: 0.1,
+    max_tokens: 2_000,
     // The whole draft, all chunks: the transcript is sealed 15 s after the room closes and the
     // recap must be ready within 60 s of the end (sprint plan).
     timeout_ms: 40_000,

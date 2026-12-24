@@ -2,7 +2,7 @@ import type { RedisClient } from 'bun';
 import type { create_database_client } from '@db/client.db';
 import type { Room } from '@db/generated/tenant/client.ts';
 import { lib_error } from '@lib/error.lib';
-import { lib_room_stream_append, lib_room_transcript_sealed_at, lib_scribe_schedule } from '@lib/room-stream.lib';
+import { lib_room_presence_key, lib_room_stream_append, lib_room_transcript_sealed_at, lib_scribe_schedule } from '@lib/room-stream.lib';
 import { room_stream_event } from '@contracts/room';
 import { service_audit } from '@module/main/participants/audit.service';
 import { service_room_route } from '@module/main/participants/room-route.service';
@@ -58,6 +58,8 @@ export const service_room_close = {
     }
 
     await service_room_close.emit(closed, redis);
+    // Nobody is in a closed room: the roster stops listing anyone as present.
+    await redis.del(lib_room_presence_key(closed.room_uid));
     return closed;
   },
 

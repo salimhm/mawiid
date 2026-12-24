@@ -4,7 +4,7 @@ import type { create_database_client } from '@db/client.db'
 import { create_test_redis } from '@db/test-vault.db'
 import { lib_room_stream_active_key } from '@lib/room-stream.lib'
 import { ai_stream, ai_stream_parse, type ai_stream_entry } from '@ai/stream.ai'
-import { clerk_room } from '@agents/anis/clerk/clerk-room.ai'
+import { clerk_cache_clear, clerk_room } from '@agents/anis/clerk/clerk-room.ai'
 import { clerk_tick_ms, create_clerk_loop } from '@agents/anis/clerk/clerk-loop.ai'
 
 const ensure_group = spyOn(ai_stream, 'ensure_group').mockResolvedValue(undefined)
@@ -21,9 +21,10 @@ let redis: ReturnType<typeof create_test_redis>
 let loop: ReturnType<typeof create_clerk_loop>
 
 beforeEach(async () => {
+  clerk_cache_clear()
   ;[ensure_group, read, ack, run].forEach((spy) => spy.mockClear())
   read.mockResolvedValue([])
-  run.mockResolvedValue({ ran: true, transcript_sealed_at: null, host_user_id: 1, changed_items: 0, items: [], alerts: [] })
+  run.mockResolvedValue({ ran: true, transcript_sealed_at: null, host_user_id: 1, changed_items: 0, items: [], alerts: [], private: [] })
   redis = create_test_redis()
   await redis.redis.send('SADD', [lib_room_stream_active_key, room_uid])
   loop = create_clerk_loop(database, redis.redis as unknown as RedisClient, { consumer: 'test' })
@@ -60,7 +61,7 @@ describe('create_clerk_loop', () => {
     expect(ensure_group).toHaveBeenCalledTimes(1)
   })
 
-  test('checks the time every 30 s without new phrases', async () => {
+  test('checks the time every 15 s without new phrases', async () => {
     await loop.tick(0)
     await loop.tick(clerk_tick_ms - 1)
     expect(run).toHaveBeenCalledTimes(1)
@@ -115,7 +116,7 @@ describe('create_clerk_loop', () => {
   test('after a restart that lost room.closed, the seal time from the vault still lets the room go', async () => {
     // The event was read and acknowledged before the restart: this process never sees it.
     const sealed_at = new Date(20_000)
-    run.mockResolvedValue({ ran: true, transcript_sealed_at: sealed_at, host_user_id: 1, changed_items: 0, items: [], alerts: [] })
+    run.mockResolvedValue({ ran: true, transcript_sealed_at: sealed_at, host_user_id: 1, changed_items: 0, items: [], alerts: [], private: [] })
 
     await loop.tick(25_000)
 
@@ -128,10 +129,10 @@ describe('create_clerk_loop', () => {
   })
 
   test('closed but not sealed yet after a restart: one more run at the seal, then let go', async () => {
-    run.mockResolvedValue({ ran: true, transcript_sealed_at: new Date(20_000), host_user_id: 1, changed_items: 0, items: [], alerts: [] })
+    run.mockResolvedValue({ ran: true, transcript_sealed_at: new Date(20_000), host_user_id: 1, changed_items: 0, items: [], alerts: [], private: [] })
     await loop.tick(10_000)
     expect(redis.sets.get(lib_room_stream_active_key)?.has(room_uid)).toBe(true)
-    // The seal time is known now, so the run happens at the seal, not 30 s after the last one.
+    // The seal time is known now, so the run happens at the seal, not 15 s after the last one.
     await loop.tick(20_000)
     expect(run).toHaveBeenCalledTimes(2)
     expect(redis.sets.get(lib_room_stream_active_key)?.has(room_uid)).toBe(false)
@@ -169,7 +170,7 @@ describe('create_clerk_loop', () => {
     await redis.redis.send('SADD', [lib_room_stream_active_key, other])
     run.mockImplementation(async (uid) => {
       if (uid === room_uid) throw new Error('vault down')
-      return { ran: true, transcript_sealed_at: null, host_user_id: 1, changed_items: 0, items: [], alerts: [] }
+      return { ran: true, transcript_sealed_at: null, host_user_id: 1, changed_items: 0, items: [], alerts: [], private: [] }
     })
     const error = spyOn(console, 'error').mockImplementation(() => undefined)
 

@@ -39,6 +39,7 @@ export const DOMAIN_ERROR_MESSAGES = {
   'room-waiting': 'Waiting for the host to let you in…',
   'unprocessable-entity': 'Some of the information is invalid. Please check and try again.',
   'livekit-unavailable': 'The media server is unavailable. Try again shortly.',
+  'translator-unavailable': 'Live captions are unavailable right now. Try again in a moment.',
   'backend-unavailable': 'Cannot reach the Mawiid server. Check your connection.',
   'network-error': 'Network connection lost. Please check your internet.',
   timeout: 'The operation timed out. Please try again.',
