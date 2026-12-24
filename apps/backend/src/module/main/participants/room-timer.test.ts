@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, setSystemTime, test } from 'bun:test'
+import { afterAll, beforeEach, describe, expect, mock, setSystemTime, spyOn, test } from 'bun:test'
 import type { RedisClient } from 'bun'
 import type { create_database_client } from '@db/client.db'
 import type { Room } from '@db/generated/tenant/client.ts'
@@ -15,9 +15,18 @@ mock.module('@module/main/participants/event.service', () => ({
   },
 }))
 
-mock.module('@module/main/participants/room.service', () => ({
-  service_room: { authorize },
-}))
+// Only authorize is faked, on the real room service: a mock.module of the whole service would
+// leak into later test files (Bun keeps module mocks for the run).
+process.env.LIVEKIT_URL ||= 'http://localhost:7880'
+process.env.LIVEKIT_API_KEY ||= 'devkey'
+process.env.LIVEKIT_API_SECRET ||= 'secret'
+const { service_room } = await import('@module/main/participants/room.service')
+const authorize_spy = spyOn(service_room, 'authorize').mockImplementation(authorize as never)
+afterAll(() => {
+  authorize_spy.mockRestore()
+  // Unfreeze the clock: later test files wait on real time.
+  setSystemTime()
+})
 
 mock.module('@module/main/participants/room-route.service', () => ({
   service_room_route: { find: route_find },

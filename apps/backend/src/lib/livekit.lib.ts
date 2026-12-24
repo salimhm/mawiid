@@ -17,7 +17,8 @@ const api_key = process.env.LIVEKIT_API_KEY!
 const api_secret = process.env.LIVEKIT_API_SECRET!
 const translator_agent = process.env.LIVEKIT_TRANSLATOR_AGENT || 'mawiid-translator'
 export const lib_livekit_translator_agent = translator_agent
-const translator_wait_ms = Number(process.env.LIVEKIT_TRANSLATOR_WAIT_MS) || 5000
+// Read on each call, so a setting made after this module loaded (tests) still applies.
+const translator_wait_ms = () => Number(process.env.LIVEKIT_TRANSLATOR_WAIT_MS) || 5000
 const translator_poll_ms = 250
 const encoder = new TextEncoder()
 
@@ -115,7 +116,8 @@ export async function lib_livekit_ensure(room: {
       maxParticipants: room.room_max_participants > 0 ? room.room_max_participants + 1 : 0,
       metadata: room.room_metadata,
       // Agents mode: the caption worker joins at room start so Anis has a transcript to read.
-      agents: room.room_translation_enabled || lib_livekit_agents_mode() ? [lib_livekit_translator(room.room_uid)] : undefined,
+      // Otherwise the translator joins only when someone turns captions on (lib_livekit_translator_start).
+      agents: lib_livekit_agents_mode() ? [lib_livekit_translator(room.room_uid)] : undefined,
     }),
   )
 }
@@ -156,7 +158,7 @@ function lib_livekit_translator_ended(dispatch: AgentDispatch) {
 // with no job: no error, no captions. So after dispatching, wait for a worker to take the job and fail
 // loudly if none does.
 async function lib_livekit_translator_wait(room_uid: string, dispatch_id: string) {
-  const deadline = Date.now() + translator_wait_ms
+  const deadline = Date.now() + translator_wait_ms()
   while (true) {
     const dispatch = (await lib_livekit_translator_dispatch(room_uid)).find((item) => item.id === dispatch_id)
     if (dispatch && lib_livekit_translator_running(dispatch)) return dispatch
@@ -187,7 +189,7 @@ export async function lib_livekit_translator_start(room_uid: string) {
   // Remove the dispatch nobody took, so the next attempt starts clean instead of finding it and waiting again.
   await lib_livekit_call(() => lib_livekit_dispatch.deleteDispatch(dispatch.id, room_uid))
   console.error(
-    `No AI worker took the "${translator_agent}" dispatch for room ${room_uid} within ${translator_wait_ms} ms.`,
+    `No AI worker took the "${translator_agent}" dispatch for room ${room_uid} within ${translator_wait_ms()} ms.`,
     'Check that the worker is running and that its LIVEKIT_TRANSLATOR_AGENT matches the backend.',
   )
   throw lib_error.translator_unavailable

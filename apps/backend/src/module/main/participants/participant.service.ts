@@ -253,6 +253,12 @@ export const service_participant = {
         if (event.event === 'participant_joined' && !removed) await lib_room_presence_join(redis, event.room.name, event.participant.sid, user_id)
         if (event.event === 'participant_left') await lib_room_presence_leave(redis, event.room.name, event.participant.sid)
       }
+      // The caption agent left: send a new one if someone still has captions on. Not awaited:
+      // recovery can wait several seconds for a worker, longer than LiveKit should wait for this answer.
+      if (event.event === 'participant_left' && lib_livekit_is_agent(event.participant) && event.room?.name) {
+        const room_uid = event.room.name
+        service_room.recover(room_uid, redis).catch((error) => console.error('Could not recover the translator', room_uid, error))
+      }
       return { data: { duplicate: false, removed } }
     } catch (error) {
       await redis.del(key)

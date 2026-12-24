@@ -6,6 +6,7 @@ import { ai_audit_append } from '@ai/audit.ai';
 import { ai_error_name } from '@ai/log.ai';
 import { apply_migration } from '@db/utils.db';
 import { lib_error } from '@lib/error.lib';
+import { lib_internal_authorized } from '@lib/internal.lib';
 import { lib_room_stream_append, lib_room_transcript_sealed_at } from '@lib/room-stream.lib';
 import { room_stream_event } from '@contracts/room';
 import { dto_transcript } from '@module/main/transcript/transcript.dto';
@@ -13,17 +14,6 @@ import { service_room_route } from '@module/main/participants/room-route.service
 import { service_vault_migration } from '@module/main/vault/vault-migration.service';
 
 const transcript_migration_directory = join(import.meta.dir, '../../../../prisma/tenant/migrations');
-
-function transcript_digest(value: string) {
-  return createHash('sha256').update(value).digest();
-}
-
-function transcript_authorized(authorization: string | undefined) {
-  const token = process.env.INTERNAL_SERVICE_TOKEN;
-  const [scheme, value] = authorization?.split(' ') ?? [];
-  if (!token || scheme !== 'Bearer' || !value) return false;
-  return timingSafeEqual(transcript_digest(value), transcript_digest(token));
-}
 
 export const service_transcript = {
   async internal(

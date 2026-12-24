@@ -14,7 +14,7 @@ carefully and leave things as you found them.
 ## Context
 
 - **The model:** Qwen3-30B-A3B-AWQ on vLLM. The team's runbook puts it in `/workspace/mawiid-run/` (start script `run-qwen.sh`, settings in `env/qwen.conf`, tmux session `qwen`, port 8001, served name `qwen3-30b-a3b`). Confirm all of this; don't assume it.
-- **The app:** Mawiid's backend (Bun, TypeScript) is in the `mawiid` repository, branch `skamroun` (it has the 24 Dec Anis fixes and the check scripts). The Anis code is under `apps/backend/agents/anis/`.
+- **The app:** Mawiid's backend (Bun, TypeScript) is in the `mawiid` repository, branch `main` (it has the 24 Dec Anis fixes, the check scripts and the merge fix). The Anis code is under `apps/backend/agents/anis/`.
 - **The check scripts** are in `apps/backend/scripts/live/`:
   - `live.test.ts`: Clerk, Voice questions in French/Darija/English, Scribe recaps, 5 and 10 questions at once, model off.
   - `abdellah.test.ts`: the book's checks that Abdellah owns on Anis: §11 LDS catchup replay, checks 3, 7, 8 and 10 (app side), and prompt injection.
@@ -40,7 +40,7 @@ Make one output folder, for example `~/anis-evidence-20261224/`, and put everyth
 
 ### 2. The 9 remaining Abdellah checks (needs the model up)
 
-- If Bun and a checkout of the repo (branch `skamroun`, with the latest Anis commits) are already on this machine, run from `apps/backend`:
+- If Bun and a checkout of the repo (branch `main`, with the latest Anis commits) are already on this machine, run from `apps/backend`:
   `LIVE_OUT=<out>/abdellah bun test --env-file=<env file you create in your output folder with only the three LOCAL_LLM_* values> --timeout 900000 scripts/live/abdellah.test.ts`
   Then do the same for `scripts/live/live.test.ts` into `<out>/live`, as a confirmation run.
 - If Bun or the repo is missing, don't install anything. Report it. These two scripts can also be rerun from Saad's laptop once the model answers, so they don't depend on you.
