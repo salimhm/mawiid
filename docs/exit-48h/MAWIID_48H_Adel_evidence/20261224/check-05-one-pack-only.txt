@@ -1,0 +1,12 @@
+# One meeting, one pack: a list is refused
+Date: 2026-12-24 11:36 +00   Commit: 1054ccc (+ merge of origin/main, uncommitted at run time)
+Machine: Linux 7.0.0-31-generic, Bun 1.4.5. Model: none (rules only; LOCAL_LLM_* unset).
+Expected: adel-pack-one-only
+
+## Command
+ENV=dev ADEL_PACKS=gdpr,dora bun run scripts/check-adel.ts --rules
+
+## Output
+[adel] packs not loaded: adel-pack-one-only. Set ENV=dev for the unsigned packs, or ADEL_PACK_PUBLIC_KEY for signed ones; ADEL_PACKS names one pack.
+
+## Result: PASS

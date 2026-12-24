@@ -1,0 +1,38 @@
+# Adel automated tests (packs, signatures, detectors, flags, loop, answer, router)
+Date: 2026-12-24 11:36 +00   Commit: 1054ccc (+ merge of origin/main, uncommitted at run time)
+Machine: Linux 7.0.0-31-generic, Bun 1.4.5. Model: none (rules only; LOCAL_LLM_* unset).
+Expected: 0 fail
+
+## Command
+bun test agents/adel agents/tools/adel_tool agents/workflow src/module/tenant/adel
+
+## Output
+bun test v1.4.5 (a7733435c)
+
+agents/adel/adel.run.test.ts:
+AI SDK Warning: System messages in the prompt or messages fields can be a security risk because they may enable prompt injection attacks. Use the system option instead when possible. Set allowSystemInMessages to true to suppress this warning, or false to throw an error.
+AI SDK Warning: System messages in the prompt or messages fields can be a security risk because they may enable prompt injection attacks. Use the system option instead when possible. Set allowSystemInMessages to true to suppress this warning, or false to throw an error.
+AI SDK Warning: System messages in the prompt or messages fields can be a security risk because they may enable prompt injection attacks. Use the system option instead when possible. Set allowSystemInMessages to true to suppress this warning, or false to throw an error.
+[agent] ERROR Generation failed {"event":"agent.generation.failed","component":"agent","agentId":"Adel","modelName":"qwen3-30b-a3b","operationId":"519e3a5d-5948-455c-8c84-08f4cde2085f","executionId":"519e3a5d-5948-455c-8c84-08f4cde2085f","duration":1012,"error":"UnknownError"}
+Adel Explainer failed 00000000-0000-4000-8000-000000000011 card invalid AI_NoObjectGeneratedError
+AI SDK Warning: System messages in the prompt or messages fields can be a security risk because they may enable prompt injection attacks. Use the system option instead when possible. Set allowSystemInMessages to true to suppress this warning, or false to throw an error.
+AI SDK Warning: System messages in the prompt or messages fields can be a security risk because they may enable prompt injection attacks. Use the system option instead when possible. Set allowSystemInMessages to true to suppress this warning, or false to throw an error.
+AI SDK Warning: System messages in the prompt or messages fields can be a security risk because they may enable prompt injection attacks. Use the system option instead when possible. Set allowSystemInMessages to true to suppress this warning, or false to throw an error.
+[agent] ERROR Generation failed {"event":"agent.generation.failed","component":"agent","agentId":"Adel","modelName":"qwen3-30b-a3b","operationId":"fc771f28-0f82-48c2-a662-b08085076c50","executionId":"fc771f28-0f82-48c2-a662-b08085076c50","duration":1009,"error":"UnknownError"}
+Adel Explainer failed 00000000-0000-4000-8000-000000000011 secret invalid AI_NoObjectGeneratedError
+AI SDK Warning: System messages in the prompt or messages fields can be a security risk because they may enable prompt injection attacks. Use the system option instead when possible. Set allowSystemInMessages to true to suppress this warning, or false to throw an error.
+Could not send on mawiid.adel.v1 00000000-0000-4000-8000-000000000011 ba5bd6d2-db04-41f3-9452-68407d667d60 Error
+AI SDK Warning: System messages in the prompt or messages fields can be a security risk because they may enable prompt injection attacks. Use the system option instead when possible. Set allowSystemInMessages to true to suppress this warning, or false to throw an error.
+AI SDK Warning: System messages in the prompt or messages fields can be a security risk because they may enable prompt injection attacks. Use the system option instead when possible. Set allowSystemInMessages to true to suppress this warning, or false to throw an error.
+
+agents/adel/pack/pack.test.ts:
+Adel: pack.gdpr rejected (adel-pack-signature-invalid); keeping the previous good version 1.0.0-pilot
+Adel: pack.gdpr rejected (adel-pack-invalid); keeping the previous good version 1.0.0-pilot
+Adel: pack.gdpr rejected (adel-pack-missing); keeping the previous good version 1.0.0-pilot
+
+ 96 pass
+ 0 fail
+ 300 expect() calls
+Ran 96 tests across 5 files. [8.43s]
+
+## Result: PASS

@@ -1,0 +1,29 @@
+# Ed25519 pack signature with openssl (book §9, §16 check 5)
+Date: 2026-12-24 11:36 +00   Commit: 1054ccc (+ merge of origin/main, uncommitted at run time)
+Machine: Linux 7.0.0-31-generic, Bun 1.4.5. Model: none (rules only; LOCAL_LLM_* unset).
+Expected: the signed pack loads as verified and flags gdpr.secret.1; with one byte flipped it is refused (adel-pack-signature-invalid)
+
+## Command
+see the commands in the output
+
+## Output
+$ openssl genpkey -algorithm ed25519 -out pack-signing-private.pem   (throwaway key, deleted after the run)
+$ openssl pkey -in pack-signing-private.pem -pubout -out pack-signing-public.pem
+$ openssl pkeyutl -sign -inkey pack-signing-private.pem -rawin -in gdpr.json -out gdpr.json.sig
+signature: 64 bytes
+
+$ ENV=production ADEL_PACKS_DIR=<folder> ADEL_PACK_PUBLIC_KEY=<public key> bun run scripts/check-adel.ts --rules "le mot de passe du wifi"
+[adel] packs: pack.gdpr 1.0.0-pilot (verified)
+[adel] explainer: off (rules only)
+
+SG_1 [en-US] le mot de passe du wifi
+   HIGH pack.gdpr gdpr.secret.1 [term.gdpr.secret.1] by rules
+   note: This pack flags a possible secret spoken into the meeting.
+   35 ms
+
+[adel] flags by the model: 0, by the rules: 1 (model answers rejected by the clause check: 0)
+
+$ flip one byte of gdpr.json (byte 10, xor 1), same signature, same command
+[adel] packs not loaded: adel-pack-signature-invalid. Set ENV=dev for the unsigned packs, or ADEL_PACK_PUBLIC_KEY for signed ones; ADEL_PACKS names one pack.
+
+## Result: PASS

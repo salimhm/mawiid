@@ -1,0 +1,35 @@
+# A rejected pack keeps the previous good pack (book §7.2)
+Date: 2026-12-24 11:36 +00   Commit: 1054ccc (+ merge of origin/main, uncommitted at run time)
+Machine: Linux 7.0.0-31-generic, Bun 1.4.5. Model: none (rules only; LOCAL_LLM_* unset).
+Expected: the second run says the file was rejected, keeps the previous good 1.0.0-pilot, and still flags gdpr.secret.1
+
+## Command
+see the commands in the output
+
+## Output
+$ ENV=production ADEL_PACKS_DIR=<folder> ADEL_PACK_GOOD_DIR=<good folder> ADEL_PACK_PUBLIC_KEY=<public key> bun run scripts/check-adel.ts --rules "le mot de passe du wifi"
+[adel] packs: pack.gdpr 1.0.0-pilot (verified)
+[adel] explainer: off (rules only)
+
+SG_1 [en-US] le mot de passe du wifi
+   HIGH pack.gdpr gdpr.secret.1 [term.gdpr.secret.1] by rules
+   note: This pack flags a possible secret spoken into the meeting.
+   34 ms
+
+[adel] flags by the model: 0, by the rules: 1 (model answers rejected by the clause check: 0)
+kept copy: gdpr.json
+gdpr.json.sig
+
+$ a new gdpr.json arrives whose signature does not match (one byte flipped), same command
+Adel: pack.gdpr rejected (adel-pack-signature-invalid); keeping the previous good version 1.0.0-pilot
+[adel] packs: pack.gdpr 1.0.0-pilot (verified)
+[adel] explainer: off (rules only)
+
+SG_1 [en-US] le mot de passe du wifi
+   HIGH pack.gdpr gdpr.secret.1 [term.gdpr.secret.1] by rules
+   note: This pack flags a possible secret spoken into the meeting.
+   34 ms
+
+[adel] flags by the model: 0, by the rules: 1 (model answers rejected by the clause check: 0)
+
+## Result: PASS
