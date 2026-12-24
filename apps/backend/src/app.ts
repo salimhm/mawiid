@@ -54,6 +54,7 @@ if (import.meta.main) {
       .use(controller_azimuth)
       .onStop(async () => {
         stop_presence();
+        stop_worker_monitor();
         redis.close();
         await database.close();
       })
@@ -61,6 +62,7 @@ if (import.meta.main) {
       .get('/health', () => {
         return { message: 'hello world' };
       });
+    const stop_worker_monitor = service_worker.monitor(redis);
     const stop_presence = await service_presence.start(
       app.server!,
       database,

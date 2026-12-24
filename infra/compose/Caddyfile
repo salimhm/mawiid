@@ -10,8 +10,9 @@
   }
 
   # Service-to-service routes stay on the Docker network: LiveKit posts webhooks and the AI
-  # worker saves transcripts straight to backend:3000. The API description is not published.
-  @private path /api/transcript/internal* /api/webhook/* /api/openapi*
+  # worker saves transcripts and sends its heartbeat straight to backend:3000. The API
+  # description is not published.
+  @private path /api/transcript/internal* /api/worker/* /api/webhook/* /api/openapi*
   handle @private {
     respond 404
   }

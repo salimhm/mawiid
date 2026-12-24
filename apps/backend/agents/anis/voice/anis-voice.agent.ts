@@ -5,7 +5,7 @@ import { ai_model } from '@agents/registery'
 import { ai_profile_settings } from '@ai/profile.ai'
 import { ai_tool_context_map, type ai_tool_context } from '@agents/tools/utils'
 import { prompt_agent_anis_voice } from '@agents/anis/voice/anis-voice.prompt.agent'
-import { schema_agent_anis_voice, type type_agent_anis_voice } from '@agents/constant/types'
+import { anis_answer_language, schema_agent_anis_voice, type type_agent_anis_voice } from '@agents/constant/types'
 import { ai_agent_logger } from '@ai/log.ai'
 
 // Phrases given to the model, at most 12 (book §7.1): the best matches for the question first,
@@ -92,7 +92,7 @@ export async function agent_anis_voice(
     signal.throwIfAborted()
     const agent = new Agent({
       name: 'Anis',
-      instructions: prompt_agent_anis_voice(),
+      instructions: prompt_agent_anis_voice(anis_answer_language(question)),
       model: options.model ?? ai_model(),
       memory: false,
       // No meeting text in logs (red line 11): VoltAgent's default logger writes error messages.

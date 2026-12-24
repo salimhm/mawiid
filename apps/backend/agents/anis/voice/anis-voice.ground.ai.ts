@@ -2,7 +2,7 @@
 // §7.1: "the model reads the Clerk's state instead of guessing coverage"; §5.1: people come from
 // the roster). Seen with Qwen3: points only touched reported as covered ("we did not forget
 // anything"), and people named as present from the transcript after they had left.
-import { anis_language } from '@agents/constant/types'
+import { anis_question_language } from '@agents/constant/types'
 import type { citation_answer } from '@ai/citation.ai'
 
 export type voice_ground_meeting = {
@@ -72,13 +72,27 @@ const phrases = {
     present: 'Dans la réunion maintenant',
     nobody: "Personne n'est dans la réunion maintenant.",
   },
+  // Modern Standard Arabic, which Darija speakers read too: for Arabic and Darija questions in Arabic letters.
+  Arabic: {
+    all_covered: 'تمت تغطية كل نقاط جدول الأعمال.',
+    covered: 'تمت تغطيتها',
+    open: 'لم تتم تغطيتها بعد',
+    touched: 'ذُكرت فقط',
+    mine: 'جدول أعمالك',
+    critical: 'أساسية',
+    no_agenda: 'هذا الاجتماع ليس له جدول أعمال.',
+    present: 'في الاجتماع الآن',
+    nobody: 'لا أحد في الاجتماع الآن.',
+  },
 } as const
 
 function words(language: string) {
+  if (/arabic/i.test(language)) return phrases.Arabic
   return language.toLowerCase().startsWith('fr') || /fran[cç]ais/i.test(language) ? phrases.French : phrases.English
 }
 
-export function anis_voice_ground(question: string, answer: citation_answer, meeting: voice_ground_meeting, language = anis_language()) {
+// language: the question's (anis_question_language), unless a caller sets it.
+export function anis_voice_ground(question: string, answer: citation_answer, meeting: voice_ground_meeting, language = anis_question_language(question)) {
   const say = words(language)
   const state = new Map(meeting.agenda.map((item) => [item.goal_id, item]))
 

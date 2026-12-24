@@ -38,6 +38,9 @@ describe('anis_voice_ground', () => {
   test('a question about the goals or the agenda gets the same answer from the Clerk', () => {
     expect(anis_voice_ground('What are the goals of this meeting?', model, meeting, 'English').answer).toStartWith('Not covered yet: traffic')
     expect(anis_voice_ground("C'est quoi l'ordre du jour ?", model, meeting, 'French').answer).toStartWith('Pas encore couverts')
+    // Without a language given, the question's: French, or Arabic for Arabic letters.
+    expect(anis_voice_ground("Qu'est-ce qui reste à couvrir ?", model, meeting).answer).toStartWith('Pas encore couverts')
+    expect(anis_voice_ground('شنو باقي ما هضرناش عليه؟', model, meeting).answer).toStartWith('لم تتم تغطيتها بعد')
   })
 
   test('in French when Anis answers in French', () => {

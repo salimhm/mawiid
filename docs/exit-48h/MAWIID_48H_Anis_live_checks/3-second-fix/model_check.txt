@@ -1,0 +1,5 @@
+[llm] model {
+  text: "ok",
+  model: "qwen3-30b-a3b",
+  latency_ms: 427,
+}

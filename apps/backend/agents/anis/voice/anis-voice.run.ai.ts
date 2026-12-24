@@ -59,7 +59,8 @@ async function voice_company_question(scope: anis_meeting_scope, text: string) {
 // A question that needs company data gets needs_azimuth, never a figure nothing backs. An answer
 // that cites this meeting stands: people may have said the figure in it.
 async function voice_company_check(scope: anis_meeting_scope, text: string, answer: voice_answer): Promise<voice_answer> {
-  const coded = (reason: string) => /\bneeds[_ ]azimuth\b/i.test(reason)
+  // The code, or the model's own words for it in the answer's language ("besoin d'Azimuth").
+  const coded = (reason: string) => /\bneeds[_ ]azimuth\b|azimuth/i.test(reason)
   const flagged = answer.not_sure.some((entry) => coded(entry.reason))
   const cited = answer.span_ids.length > 0 || answer.covered.length > 0
   if (!cited && (flagged || (!answer.uncovered.length && (await voice_company_question(scope, text))))) return ai_answer_not_sure(needs_azimuth)

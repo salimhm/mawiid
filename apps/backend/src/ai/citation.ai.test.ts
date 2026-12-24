@@ -97,6 +97,32 @@ describe('ai_citation_check', () => {
     expect(citation_clean_text('Please come in.', ids)).toBe('Please come in.')
   })
 
+  // Live check on Qwen3 (24 Dec): "…1.9 million, as stated, and." from "as stated in SG_1, SG_2, and SG_3."
+  test('a list of ids leaves no joining word or pointer behind', () => {
+    const ids = ['FR_1', 'FR_2', 'FR_3', 'DA_1', 'DA_3']
+    expect(citation_clean_text('The team agreed to approve the budget at 1.9 million, as stated in FR_1, FR_2, and FR_3.', ids)).toBe('The team agreed to approve the budget at 1.9 million.')
+    expect(citation_clean_text('We decided to validate the budget at 1.9 million. It was confirmed in FR_1, FR_2, and FR_3.', ids)).toBe('We decided to validate the budget at 1.9 million.')
+    expect(citation_clean_text('Le budget est validé, comme indiqué dans FR_1 et FR_3.', ids)).toBe('Le budget est validé.')
+    expect(citation_clean_text('تمت المصادقة على الميزانية في DA_1 و DA_3.', ids)).toBe('تمت المصادقة على الميزانية.')
+    // Words that end in "et", "ou" or "and" are not joining words.
+    expect(citation_clean_text('On reste dans le Budget (FR_3). Rendez-vous chez Toutou.', ids)).toBe('On reste dans le Budget. Rendez-vous chez Toutou.')
+    expect(citation_clean_text('We discussed the budget and hiring.', ids)).toBe('We discussed the budget and hiring.')
+  })
+
+  // Live check on Qwen3 answering in French and Darija (24 Dec): pointers to "the phrase" with no id.
+  test('a pointer to the sources goes, in English, French and Arabic', () => {
+    const ids = ['FR_5', 'DA_3']
+    expect(citation_clean_text('Youssef B doit préparer le plan de recrutement, comme indiqué dans la phrase.', ids)).toBe('Youssef B doit préparer le plan de recrutement.')
+    expect(citation_clean_text("Le montant est fixé à 1,9 million, tel que mentionné dans les phrases de l'ordre.", ids)).toBe('Le montant est fixé à 1,9 million.')
+    expect(citation_clean_text('The budget was validated, as stated in the transcript.', ids)).toBe('The budget was validated.')
+    expect(citation_clean_text('We decided to validate the 2027 budget at 1 900 000. This was confirmed in the phrases.', ids)).toBe('We decided to validate the 2027 budget at 1 900 000.')
+    expect(citation_clean_text('صادقنا على الميزانية فـ DA_3، وتم التصديق عليها بحسب المحادثة.', ids)).toBe('صادقنا على الميزانية، وتم التصديق عليها.')
+    expect(citation_clean_text('Cela a été confirmé par Salma H à la minute 3, avec les phrases.', ids)).toBe('Cela a été confirmé par Salma H à la minute 3.')
+    expect(citation_clean_text("Salma H finalized the amount. Goal_id 'p1', 'Budget 2027', is covered.", ['p1'])).toBe("Salma H finalized the amount. 'Budget 2027', is covered.")
+    // Not a pointer: kept.
+    expect(citation_clean_text('Le budget reste comme indiqué.', ids)).toBe('Le budget reste comme indiqué.')
+  })
+
   test('a sentence that only gave the source goes with its id (seen with Qwen3)', () => {
     const clean = (text: string) => citation_clean_text(text, ['SG_1', 'p1'])
     expect(clean('The training will cost 4000 euros. This information is cited in span_id SG_1.')).toBe('The training will cost 4000 euros.')

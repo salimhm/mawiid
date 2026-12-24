@@ -1,4 +1,3 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { join } from 'node:path';
 import type { RedisClient } from 'bun';
 import type { Static } from 'elysia';
@@ -33,7 +32,7 @@ export const service_transcript = {
     database: ReturnType<typeof create_database_client>,
     redis: RedisClient,
   ): Promise<Static<typeof dto_transcript.internal.response>> {
-    if (!transcript_authorized(authorization)) throw lib_error.unauthorized;
+    if (!lib_internal_authorized(authorization)) throw lib_error.unauthorized;
 
     const vault = await service_room_route.find(body.room_uid, database, redis);
     const room = await vault.room.findFirst({
