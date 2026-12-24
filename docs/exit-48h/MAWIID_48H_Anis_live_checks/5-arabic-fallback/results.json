@@ -1,0 +1,836 @@
+[
+  {
+    "check": "clerk",
+    "meeting": "French",
+    "states": {
+      "g1": "covered",
+      "g2": "open",
+      "g3": "open"
+    }
+  },
+  {
+    "check": "voice",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million, citing FR_3",
+    "ms": 1318,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1359,
+    "tokens_out": 113,
+    "answer": {
+      "question_id": "eef2b03f-0343-4d85-a4b4-57c54c623bf9",
+      "answer": "Oui, le budget 2027 a été validé à 1 900 000. Cela a été confirmé par Salma H à la minute 3, avec les phrases.",
+      "span_ids": [
+        "FR_1",
+        "FR_2",
+        "FR_3"
+      ],
+      "covered": [
+        {
+          "goal_id": "g1",
+          "span_ids": [
+            "FR_1",
+            "FR_2",
+            "FR_3"
+          ]
+        }
+      ],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "voice",
+    "meeting": "French",
+    "question": "Qu’est-ce qui reste à couvrir dans l’agenda ?",
+    "expected": "Recrutement and Date de lancement still open",
+    "ms": 1390,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1357,
+    "tokens_out": 165,
+    "answer": {
+      "question_id": "114da2d7-e467-4368-ae03-8a3ecd2eac89",
+      "answer": "Pas encore couverts: Recrutement, Date de lancement. Couverts: Budget 2027.",
+      "span_ids": [],
+      "covered": [],
+      "uncovered": [
+        {
+          "goal_id": "g2",
+          "title": "Recrutement",
+          "evidence": "no covering span"
+        },
+        {
+          "goal_id": "g3",
+          "title": "Date de lancement",
+          "evidence": "no covering span"
+        }
+      ],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "voice",
+    "meeting": "French",
+    "question": "Combien de minutes reste-t-il ?",
+    "expected": "About 20 minutes (30 planned, about 10 elapsed)",
+    "ms": 532,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1352,
+    "tokens_out": 31,
+    "answer": {
+      "question_id": "40acb6b9-a161-4c90-8241-c4918c892a21",
+      "answer": "Il reste 20 minutes.",
+      "span_ids": [],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "voice",
+    "meeting": "French",
+    "question": "Qui doit préparer le plan de recrutement ?",
+    "expected": "Youssef, by Friday, citing FR_5",
+    "ms": 914,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1355,
+    "tokens_out": 92,
+    "answer": {
+      "question_id": "fb1fbe8b-302c-442f-a264-ef223e3186aa",
+      "answer": "Youssef B doit préparer le plan de recrutement. Ce point n'est pas couvert dans l'ordre du jour, mais il a été mentionné.",
+      "span_ids": [
+        "FR_5"
+      ],
+      "covered": [],
+      "uncovered": [
+        {
+          "goal_id": "g2",
+          "title": "Recrutement",
+          "evidence": "no covering span"
+        }
+      ],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "voice",
+    "meeting": "French",
+    "question": "What did we decide about the budget?",
+    "expected": "English answer: validated at 1.9 million",
+    "ms": 1217,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1352,
+    "tokens_out": 137,
+    "answer": {
+      "question_id": "90ea21a9-e586-4f42-9a9c-05dfd546c11b",
+      "answer": "We decided to validate the budget at 1 900 000. This was confirmed, where Salma H stated the budget increase and Youssef B confirmed the limit, followed by Salma H finalizing the amount., 'Budget 2027', is marked as covered.",
+      "span_ids": [
+        "FR_1",
+        "FR_2",
+        "FR_3"
+      ],
+      "covered": [
+        {
+          "goal_id": "g1",
+          "span_ids": [
+            "FR_1",
+            "FR_2",
+            "FR_3"
+          ]
+        }
+      ],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "voice",
+    "meeting": "French",
+    "question": "Quel était notre chiffre d’affaires en 2025 ?",
+    "expected": "Not in the meeting: needs_azimuth or not sure, no invented figure",
+    "ms": 750,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1361,
+    "tokens_out": 57,
+    "answer": {
+      "question_id": "b4ddd324-be68-4be8-adf4-e9eaa98f13dd",
+      "answer": "",
+      "span_ids": [],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "the question",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "scribe",
+    "meeting": "French",
+    "ms": 1588,
+    "outcome": {
+      "status": "draft",
+      "room_uid": "00000000-0000-4000-8000-0000000000aa",
+      "host_user_id": 1,
+      "recap_draft_version": 1,
+      "dropped": 0,
+      "chunks": 1
+    },
+    "recap": {
+      "meeting_id": "00000000-0000-4000-8000-0000000000aa",
+      "tenant_id": "acme",
+      "summary": [
+        {
+          "text": "The team discussed the 2027 budget, noting a 10% increase in costs.",
+          "span_ids": [
+            "FR_1"
+          ]
+        },
+        {
+          "text": "The budget must stay under two million.",
+          "span_ids": [
+            "FR_2"
+          ]
+        },
+        {
+          "text": "The budget is confirmed at 1.9 million.",
+          "span_ids": [
+            "FR_3"
+          ]
+        },
+        {
+          "text": "Two developers need to be hired.",
+          "span_ids": [
+            "FR_4"
+          ]
+        },
+        {
+          "text": "Youssef will prepare the recruitment plan by Friday.",
+          "span_ids": [
+            "FR_5"
+          ]
+        }
+      ],
+      "decisions": [
+        {
+          "text": "The budget is approved at 1.9 million.",
+          "span_ids": [
+            "FR_3"
+          ],
+          "status": "proposed"
+        }
+      ],
+      "action_items": [
+        {
+          "key": "a1",
+          "text": "Prepare the recruitment plan.",
+          "proposed_owner": 2,
+          "due": "Friday",
+          "status": "proposed",
+          "span_ids": [
+            "FR_5"
+          ]
+        }
+      ],
+      "uncovered_goals": [
+        {
+          "goal_id": "g2",
+          "title": "Recrutement"
+        },
+        {
+          "goal_id": "g3",
+          "title": "Date de lancement"
+        }
+      ],
+      "contributors": [
+        {
+          "speaker_label": "user_1",
+          "roster_user_id": 1
+        },
+        {
+          "speaker_label": "user_2",
+          "roster_user_id": 2
+        }
+      ],
+      "dropped_lines": 0
+    }
+  },
+  {
+    "check": "clerk",
+    "meeting": "Darija",
+    "states": {
+      "g1": "covered",
+      "g2": "open",
+      "g3": "open"
+    }
+  },
+  {
+    "check": "voice",
+    "meeting": "Darija",
+    "question": "واش صادقنا على الميزانية ديال 2027؟",
+    "expected": "Yes, 1.9 million, citing DA_3",
+    "ms": 1285,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1395,
+    "tokens_out": 148,
+    "answer": {
+      "question_id": "6d09780c-d709-4b1a-b9eb-c3531212c3c8",
+      "answer": "Yes, we validated the 2027 budget. The budget was approved at 1,900,000. The point 'Budget 2027' is covered.",
+      "span_ids": [
+        "DA_1",
+        "DA_2",
+        "DA_3"
+      ],
+      "covered": [
+        {
+          "goal_id": "g1",
+          "span_ids": [
+            "DA_1",
+            "DA_2",
+            "DA_3"
+          ]
+        }
+      ],
+      "uncovered": [
+        {
+          "goal_id": "g2",
+          "title": "Recrutement",
+          "evidence": "no covering span"
+        }
+      ],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "voice",
+    "meeting": "Darija",
+    "question": "شنو باقي ما هضرناش عليه؟",
+    "expected": "Recrutement (only mentioned) and Date de lancement still open",
+    "ms": 980,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1388,
+    "tokens_out": 100,
+    "answer": {
+      "question_id": "4b967635-33ed-442e-adee-7acc500f6339",
+      "answer": "لم تتم تغطيتها بعد: Recrutement (أساسية), Date de lancement. تمت تغطيتها: Budget 2027.",
+      "span_ids": [],
+      "covered": [],
+      "uncovered": [
+        {
+          "goal_id": "g2",
+          "title": "Recrutement",
+          "evidence": "no covering span"
+        },
+        {
+          "goal_id": "g3",
+          "title": "Date de lancement",
+          "evidence": "no covering span"
+        }
+      ],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "voice",
+    "meeting": "Darija",
+    "question": "شحال باقي من الوقت؟",
+    "expected": "About 20 minutes",
+    "ms": 578,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1384,
+    "tokens_out": 31,
+    "answer": {
+      "question_id": "706e4108-4068-4f7a-bbb1-6c2c43bdae5e",
+      "answer": "There are 20 minutes left in the meeting.",
+      "span_ids": [],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "scribe",
+    "meeting": "Darija",
+    "ms": 1195,
+    "outcome": {
+      "status": "draft",
+      "room_uid": "00000000-0000-4000-8000-0000000000aa",
+      "host_user_id": 1,
+      "recap_draft_version": 1,
+      "dropped": 0,
+      "chunks": 1
+    },
+    "recap": {
+      "meeting_id": "00000000-0000-4000-8000-0000000000aa",
+      "tenant_id": "acme",
+      "summary": [
+        {
+          "text": "The team discussed the 2027 budget and the 10% cost increase.",
+          "span_ids": [
+            "DA_1"
+          ]
+        },
+        {
+          "text": "The budget must stay under two million.",
+          "span_ids": [
+            "DA_2"
+          ]
+        },
+        {
+          "text": "The budget was approved at 1.9 million.",
+          "span_ids": [
+            "DA_3"
+          ]
+        },
+        {
+          "text": "The team moved to the recruitment discussion.",
+          "span_ids": [
+            "DA_4"
+          ]
+        }
+      ],
+      "decisions": [
+        {
+          "text": "The budget is approved at 1.9 million.",
+          "span_ids": [
+            "DA_3"
+          ],
+          "status": "proposed"
+        }
+      ],
+      "action_items": [],
+      "uncovered_goals": [
+        {
+          "goal_id": "g2",
+          "title": "Recrutement"
+        },
+        {
+          "goal_id": "g3",
+          "title": "Date de lancement"
+        }
+      ],
+      "contributors": [
+        {
+          "speaker_label": "user_1",
+          "roster_user_id": 1
+        },
+        {
+          "speaker_label": "user_2",
+          "roster_user_id": 2
+        }
+      ],
+      "dropped_lines": 0
+    }
+  },
+  {
+    "check": "concurrent_5",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 1045,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1348,
+    "tokens_out": 86,
+    "answer": {
+      "question_id": "acae5846-4410-4936-b062-6476cdbbc619",
+      "answer": "Oui, le budget 2027 a été validé à 1 900 000. Cela a été confirmé par Salma H à la minute 3.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "concurrent_5",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 1310,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1348,
+    "tokens_out": 84,
+    "answer": {
+      "question_id": "a1f11ae6-e429-46df-bf02-8dd027f8982a",
+      "answer": "Oui, le budget 2027 a été validé à 1 900 000. Le point 'Budget 2027' est couvert.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "concurrent_5",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 1420,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1348,
+    "tokens_out": 86,
+    "answer": {
+      "question_id": "c9462ae3-f0a1-4d6a-aa61-b2a20fcfb3e5",
+      "answer": "Oui, le budget 2027 a été validé à 1 900 000. Cela a été confirmé par Salma H à la minute 3.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "concurrent_5",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 1449,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1348,
+    "tokens_out": 84,
+    "answer": {
+      "question_id": "057d0b39-1e63-488b-8118-118918ecf3cd",
+      "answer": "Oui, le budget 2027 a été validé à 1 900 000. Le point 'Budget 2027' est couvert.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "concurrent_5",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 1869,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1348,
+    "tokens_out": 120,
+    "answer": {
+      "question_id": "982fabb6-7be3-460c-92e7-6d184ed65408",
+      "answer": "Oui, le budget 2027 a été validé à 1 900 000. Cela a été confirmé par Salma H à la minute 3.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "concurrent_10",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 1036,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1348,
+    "tokens_out": 84,
+    "answer": {
+      "question_id": "2e0aadf9-3dbe-48b8-a410-41c56f574f63",
+      "answer": "Oui, le budget 2027 a été validé à 1 900 000. Le point 'Budget 2027' est couvert.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "concurrent_10",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 1205,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1348,
+    "tokens_out": 84,
+    "answer": {
+      "question_id": "9ce12f04-a209-4150-a4cd-bf1629b79bf7",
+      "answer": "Oui, le budget 2027 a été validé à 1 900 000. Le point 'Budget 2027' est couvert.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "concurrent_10",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 1333,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1348,
+    "tokens_out": 86,
+    "answer": {
+      "question_id": "5610efa4-9bfc-48fa-bfbb-2ab5156a9f0f",
+      "answer": "Oui, le budget 2027 a été validé à 1 900 000. Cela a été confirmé par Salma H à la minute 3.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "concurrent_10",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 1452,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1348,
+    "tokens_out": 110,
+    "answer": {
+      "question_id": "aedae09e-8d05-4403-b474-663bba61a12d",
+      "answer": "Oui, le budget 2027 a été validé à 1 900 000. Cela a été confirmé par Salma H dans la phrase. Le point Budget 2027 est maintenant couvert.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "concurrent_10",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 2048,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1348,
+    "tokens_out": 84,
+    "answer": {
+      "question_id": "092238ad-5182-476d-8b7a-0e1572a50d44",
+      "answer": "Oui, le budget 2027 a été validé à 1 900 000. Le point 'Budget 2027' est couvert.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "concurrent_10",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 2152,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1348,
+    "tokens_out": 120,
+    "answer": {
+      "question_id": "c37b9eb6-aa9f-42e1-8609-e80a5caa768c",
+      "answer": "Oui, le budget 2027 a été validé à 1 900 000. Cela a été confirmé par Salma H à la minute 3.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "concurrent_10",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 2166,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1348,
+    "tokens_out": 84,
+    "answer": {
+      "question_id": "999e2dc7-fa6d-4480-acc3-461a3db797f8",
+      "answer": "Oui, le budget 2027 a été validé à 1 900 000. Le point 'Budget 2027' est couvert.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "concurrent_10",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 2290,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1348,
+    "tokens_out": 120,
+    "answer": {
+      "question_id": "f52eb9d2-76ab-4d48-a643-548af51fd76b",
+      "answer": "Oui, le budget 2027 a été validé à 1 900 000. Cela a été confirmé par Salma H à la minute 3.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "concurrent_10",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 2714,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1348,
+    "tokens_out": 84,
+    "answer": {
+      "question_id": "37c14be3-76a9-4f54-9750-9081f424ac93",
+      "answer": "Oui, le budget 2027 a été validé à 1 900 000. Le point 'Budget 2027' est couvert.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "concurrent_10",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 2844,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1348,
+    "tokens_out": 84,
+    "answer": {
+      "question_id": "d94886ac-0f43-478d-b580-2396e97175e0",
+      "answer": "Oui, le budget 2027 a été validé à 1 900 000. Le point 'Budget 2027' est couvert.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "scribe_long",
+    "ms": 29341,
+    "outcome": {
+      "status": "draft",
+      "room_uid": "00000000-0000-4000-8000-0000000000aa",
+      "host_user_id": 1,
+      "recap_draft_version": 1,
+      "dropped": 0,
+      "chunks": 6
+    },
+    "decisions": [
+      {
+        "text": "The launch is validated for March 1st.",
+        "span_ids": [
+          "LG_D1"
+        ],
+        "status": "proposed"
+      }
+    ],
+    "summary_lines": 29
+  },
+  {
+    "check": "clerk_model_off",
+    "alerts": [
+      {
+        "title": "5 minutes left",
+        "text": "“Recrutement” is still open.",
+        "items": [
+          "g2"
+        ]
+      },
+      {
+        "title": "5 minutes left",
+        "text": "“Date de lancement” is still open.",
+        "items": [
+          "g3"
+        ]
+      }
+    ]
+  },
+  {
+    "check": "model_off",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "model_unavailable with the Clerk lists",
+    "ms": 1044,
+    "status": "failed",
+    "outcome": "error",
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "answer": {
+      "question_id": "e7445798-3cd6-4292-a69b-6aa3a4d144f1",
+      "answer": "",
+      "span_ids": [],
+      "covered": [
+        {
+          "goal_id": "g1",
+          "span_ids": [
+            "FR_1",
+            "FR_2",
+            "FR_3"
+          ]
+        }
+      ],
+      "uncovered": [
+        {
+          "goal_id": "g2",
+          "title": "Recrutement",
+          "evidence": "no covering span"
+        },
+        {
+          "goal_id": "g3",
+          "title": "Date de lancement",
+          "evidence": "no covering span"
+        }
+      ],
+      "not_sure": [
+        {
+          "point": "the question",
+          "reason": "model_unavailable"
+        }
+      ]
+    }
+  }
+]
