@@ -117,6 +117,39 @@ export function anis_language() {
   return /^[\p{L} ()-]{2,40}$/u.test(value) ? value : 'English'
 }
 
+// The language to answer a live question in: the question's own. Read in code, because Qwen3
+// told only "answer in the language of the question" still answered French and Darija in English
+// (live check, 24 Dec). Arabic letters (Darija or Standard Arabic): "Modern Standard Arabic", for
+// the answers the code writes; see anis_answer_language for the model's. Darija in Latin letters
+// gets French, the other written language of Moroccan meetings. Unclear (a name, a number, a
+// mix): the install's language.
+const darija_latin = /\b(?:wach|wash|chno|chnou|ch7al|chhal|dyal|dyali|kayn|kayna|bghit|bghina|khas|khasna|daba|3lach|fin|kifach|chkoun|ba9i|baqi|mazal|safi|ghadi|hdarna|hadrna|nsina|wa9t|lwe9t)\b/i
+const french_words = /\b(?:est|sont|que|qu|quel|quelle|quels|quelles|qui|quoi|combien|comment|pourquoi|les|des|une|pour|avec|dans|sur|nous|vous|on|reste|réunion|ordre|a-t-on|avons|faut|il|elle|du|au|aux|ce|cette|c'est)\b/i
+const english_words = /\b(?:what|who|whom|how|why|when|where|which|did|do|does|we|the|is|are|was|were|have|has|left|anything|meeting|agenda|about|our|of)\b/i
+
+export function anis_question_language(question: string, fallback = anis_language()) {
+  const text = question.normalize('NFC')
+  const arabic = (text.match(/[\u0600-\u06ff]/g) ?? []).length
+  const latin = (text.match(/[A-Za-zÀ-ÿ]/g) ?? []).length
+  if (arabic >= 2 && arabic >= latin) return 'Modern Standard Arabic'
+  if (darija_latin.test(text) || /\b[a-z]*[379][a-z]+\b/i.test(text)) return 'French'
+  const french = (text.match(new RegExp(french_words, 'gi')) ?? []).length + (/[éèêàùçôîœ]|['’](?:on|il|elle|est)\b/i.test(text) ? 2 : 0)
+  const english = (text.match(new RegExp(english_words, 'gi')) ?? []).length
+  if (french > english) return 'French'
+  if (english > french) return 'English'
+  return fallback
+}
+
+// The language Qwen3 writes a live answer in. Arabic is not trusted yet: in the 24 Dec live checks
+// its Arabic and Darija answers got facts wrong ("1,9 million" garbled, a stray English word,
+// "20 minutes left" written as "not 20 minutes"), in Darija and in Standard Arabic alike. Until a
+// model writes Arabic reliably, those questions get the install's language, which had the facts
+// right in every run. The fixed Arabic phrases the code writes (what is left, who is here) stay.
+export function anis_answer_language(question: string, fallback = anis_language()) {
+  const language = anis_question_language(question, fallback)
+  return /arabic/i.test(language) ? fallback : language
+}
+
 // Cue words proposed for one agenda point.
 export const schema_agent_anis_cues = z.object({ cues: z.array(z.string().max(80)).min(1).max(16) })
 

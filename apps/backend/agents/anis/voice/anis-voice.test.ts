@@ -310,6 +310,11 @@ describe('questions that need company data', () => {
     expect((await fixture.vault.aiUsage.findFirst())?.ai_usage_outcome).toBe('needs_azimuth')
   })
 
+  test('the model gives the reason in the answer’s language: still the code', async () => {
+    const outcome = await ask('Quel était notre chiffre d’affaires en 2025 ?', { not_sure: [{ point: 'chiffre d’affaires', reason: 'Nécessite Azimuth' }] })
+    expect(outcome).toMatchObject({ status: 'answered', answer: { ...none, not_sure: needs } })
+  })
+
   test('a question named for Azimuth, or a data question on a catalog term, gets the code even when the model guesses', async () => {
     expect((await ask('Azimuth, what is the approved bridge?', { answer: 'It is 75.' }))?.answer).toMatchObject({ answer: '', not_sure: needs })
     const terms = spyOn(catalog, 'azimuth_catalog_terms').mockResolvedValue(['sales'])
