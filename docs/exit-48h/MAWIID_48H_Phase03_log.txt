@@ -193,3 +193,12 @@ listeners: 0.0.0.0:22 100.110.61.83%tailscale0:63432 127.0.0.53%lo:53 127.0.0.54
 funnel: No serve config
 authorized keys: 7
 -- 14:53 UTC: DGX 'LDS processes: 3' were the check itself (none running). VM ~/book-platform-pilot = 3 empty folders recreated by Docker as root at 14:50 (bind mount of the speech container before its removal); removal needs sudo.
+
+== 15:15:14 UTC  STEP 11 (DGX): /tmp entries owned by lds removed (gpu-workers.py, gradio, wangp-test-venv, pip and torch caches, old sockets). Check:
+/tmp entries owned by lds: 0
+/tmp now:
+drwxrwxrwt 1 root root 32768 Dec 25 15:14 .
+drwxr-xr-x 1 root root  4096 Nov 23 13:11 ..
+drwx------ 2 root root  4096 Nov 25 01:29 tmux-0
+/tmp size: 40K
+files owned by lds outside home, /tmp and /proc: /workspace 
