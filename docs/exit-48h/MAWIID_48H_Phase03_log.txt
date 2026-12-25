@@ -202,3 +202,25 @@ drwxr-xr-x 1 root root  4096 Nov 23 13:11 ..
 drwx------ 2 root root  4096 Nov 25 01:29 tmux-0
 /tmp size: 40K
 files owned by lds outside home, /tmp and /proc: /workspace 
+
+== 15:25:20 UTC  STEP 12 (VM): account residue removed (VM-to-DGX private key, known_hosts, root-owned authorized_keys backup, .docker, .gitconfig, editor histories, configs, empty book-platform-pilot). DGX part not yet done at this check. Check:
+-- dgx
+home: .bash_history .bash_logout .bashrc .cache .config .lesshst .profile .ssh .sudo_as_admin_successful .viminfo .zshrc 
+.ssh: authorized_keys known_hosts 
+authorized keys: 7
+VM-to-DGX key line present: 1
+home size: 700K
+-- mawiid
+home: .bash_logout .bashrc .cache .profile .ssh .sudo_as_admin_successful 
+.ssh: authorized_keys 
+authorized keys: 7
+VM-to-DGX key line present: 0
+home size: 28K
+
+== 15:27:31 UTC  STEP 12 (DGX): 'mawiid-vm to dgx container' key removed from the mounted authorized_keys (rewritten in place; sed -i fails on a mounted file), configs, histories and known_hosts removed. Check:
+home: .bash_logout .bashrc .cache .profile .ssh .sudo_as_admin_successful 
+.ssh: authorized_keys 
+authorized keys: 6
+VM-to-DGX key line present: 0
+/tmp/ak.new left: 0
+home size: 32K
