@@ -1,4 +1,4 @@
-MAWIID 48H exit, Phase 03 log (Saad). Go given by Omar on 25 Dec 14:04 UTC (after the Phase 02 handover).
+MAWIID 48H exit, Phase 03 log (Saad). Go given by Saad on 25 Dec 14:04 UTC, after Omar's Phase 02 handover; full-scope confirmation later recorded by Salim.
 
 == 14:04:55 UTC  DGX before: tmux and GPU processes
 caption-livekit-signaling: 1 windows (created Wed Dec  2 10:39:53 2026)
@@ -224,3 +224,5 @@ authorized keys: 6
 VM-to-DGX key line present: 0
 /tmp/ak.new left: 0
 home size: 32K
+
+== 16:19 UTC  Access check from Saad's laptop: DGX login rejected ("Permission denied (publickey)"); VM offline on Tailscale, SSH closed. Note on step 10: the team rows were still running at the 14:37 UTC check and gone at the 14:50:25 UTC check.
