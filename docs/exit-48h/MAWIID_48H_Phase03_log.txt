@@ -1,4 +1,4 @@
-MAWIID 48H exit, Phase 03 log (Saad). Go confirmed by Saad on 25 Dec 14:04 UTC.
+MAWIID 48H exit, Phase 03 log (Saad). Go given by Omar on 25 Dec 14:04 UTC (after the Phase 02 handover).
 
 == 14:04:55 UTC  DGX before: tmux and GPU processes
 caption-livekit-signaling: 1 windows (created Wed Dec  2 10:39:53 2026)
