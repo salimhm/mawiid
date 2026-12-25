@@ -1,0 +1,175 @@
+MAWIID 48H exit, Phase 03 log (Saad). Go confirmed by Saad on 25 Dec 14:04 UTC.
+
+== 14:04:55 UTC  DGX before: tmux and GPU processes
+caption-livekit-signaling: 1 windows (created Wed Dec  2 10:39:53 2026)
+caption-worker-mac: 1 windows (created Wed Dec 16 14:13:55 2026)
+caption-worker-staging: 1 windows (created Fri Dec  4 17:22:17 2026)
+caption-worker-vm: 1 windows (created Thu Dec 24 11:26:40 2026)
+mawiid-qwen25-pilot: 1 windows (created Thu Dec 24 13:04:24 2026)
+mawiid-qwen25-vm-forward: 1 windows (created Tue Dec 22 17:02:09 2026)
+voxtral-model: 1 windows (created Wed Nov 25 03:28:49 2026)
+1394546, .venv/bin/python, 5068 MiB
+1568258, .venv/bin/python, 4256 MiB
+1568367, .venv/bin/python, 4256 MiB
+1394546, .venv/bin/python, 4684 MiB
+1568258, .venv/bin/python, 4256 MiB
+1568367, .venv/bin/python, 4256 MiB
+1394546, .venv/bin/python, 3738 MiB
+1568258, .venv/bin/python, 3712 MiB
+1568367, .venv/bin/python, 3712 MiB
+1147, VLLM::EngineCore, 18548 MiB
+1409164, VLLM::EngineCore, 20978 MiB
+0, 13606 MiB
+1, 13216 MiB
+2, 11182 MiB
+3, 39541 MiB
+
+== 14:04:57 UTC  last lines of the two stuck workers
+-- caption-worker-staging
+ssage='Invalid response status', url='ws://127.0.0.1:17880/agent'", "pid": 15682
+58, "code.file.path": "/workspace/mawiid-app/services/ai/.venv/lib/python3.12/si
+te-packages/livekit/agents/worker.py", "code.function.name": "_connection_task",
+ "code.line.number": 1220, "timestamp": "2026-12-25T14:04:55.311915+00:00"}
+-- caption-worker-mac
+80)]", "pid": 1568367, "code.file.path": "/workspace/mawiid-app/services/ai/.ven
+v/lib/python3.12/site-packages/livekit/agents/worker.py", "code.function.name":
+"_connection_task", "code.line.number": 1220, "timestamp": "2026-12-25T14:04:51.
+110255+00:00"}
+
+== 14:05:08 UTC  STEP 1: stop caption-worker-staging and caption-worker-mac (stuck, no user)
+killed caption-worker-staging
+killed caption-worker-mac
+-- after:
+caption-livekit-signaling: 1 windows (created Wed Dec  2 10:39:53 2026)
+caption-worker-vm: 1 windows (created Thu Dec 24 11:26:40 2026)
+mawiid-qwen25-pilot: 1 windows (created Thu Dec 24 13:04:24 2026)
+mawiid-qwen25-vm-forward: 1 windows (created Tue Dec 22 17:02:09 2026)
+voxtral-model: 1 windows (created Wed Nov 25 03:28:49 2026)
+1394546, .venv/bin/python, 5068 MiB
+1394546, .venv/bin/python, 4684 MiB
+1394546, .venv/bin/python, 3738 MiB
+1147, VLLM::EngineCore, 18548 MiB
+1409164, VLLM::EngineCore, 20978 MiB
+0, 5083 MiB
+1, 4693 MiB
+2, 3747 MiB
+3, 39541 MiB
+1394546 .venv/bin/python -m mawiid_ai.agent start
+
+== 14:05:41 UTC  STEP 2: remove Saad's own folders (backed up: Omar's lds archive; runs 8-10 and DGX results also in docs/exit-48h)
+DGX: removed /home/lds/anis-evidence-20261224
+/home/lds/technical-evidence-20261224
+VM: removed /home/mawiid/saad-check
+ls: cannot access '/home/mawiid/saad-check': No such file or directory
+
+== 14:09:06 UTC  STEP 3: stop the MAWIID app on the VM (Saad: only team test accounts, no real users)
+-- before: ports
+100.110.61.83%tailscale0:8443 *:5349 [fd7a:115c:a1e0::d531:3d54]%tailscale0:8443 *:3000 *:3100 *:7880 *:7881 
+Stopped the mawiid tmux session
+pkill: killing pid 365285 failed: Operation not permitted
+pkill: killing pid 316642 failed: Operation not permitted
+pkill: killing pid 355909 failed: Operation not permitted
+pkill: killing pid 365285 failed: Operation not permitted
+== 14:09:21 UTC  after step 3
+-- tmux
+no server running on /tmp/tmux-1000/default
+-- app processes (uid 1000)
+2032170 bash -c echo "-- tmux"; tmux ls 2>&1; echo "-- app processes (uid 1000)"; pgrep -u 1000 -af "bun .*src/(app|inde
+-- ports 3000 3100 7880 7881 5349 8443
+100.110.61.83%tailscale0:8443 [fd7a:115c:a1e0::d531:3d54]%tailscale0:8443 
+-- docker up
+observability-prometheus-1 observability-grafana-1 mawiid-book-pilot-web-1 mawiid-book-pilot-speech-1 mawiid-book-pilot-livekit-1 mawiid-book-pilot-backend-1 mawiid-book-pilot-agents-1 mawiid-book-pilot-gate-1 mawiid-book-pilot-postgres-1 mawiid-book-pilot-redis-1 mawiid-qwen25-gateway mawiid-qwen25-relay mawiid-warehouse mawiid-redis 
+vm-postman-data-final-20261225.tar.gz: OK
+total 624
+drwx------ 2 saad saad   4096 Dec 25 15:09 .
+drwx------ 4 saad saad   4096 Dec 25 15:09 ..
+-rw------- 1 saad saad 626528 Dec 25 15:09 vm-postman-data-final-20261225.tar.gz
+-rw------- 1 saad saad    104 Dec 25 15:09 vm-postman-data-final-20261225.tar.gz.sha256
+drwx------ 2 saad saad 4096 Dec 25 15:09 /home/saad/mawiid-exit-final
+
+== 14:10:57 UTC  STEP 4: final copy of VM postman/data to lds ~/mawiid-exit-final (sha256 709d6075..., all 6 file hashes equal the VM files, integrity ok, folder mode 700)
+== 14:10:57 UTC  STEP 5: remove the seeds: VM postman/data and the Azimuth demo warehouse (dump in Omar's backup vm/data/pg-mawiid-warehouse.sql.gz)
+removed postman/data/*.db
+total 8
+drwxrwxr-x 2 mawiid mawiid 4096 Dec 25 14:10 .
+drwxrwxr-x 3 mawiid mawiid 4096 Dec 21 17:44 ..
+mawiid-warehouse
+2f65727339e5d7e8e4bde41eb3aa3407f565ea2c67c86d9cbc68a7d076278c93
+removed warehouse container and its volume
+warehouse containers left: 0
+port 55432 listeners: 0
+
+== 14:11:21 UTC  STEP 6: stop caption-worker-vm (its app is stopped) and caption-livekit-signaling (relay on 127.0.0.1:17880 for the staging worker stopped in step 1)
+killed caption-worker-vm
+killed caption-livekit-signaling
+-- after: tmux
+mawiid-qwen25-pilot: 1 windows (created Thu Dec 24 13:04:24 2026)
+mawiid-qwen25-vm-forward: 1 windows (created Tue Dec 22 17:02:09 2026)
+voxtral-model: 1 windows (created Wed Nov 25 03:28:49 2026)
+-- after: GPU processes
+1147, VLLM::EngineCore, 18548 MiB
+1409164, VLLM::EngineCore, 20978 MiB
+0, 0 MiB
+1, 0 MiB
+2, 0 MiB
+3, 39541 MiB
+-- caption processes left: 1
+-- listeners 17880 8083 9467: 0
+no caption process left
+
+== 14:23:14 UTC  STEP 7 (VM): remove the ~/mawiid checkout (keeping infra/compose/observability, still used by Omar's Grafana and Prometheus) and the mawiid-redis container (backup: vm/data/redis-mawiid-redis.tar)
+left in ~/mawiid:
+/home/mawiid/mawiid
+/home/mawiid/mawiid/infra
+/home/mawiid/mawiid/infra/compose
+/home/mawiid/mawiid/infra/compose/observability
+mawiid-redis
+fc49ae4fa352ab8a9b40c1c3bbafadb6df9fa1cb3f2ca718b60647fd98b72acf
+removed mawiid-redis and its volume
+port 6379 listeners: 0
+observability-prometheus-1 observability-grafana-1 mawiid-book-pilot-web-1 mawiid-book-pilot-speech-1 mawiid-book-pilot-livekit-1 mawiid-book-pilot-backend-1 mawiid-book-pilot-agents-1 mawiid-book-pilot-gate-1 mawiid-book-pilot-postgres-1 mawiid-book-pilot-redis-1 mawiid-qwen25-gateway mawiid-qwen25-relay 
+
+== 14:23:53 UTC  STEP 8 (DGX): remove /workspace/mawiid-app (23 unpushed changes all in Omar's dgx-code-config backup), /workspace/mawiid-run/env (qwen-staging SSH key), logs, livekit-signaling (relay and its SSH key)
+removed
+-- /workspace now:
+hf
+mawiid
+mawiid-mac
+mawiid-qwen25-pilot
+mawiid-run
+mawiid-vm
+mawiid-voxtral
+models
+script.sh
+venvs
+-- /workspace/mawiid-run now:
+audio-ack-restart.log
+audio-ack-worker-20261202-165914.py
+hf-cache
+results
+run-qwen.sh
+stage-qwen-weights.py
+track-diagnostics-backup-20261202-163107
+tunnel-qwen-staging.sh
+-- still running (not Saad): 
+mawiid-qwen25-pilot: 1 windows (created Thu Dec 24 13:04:24 2026)
+mawiid-qwen25-vm-forward: 1 windows (created Tue Dec 22 17:02:09 2026)
+voxtral-model: 1 windows (created Wed Nov 25 03:28:49 2026)
+0, 0 MiB 1, 0 MiB 2, 0 MiB 3, 39541 MiB 
+
+== 14:28:25 UTC  STEP 9 (DGX, Saad: remove them): caption worker folders mawiid-mac and mawiid-vm, caption leftovers in mawiid-run (results, track-diagnostics-backup, audio-ack files); all in Omar's backup
+removed
+-- /workspace:
+hf
+mawiid
+mawiid-qwen25-pilot
+mawiid-run
+mawiid-voxtral
+models
+script.sh
+venvs
+-- /workspace/mawiid-run:
+hf-cache
+run-qwen.sh
+stage-qwen-weights.py
+tunnel-qwen-staging.sh

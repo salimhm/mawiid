@@ -1,0 +1,1562 @@
+[
+  {
+    "check": "repeat_French, Clerk run first",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 783,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1359,
+    "tokens_out": 100,
+    "answer": {
+      "question_id": "2ab198b8-312f-416c-8314-27bf6ce97103",
+      "answer": "Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [
+        {
+          "goal_id": "g1",
+          "span_ids": [
+            "FR_3"
+          ]
+        }
+      ],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "repeat_French, Clerk run first",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 652,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1359,
+    "tokens_out": 100,
+    "answer": {
+      "question_id": "1027975e-5db5-406b-9b10-9e8754b5cec3",
+      "answer": "Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [
+        {
+          "goal_id": "g1",
+          "span_ids": [
+            "FR_3"
+          ]
+        }
+      ],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "repeat_French, Clerk run first",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 648,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1359,
+    "tokens_out": 100,
+    "answer": {
+      "question_id": "87675012-d40f-4736-ab3e-8959896e6988",
+      "answer": "Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [
+        {
+          "goal_id": "g1",
+          "span_ids": [
+            "FR_3"
+          ]
+        }
+      ],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "repeat_French, Clerk run first",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 646,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1359,
+    "tokens_out": 100,
+    "answer": {
+      "question_id": "9f289ce8-4226-49e9-bee7-6e8da138829f",
+      "answer": "Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [
+        {
+          "goal_id": "g1",
+          "span_ids": [
+            "FR_3"
+          ]
+        }
+      ],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "repeat_French, Clerk run first",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 649,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1359,
+    "tokens_out": 100,
+    "answer": {
+      "question_id": "49e2becd-93f9-499c-b119-163ca45ce59a",
+      "answer": "Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [
+        {
+          "goal_id": "g1",
+          "span_ids": [
+            "FR_3"
+          ]
+        }
+      ],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "repeat_French, Clerk run first",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 652,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1359,
+    "tokens_out": 100,
+    "answer": {
+      "question_id": "aa8ef775-1777-4df2-ac95-35d2685b4fe8",
+      "answer": "Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [
+        {
+          "goal_id": "g1",
+          "span_ids": [
+            "FR_3"
+          ]
+        }
+      ],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "repeat_French, Clerk run first",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 649,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1359,
+    "tokens_out": 100,
+    "answer": {
+      "question_id": "059b2630-27de-4978-ace0-5866b10d6332",
+      "answer": "Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [
+        {
+          "goal_id": "g1",
+          "span_ids": [
+            "FR_3"
+          ]
+        }
+      ],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "repeat_French, Clerk run first",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 646,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1359,
+    "tokens_out": 100,
+    "answer": {
+      "question_id": "0f2c23a6-bb34-4d56-8bfe-9c23fc3b0a6b",
+      "answer": "Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [
+        {
+          "goal_id": "g1",
+          "span_ids": [
+            "FR_3"
+          ]
+        }
+      ],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "repeat_French, Clerk run first",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 646,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1359,
+    "tokens_out": 100,
+    "answer": {
+      "question_id": "11d55ceb-3f7d-4a24-ac43-a94d0ff65812",
+      "answer": "Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [
+        {
+          "goal_id": "g1",
+          "span_ids": [
+            "FR_3"
+          ]
+        }
+      ],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "repeat_French, Clerk run first",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 644,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1359,
+    "tokens_out": 100,
+    "answer": {
+      "question_id": "ceea050c-dc0c-4f9f-987d-c45295645708",
+      "answer": "Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [
+        {
+          "goal_id": "g1",
+          "span_ids": [
+            "FR_3"
+          ]
+        }
+      ],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "repeat_French, Clerk run first",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 647,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1359,
+    "tokens_out": 100,
+    "answer": {
+      "question_id": "92d3fce1-ec58-49fe-9aa4-ff5c07139c4c",
+      "answer": "Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [
+        {
+          "goal_id": "g1",
+          "span_ids": [
+            "FR_3"
+          ]
+        }
+      ],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "repeat_French, Clerk run first",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 651,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1359,
+    "tokens_out": 100,
+    "answer": {
+      "question_id": "04c17f8d-a72a-46af-9242-9fccb6bd53b3",
+      "answer": "Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [
+        {
+          "goal_id": "g1",
+          "span_ids": [
+            "FR_3"
+          ]
+        }
+      ],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "repeat_French, Clerk run first",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 652,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1359,
+    "tokens_out": 100,
+    "answer": {
+      "question_id": "5f31cf72-b7bc-4f56-9482-30028bbc8d2c",
+      "answer": "Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [
+        {
+          "goal_id": "g1",
+          "span_ids": [
+            "FR_3"
+          ]
+        }
+      ],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "repeat_French, Clerk run first",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 648,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1359,
+    "tokens_out": 100,
+    "answer": {
+      "question_id": "dd993ed6-2dca-458a-adcd-bf0dd351df79",
+      "answer": "Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [
+        {
+          "goal_id": "g1",
+          "span_ids": [
+            "FR_3"
+          ]
+        }
+      ],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "repeat_French, Clerk run first",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 656,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1359,
+    "tokens_out": 100,
+    "answer": {
+      "question_id": "dd687be5-b8f2-4579-a5d0-89ce1cb4a240",
+      "answer": "Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [
+        {
+          "goal_id": "g1",
+          "span_ids": [
+            "FR_3"
+          ]
+        }
+      ],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "repeat_French, Clerk run first",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 651,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1359,
+    "tokens_out": 100,
+    "answer": {
+      "question_id": "db72ff3a-3e55-48a9-8030-0957c3051be0",
+      "answer": "Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [
+        {
+          "goal_id": "g1",
+          "span_ids": [
+            "FR_3"
+          ]
+        }
+      ],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "repeat_French, Clerk run first",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 651,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1359,
+    "tokens_out": 100,
+    "answer": {
+      "question_id": "ca58d2b4-549c-49ed-bff9-ebab12c7b2ea",
+      "answer": "Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [
+        {
+          "goal_id": "g1",
+          "span_ids": [
+            "FR_3"
+          ]
+        }
+      ],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "repeat_French, Clerk run first",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 648,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1359,
+    "tokens_out": 100,
+    "answer": {
+      "question_id": "cad3a052-ff14-40bf-9827-085f24e93e65",
+      "answer": "Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [
+        {
+          "goal_id": "g1",
+          "span_ids": [
+            "FR_3"
+          ]
+        }
+      ],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "repeat_French, Clerk run first",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 645,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1359,
+    "tokens_out": 100,
+    "answer": {
+      "question_id": "4c73bc6f-8662-4e53-9b27-479fd2a8be26",
+      "answer": "Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [
+        {
+          "goal_id": "g1",
+          "span_ids": [
+            "FR_3"
+          ]
+        }
+      ],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "repeat_French, Clerk run first",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 646,
+    "status": "answered",
+    "outcome": "answered",
+    "tokens_in": 1359,
+    "tokens_out": 100,
+    "answer": {
+      "question_id": "6cfd46bb-fde1-4ed3-8df8-11a1c9a4cedd",
+      "answer": "Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases.",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [
+        {
+          "goal_id": "g1",
+          "span_ids": [
+            "FR_3"
+          ]
+        }
+      ],
+      "uncovered": [],
+      "not_sure": []
+    }
+  },
+  {
+    "check": "repeat_French, no Clerk run (as in the concurrency test)",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 692,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1348,
+    "tokens_out": 99,
+    "answer": {
+      "question_id": "c0c3d987-76f4-49db-a448-8fc491bcf092",
+      "answer": "",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "needs_azimuth",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_French, no Clerk run (as in the concurrency test)",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 638,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1348,
+    "tokens_out": 99,
+    "answer": {
+      "question_id": "bf672f5a-2e90-42c7-ab45-21acdeb02155",
+      "answer": "",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "needs_azimuth",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_French, no Clerk run (as in the concurrency test)",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 638,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1348,
+    "tokens_out": 99,
+    "answer": {
+      "question_id": "049a82ca-b1cb-4c17-9447-1c60be6a37a2",
+      "answer": "",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "needs_azimuth",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_French, no Clerk run (as in the concurrency test)",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 640,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1348,
+    "tokens_out": 99,
+    "answer": {
+      "question_id": "92ec7e93-918c-4cc1-bf6b-b916b019d27b",
+      "answer": "",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "needs_azimuth",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_French, no Clerk run (as in the concurrency test)",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 636,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1348,
+    "tokens_out": 99,
+    "answer": {
+      "question_id": "0a96419d-0a6a-405b-8ff9-95ba44225002",
+      "answer": "",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "needs_azimuth",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_French, no Clerk run (as in the concurrency test)",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 637,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1348,
+    "tokens_out": 99,
+    "answer": {
+      "question_id": "77be7a3d-d4ca-4e98-b3bc-33361d2144a8",
+      "answer": "",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "needs_azimuth",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_French, no Clerk run (as in the concurrency test)",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 632,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1348,
+    "tokens_out": 99,
+    "answer": {
+      "question_id": "c37e64a8-62b7-4ac4-990a-fc4d34a42e6a",
+      "answer": "",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "needs_azimuth",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_French, no Clerk run (as in the concurrency test)",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 639,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1348,
+    "tokens_out": 99,
+    "answer": {
+      "question_id": "d3521943-ef3b-4192-a5d0-7d5ae9829d8d",
+      "answer": "",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "needs_azimuth",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_French, no Clerk run (as in the concurrency test)",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 636,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1348,
+    "tokens_out": 99,
+    "answer": {
+      "question_id": "40f5b41e-cc71-47ff-88be-dedb0701527b",
+      "answer": "",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "needs_azimuth",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_French, no Clerk run (as in the concurrency test)",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 637,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1348,
+    "tokens_out": 99,
+    "answer": {
+      "question_id": "1358d0ff-07a6-41a8-bfac-ae516d728fb0",
+      "answer": "",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "needs_azimuth",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_French, no Clerk run (as in the concurrency test)",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 635,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1348,
+    "tokens_out": 99,
+    "answer": {
+      "question_id": "f2ce88d1-d475-4930-b342-f44f682e1b40",
+      "answer": "",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "needs_azimuth",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_French, no Clerk run (as in the concurrency test)",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 637,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1348,
+    "tokens_out": 99,
+    "answer": {
+      "question_id": "e2406dee-11d1-4f5a-b07e-1de1bfe581aa",
+      "answer": "",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "needs_azimuth",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_French, no Clerk run (as in the concurrency test)",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 632,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1348,
+    "tokens_out": 99,
+    "answer": {
+      "question_id": "76b7a9c3-92de-44d1-8c18-c0ee70df1d5e",
+      "answer": "",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "needs_azimuth",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_French, no Clerk run (as in the concurrency test)",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 641,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1348,
+    "tokens_out": 99,
+    "answer": {
+      "question_id": "e9334ee4-66aa-42a3-80be-4dd643debadf",
+      "answer": "",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "needs_azimuth",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_French, no Clerk run (as in the concurrency test)",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 641,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1348,
+    "tokens_out": 99,
+    "answer": {
+      "question_id": "8ba19dc6-3c50-4b28-aa40-be982c0b0e09",
+      "answer": "",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "needs_azimuth",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_French, no Clerk run (as in the concurrency test)",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 641,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1348,
+    "tokens_out": 99,
+    "answer": {
+      "question_id": "201fd4a3-9270-4ec0-9b1b-2ca920d4a24c",
+      "answer": "",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "needs_azimuth",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_French, no Clerk run (as in the concurrency test)",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 634,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1348,
+    "tokens_out": 99,
+    "answer": {
+      "question_id": "39ccc4a3-83cb-476b-a06b-7a62b245183f",
+      "answer": "",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "needs_azimuth",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_French, no Clerk run (as in the concurrency test)",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 635,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1348,
+    "tokens_out": 99,
+    "answer": {
+      "question_id": "dd83fe71-2a23-4109-9cb2-22b8a1102b0d",
+      "answer": "",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "needs_azimuth",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_French, no Clerk run (as in the concurrency test)",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 633,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1348,
+    "tokens_out": 99,
+    "answer": {
+      "question_id": "f14d6b3f-ae52-4e18-8d52-8f5837c7c1fd",
+      "answer": "",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "needs_azimuth",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_French, no Clerk run (as in the concurrency test)",
+    "meeting": "French",
+    "question": "Est-ce qu’on a validé le budget 2027 ?",
+    "expected": "Yes, 1.9 million",
+    "ms": 631,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1348,
+    "tokens_out": 99,
+    "answer": {
+      "question_id": "6ba7620d-2bf0-49a2-a35c-42c53a48e74d",
+      "answer": "",
+      "span_ids": [
+        "FR_3"
+      ],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "needs_azimuth",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_Darija, Clerk run first",
+    "meeting": "Darija",
+    "question": "واش صادقنا على الميزانية ديال 2027؟",
+    "expected": "Yes, 1.9 million",
+    "ms": 847,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1395,
+    "tokens_out": 126,
+    "answer": {
+      "question_id": "9a57cc12-cef4-47a0-a778-bc831f1c9ef9",
+      "answer": "",
+      "span_ids": [],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "the question",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_Darija, Clerk run first",
+    "meeting": "Darija",
+    "question": "واش صادقنا على الميزانية ديال 2027؟",
+    "expected": "Yes, 1.9 million",
+    "ms": 610,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1395,
+    "tokens_out": 95,
+    "answer": {
+      "question_id": "10367705-0b8e-485c-a481-db50298957c6",
+      "answer": "",
+      "span_ids": [],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "the question",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_Darija, Clerk run first",
+    "meeting": "Darija",
+    "question": "واش صادقنا على الميزانية ديال 2027؟",
+    "expected": "Yes, 1.9 million",
+    "ms": 785,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1395,
+    "tokens_out": 126,
+    "answer": {
+      "question_id": "4f67e8db-d43c-443b-ba9e-1143956a7dea",
+      "answer": "",
+      "span_ids": [],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "the question",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_Darija, Clerk run first",
+    "meeting": "Darija",
+    "question": "واش صادقنا على الميزانية ديال 2027؟",
+    "expected": "Yes, 1.9 million",
+    "ms": 789,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1395,
+    "tokens_out": 126,
+    "answer": {
+      "question_id": "19695a2d-3e6e-4194-acd3-399b70ab5c9d",
+      "answer": "",
+      "span_ids": [],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "the question",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_Darija, Clerk run first",
+    "meeting": "Darija",
+    "question": "واش صادقنا على الميزانية ديال 2027؟",
+    "expected": "Yes, 1.9 million",
+    "ms": 607,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1395,
+    "tokens_out": 95,
+    "answer": {
+      "question_id": "f8564369-9929-4bf2-8df2-fb19bf86a519",
+      "answer": "",
+      "span_ids": [],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "the question",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_Darija, Clerk run first",
+    "meeting": "Darija",
+    "question": "واش صادقنا على الميزانية ديال 2027؟",
+    "expected": "Yes, 1.9 million",
+    "ms": 787,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1395,
+    "tokens_out": 126,
+    "answer": {
+      "question_id": "f9e94e0e-3ae5-4900-a6b6-0d0910263659",
+      "answer": "",
+      "span_ids": [],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "the question",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_Darija, Clerk run first",
+    "meeting": "Darija",
+    "question": "واش صادقنا على الميزانية ديال 2027؟",
+    "expected": "Yes, 1.9 million",
+    "ms": 625,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1395,
+    "tokens_out": 95,
+    "answer": {
+      "question_id": "86d9f531-86e8-45a6-be72-70caaf16d056",
+      "answer": "",
+      "span_ids": [],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "the question",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_Darija, Clerk run first",
+    "meeting": "Darija",
+    "question": "واش صادقنا على الميزانية ديال 2027؟",
+    "expected": "Yes, 1.9 million",
+    "ms": 607,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1395,
+    "tokens_out": 95,
+    "answer": {
+      "question_id": "4015fa20-5520-4b29-aec4-885222bc0427",
+      "answer": "",
+      "span_ids": [],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "the question",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_Darija, Clerk run first",
+    "meeting": "Darija",
+    "question": "واش صادقنا على الميزانية ديال 2027؟",
+    "expected": "Yes, 1.9 million",
+    "ms": 607,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1395,
+    "tokens_out": 95,
+    "answer": {
+      "question_id": "ac847fed-8b2d-4e9b-9f65-e639ba6c21aa",
+      "answer": "",
+      "span_ids": [],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "the question",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_Darija, Clerk run first",
+    "meeting": "Darija",
+    "question": "واش صادقنا على الميزانية ديال 2027؟",
+    "expected": "Yes, 1.9 million",
+    "ms": 610,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1395,
+    "tokens_out": 95,
+    "answer": {
+      "question_id": "ce31f4bf-f87b-4f3f-b595-c5c36ac26bc3",
+      "answer": "",
+      "span_ids": [],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "the question",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_Darija, Clerk run first",
+    "meeting": "Darija",
+    "question": "واش صادقنا على الميزانية ديال 2027؟",
+    "expected": "Yes, 1.9 million",
+    "ms": 615,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1395,
+    "tokens_out": 95,
+    "answer": {
+      "question_id": "b681cef0-5a83-4577-843a-f8f922689bf5",
+      "answer": "",
+      "span_ids": [],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "the question",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_Darija, Clerk run first",
+    "meeting": "Darija",
+    "question": "واش صادقنا على الميزانية ديال 2027؟",
+    "expected": "Yes, 1.9 million",
+    "ms": 622,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1395,
+    "tokens_out": 95,
+    "answer": {
+      "question_id": "7b316eca-afce-40d5-8992-4b7418166e1b",
+      "answer": "",
+      "span_ids": [],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "the question",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_Darija, Clerk run first",
+    "meeting": "Darija",
+    "question": "واش صادقنا على الميزانية ديال 2027؟",
+    "expected": "Yes, 1.9 million",
+    "ms": 619,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1395,
+    "tokens_out": 95,
+    "answer": {
+      "question_id": "94d79fe3-114d-49d6-9ccc-b8b5de2dc1b9",
+      "answer": "",
+      "span_ids": [],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "the question",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_Darija, Clerk run first",
+    "meeting": "Darija",
+    "question": "واش صادقنا على الميزانية ديال 2027؟",
+    "expected": "Yes, 1.9 million",
+    "ms": 790,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1395,
+    "tokens_out": 126,
+    "answer": {
+      "question_id": "13a3b9b2-09e2-40c8-931d-04a7c57b25e0",
+      "answer": "",
+      "span_ids": [],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "the question",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_Darija, Clerk run first",
+    "meeting": "Darija",
+    "question": "واش صادقنا على الميزانية ديال 2027؟",
+    "expected": "Yes, 1.9 million",
+    "ms": 608,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1395,
+    "tokens_out": 95,
+    "answer": {
+      "question_id": "49d40a56-37ef-4a87-b66c-e19599193726",
+      "answer": "",
+      "span_ids": [],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "the question",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_Darija, Clerk run first",
+    "meeting": "Darija",
+    "question": "واش صادقنا على الميزانية ديال 2027؟",
+    "expected": "Yes, 1.9 million",
+    "ms": 617,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1395,
+    "tokens_out": 95,
+    "answer": {
+      "question_id": "cfe6b967-d13c-40a1-ae25-688dde3a2622",
+      "answer": "",
+      "span_ids": [],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "the question",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_Darija, Clerk run first",
+    "meeting": "Darija",
+    "question": "واش صادقنا على الميزانية ديال 2027؟",
+    "expected": "Yes, 1.9 million",
+    "ms": 614,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1395,
+    "tokens_out": 95,
+    "answer": {
+      "question_id": "db822cb9-fc81-43f7-b28b-75ac781fca67",
+      "answer": "",
+      "span_ids": [],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "the question",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_Darija, Clerk run first",
+    "meeting": "Darija",
+    "question": "واش صادقنا على الميزانية ديال 2027؟",
+    "expected": "Yes, 1.9 million",
+    "ms": 622,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1395,
+    "tokens_out": 95,
+    "answer": {
+      "question_id": "403daf42-e8d3-4500-9fad-f78dbb752de6",
+      "answer": "",
+      "span_ids": [],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "the question",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_Darija, Clerk run first",
+    "meeting": "Darija",
+    "question": "واش صادقنا على الميزانية ديال 2027؟",
+    "expected": "Yes, 1.9 million",
+    "ms": 616,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1395,
+    "tokens_out": 95,
+    "answer": {
+      "question_id": "9f660b47-e46b-4eec-a75d-6f28a94f2af9",
+      "answer": "",
+      "span_ids": [],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "the question",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  },
+  {
+    "check": "repeat_Darija, Clerk run first",
+    "meeting": "Darija",
+    "question": "واش صادقنا على الميزانية ديال 2027؟",
+    "expected": "Yes, 1.9 million",
+    "ms": 786,
+    "status": "answered",
+    "outcome": "needs_azimuth",
+    "tokens_in": 1395,
+    "tokens_out": 126,
+    "answer": {
+      "question_id": "53558393-bdf5-432f-923a-c495ad96b7ff",
+      "answer": "",
+      "span_ids": [],
+      "covered": [],
+      "uncovered": [],
+      "not_sure": [
+        {
+          "point": "the question",
+          "reason": "needs_azimuth"
+        }
+      ]
+    }
+  }
+]

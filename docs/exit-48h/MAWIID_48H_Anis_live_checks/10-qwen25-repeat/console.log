@@ -1,0 +1,69 @@
+
+## French, Clerk run first: "Est-ce qu’on a validé le budget 2027 ?" asked 20 times, one after another
+outcomes {"answered":20}; answered with the right figure 20/20; answers with a source pointer 20/20; median 649 ms, max 783 ms
+   1 answered: Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases. | not sure: -
+   2 answered: Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases. | not sure: -
+   3 answered: Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases. | not sure: -
+   4 answered: Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases. | not sure: -
+   5 answered: Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases. | not sure: -
+   6 answered: Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases. | not sure: -
+   7 answered: Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases. | not sure: -
+   8 answered: Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases. | not sure: -
+   9 answered: Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases. | not sure: -
+  10 answered: Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases. | not sure: -
+  11 answered: Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases. | not sure: -
+  12 answered: Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases. | not sure: -
+  13 answered: Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases. | not sure: -
+  14 answered: Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases. | not sure: -
+  15 answered: Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases. | not sure: -
+  16 answered: Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases. | not sure: -
+  17 answered: Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases. | not sure: -
+  18 answered: Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases. | not sure: -
+  19 answered: Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases. | not sure: -
+  20 answered: Oui, on a validé le budget 2027 à un million neuf cent mille. Cela est cité dans les phrases. | not sure: -
+
+## French, no Clerk run (as in the concurrency test): "Est-ce qu’on a validé le budget 2027 ?" asked 20 times, one after another
+outcomes {"needs_azimuth":20}; answered with the right figure 0/20; answers with a source pointer 0/0; median 637 ms, max 692 ms
+   1 needs_azimuth: (empty) | not sure: needs_azimuth
+   2 needs_azimuth: (empty) | not sure: needs_azimuth
+   3 needs_azimuth: (empty) | not sure: needs_azimuth
+   4 needs_azimuth: (empty) | not sure: needs_azimuth
+   5 needs_azimuth: (empty) | not sure: needs_azimuth
+   6 needs_azimuth: (empty) | not sure: needs_azimuth
+   7 needs_azimuth: (empty) | not sure: needs_azimuth
+   8 needs_azimuth: (empty) | not sure: needs_azimuth
+   9 needs_azimuth: (empty) | not sure: needs_azimuth
+  10 needs_azimuth: (empty) | not sure: needs_azimuth
+  11 needs_azimuth: (empty) | not sure: needs_azimuth
+  12 needs_azimuth: (empty) | not sure: needs_azimuth
+  13 needs_azimuth: (empty) | not sure: needs_azimuth
+  14 needs_azimuth: (empty) | not sure: needs_azimuth
+  15 needs_azimuth: (empty) | not sure: needs_azimuth
+  16 needs_azimuth: (empty) | not sure: needs_azimuth
+  17 needs_azimuth: (empty) | not sure: needs_azimuth
+  18 needs_azimuth: (empty) | not sure: needs_azimuth
+  19 needs_azimuth: (empty) | not sure: needs_azimuth
+  20 needs_azimuth: (empty) | not sure: needs_azimuth
+
+## Darija, Clerk run first: "واش صادقنا على الميزانية ديال 2027؟" asked 20 times, one after another
+outcomes {"needs_azimuth":20}; answered with the right figure 0/20; answers with a source pointer 0/0; median 619 ms, max 847 ms
+   1 needs_azimuth: (empty) | not sure: needs_azimuth
+   2 needs_azimuth: (empty) | not sure: needs_azimuth
+   3 needs_azimuth: (empty) | not sure: needs_azimuth
+   4 needs_azimuth: (empty) | not sure: needs_azimuth
+   5 needs_azimuth: (empty) | not sure: needs_azimuth
+   6 needs_azimuth: (empty) | not sure: needs_azimuth
+   7 needs_azimuth: (empty) | not sure: needs_azimuth
+   8 needs_azimuth: (empty) | not sure: needs_azimuth
+   9 needs_azimuth: (empty) | not sure: needs_azimuth
+  10 needs_azimuth: (empty) | not sure: needs_azimuth
+  11 needs_azimuth: (empty) | not sure: needs_azimuth
+  12 needs_azimuth: (empty) | not sure: needs_azimuth
+  13 needs_azimuth: (empty) | not sure: needs_azimuth
+  14 needs_azimuth: (empty) | not sure: needs_azimuth
+  15 needs_azimuth: (empty) | not sure: needs_azimuth
+  16 needs_azimuth: (empty) | not sure: needs_azimuth
+  17 needs_azimuth: (empty) | not sure: needs_azimuth
+  18 needs_azimuth: (empty) | not sure: needs_azimuth
+  19 needs_azimuth: (empty) | not sure: needs_azimuth
+  20 needs_azimuth: (empty) | not sure: needs_azimuth
